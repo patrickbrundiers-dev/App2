@@ -114,6 +114,11 @@ class PromptBuilder(
         appendLine("Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
+        // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
+        appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
+        appendLine("Höchstens ein Emoji pro Antwort, oft gar keins.")
+        appendLine("Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
+        appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
         val facts = input.knownFacts.filter { it.isNotBlank() }
         if (facts.isNotEmpty()) {

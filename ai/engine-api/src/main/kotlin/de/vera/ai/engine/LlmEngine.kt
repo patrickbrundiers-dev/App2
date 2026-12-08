@@ -90,10 +90,11 @@ data class SamplingParams(
 
         /**
          * Standard für den Chat: Qwen-Empfehlung plus Schutz gegen Schleifen (Befund 2026-12-08:
-         * „gerade gerade gerade …“ mit Qwen3.5-4B auf dem OPPO). Presence-Strafe 1.0 liegt im von Qwen
-         * empfohlenen Bereich, die 8-Gramm-Sperre verhindert wörtliche Satzschleifen.
+         * „gerade gerade gerade …“ mit Qwen3.5-4B auf dem OPPO). Presence-Strafe nach dem ersten Gerätelauf
+         * von 1.0 auf 0.3 gesenkt: Sie bestraft auch häufige deutsche Wörter (der, und, ich) und begünstigt
+         * ausgefallene Wortwahl. Schleifen fangen 8-Gramm-Sperre und RepetitionDetector ab.
          */
-        val CHAT_DEFAULT = QWEN3_INSTRUCT.copy(presencePenalty = 1.0, repetitionPenalty = 1.05, noRepeatNgramSize = 8)
+        val CHAT_DEFAULT = QWEN3_INSTRUCT.copy(presencePenalty = 0.3, repetitionPenalty = 1.05, noRepeatNgramSize = 8)
     }
 }
 
