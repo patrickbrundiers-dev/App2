@@ -7,7 +7,12 @@ plugins {
 
 android {
     namespace = "de.vera.app"
-    compileSdk = 37
+    // Compose/AndroidX (BOM 2026.11.01) verlangen API 37.1.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "de.vera.app"

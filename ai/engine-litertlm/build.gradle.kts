@@ -4,7 +4,12 @@ plugins {
 
 android {
     namespace = "de.vera.ai.engine.litertlm"
-    compileSdk = 37
+    // Compose/AndroidX (BOM 2026.11.01) verlangen API 37.1.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     defaultConfig {
         minSdk = 31
     }
