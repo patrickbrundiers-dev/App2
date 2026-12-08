@@ -27,6 +27,8 @@ data class ResourceSnapshot(
     val freeStorageMb: Long,
     val powerSaveMode: Boolean,
     val airplaneMode: Boolean,
+    /** Bildschirm an; false während einer Messung heißt: Werte sind durch Ruhezustand verfälscht. */
+    val screenOn: Boolean = true,
 ) {
     val thermalLabel: String
         get() = when (thermalStatus) {
@@ -54,6 +56,7 @@ data class ResourceSnapshot(
         "free_storage_mb" to JsonPrimitive(freeStorageMb),
         "power_save_mode" to JsonPrimitive(powerSaveMode),
         "airplane_mode" to JsonPrimitive(airplaneMode),
+        "screen_on" to JsonPrimitive(screenOn),
     )
 }
 
@@ -84,6 +87,7 @@ class ResourceMonitor(private val context: Context) {
             freeStorageMb = context.filesDir.usableSpace / MB,
             powerSaveMode = powerManager.isPowerSaveMode,
             airplaneMode = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
+            screenOn = powerManager.isInteractive,
         )
     }
 

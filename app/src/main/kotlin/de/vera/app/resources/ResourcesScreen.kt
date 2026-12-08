@@ -80,6 +80,12 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
                 }
             }
         } else {
+            Text(
+                "Während der Messung bleibt der Bildschirm an (stark gedimmt). Nicht ausschalten und VERA im Vordergrund lassen, " +
+                    "sonst hält Android die Messung an. Am besten am Ladegerät.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(onClick = { vm.runSuite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Testfälle starten") }
             OutlinedButton(onClick = { vm.runQuickBenchmark(context) }, modifier = Modifier.fillMaxWidth()) { Text("Tempo-Test (40 Prompts)") }
             OutlinedButton(onClick = { vm.runDialogueTests(context) }, modifier = Modifier.fillMaxWidth()) { Text("Dialogtests §16 (A–H)") }
