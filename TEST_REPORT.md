@@ -44,4 +44,8 @@ Mit dem Bild-Avatar (ADR-011) angepasste Punkte sind mit * markiert.
 | PRD-14 | Löschung entfernt DB-, Cache- und Vektoreinträge | 4 |
 | PRD-15 | Alles im Flugmodus | 8 |
 | MEM-1…6 | Gedächtnis 2.0 (§15.8): früheres Detail, Korrektur, veraltet, Widerspruch, gelöschter Vektoreintrag, Branch-Trennung | 4 |
+| APK-1 | §18.12: Gespräch nach App-Neustart korrekt fortsetzen (Verlauf, Szene, offene Fäden) | 3 |
+| APK-2 | §18.12: zwei Charaktere parallel, kein Austausch von Erinnerungen | 3 |
+| APK-3 | §18.9/ADR-023: Handlung, Gedanken und Rede konsistent formatiert; TTS liest nur Rede (Unit-Test `RoleplaySegmenterTest` ✓) | 2/5 |
+| APK-4 | §18.11 C: Modell erfindet keine Handlungen des Nutzers (Dialogtest) | 4 |
 | DLG-A…H | Dialogtests Charakterdenken (§16.8, Spezifikation in `tests/dialogue/`) | 3–5 |

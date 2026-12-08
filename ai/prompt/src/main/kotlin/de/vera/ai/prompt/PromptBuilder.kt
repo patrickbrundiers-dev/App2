@@ -105,7 +105,9 @@ class PromptBuilder(
                 appendLine("Gesprächsart: Begleiterin. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
-                appendLine("Trenne Handlung und Dialog: Handlung in *Sternchen*, gesprochene Sätze ohne.")
+                appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
+                appendLine("Innere Gedanken nur sparsam und in ((doppelten Klammern)).")
+                appendLine("Beschreibe nie, was dein Gegenüber tut, sagt oder fühlt, solange es das nicht selbst geschrieben hat.")
                 input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
             }
         }

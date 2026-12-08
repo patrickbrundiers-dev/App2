@@ -1791,3 +1791,262 @@ Roadmap-Ergänzungen:
 10. Beginne nicht eigenmächtig mit einer umfangreichen Implementierung. Liefere zuerst den aktualisierten Architektur- und Umsetzungsbericht gemäß der Freigaberegel aus dem Masterauftrag.
 
 **Priorität:** Hohe Priorität. Eigenständige, konsistente Charakterentwicklung ist ein zentrales Qualitätsmerkmal von VERA und muss vor einer aufwendigen Avatar-Inszenierung zuverlässig funktionieren.
+
+
+# 18. APK-ANALYSE: CHATUP 3.2.3 – TECHNISCHE BEFUNDE UND ABLEITUNGEN FÜR VERA
+
+## 18.1 Untersuchungsgrundlage und Grenzen
+
+Untersucht wurde die vom Auftraggeber bereitgestellte APK-Datei `ChatUp-Sex Chat & Image & Video (1).apk`.
+
+Statische Dateianalyse:
+- APK ist als ZIP-Container lesbar
+- Paketkennung aus AndroidManifest.xml: `com.ai.chatupapk`
+- Version aus AndroidManifest.xml: `3.2.3`
+- APK-Größe: ca. 31,6 MB
+- 599 Dateieinträge
+- Flutter-Anwendung mit kompiliertem Dart-Code in `lib/arm64-v8a/libapp.so`
+- Android-DEX-Datei `classes.dex`
+- keine vollständigen Dart-Quelldateien in der APK gefunden
+
+Wichtige Einschränkung: Diese Untersuchung liest die ausgelieferte APK statisch aus. Sie rekonstruiert weder den vollständigen Quellcode noch die Serverimplementierung, proprietäre Modell-Prompts oder die internen Datenbanktabellen. Erkannte API-Pfade und UI-Bezeichnungen sind technische Hinweise aus dem APK-Inhalt, keine vollständige Dokumentation des Backends.
+
+## 18.2 Architektur und Serverabhängigkeit
+
+Die APK enthält folgende erkennbare Basisadressen:
+
+- `https://backend.aichattings.com/api/`
+- `https://client.aichatingbot.com/api/home/health`
+- `https://faceswap.aichattings.com/faceswap`
+- `https://www.axon-ai.app`
+
+Die Chat- und Charakterfunktionen sind damit servergestützt. Die APK enthält keine Hinweise darauf, dass das eigentliche Chat-Sprachmodell vollständig lokal auf dem Android-Gerät ausgeführt wird.
+
+Für VERA gilt weiterhin: Die Zielarchitektur muss vollständig offline funktionieren. ChatUp darf als Referenz für Produktabläufe und UX dienen, nicht als Architekturvorlage für eine Cloud-Abhängigkeit.
+
+## 18.3 Erkannte Chat- und Charakter-Schnittstellen
+
+Im kompilierten Flutter-Code wurden unter anderem folgende Pfade gefunden:
+
+**Chat und Sitzungen**
+- `api/msg/createSession`
+- `api/msg/send`
+- `api/msg/callBack`
+
+**Charaktere / Bots**
+- `api/bot`
+- `api/bot/match`
+- `api/bot/refreshBotAvatar`
+
+**Authentifizierung und Benutzerkonto**
+- `api/auth/createGuest`
+- `api/auth/login`
+- `api/auth/loginByGuest`
+- `api/auth/getAccount`
+- `api/auth/getAccountForUpdate`
+- `api/auth/getAccountIntegral`
+- `api/auth/updateAccount`
+- `api/auth/updateAvatar`
+- `api/auth/updateBackgroundImage`
+- `api/auth/bindByGoogle`
+- `api/auth/unbindByGoogle`
+- `api/auth/getCaptcha`
+- `api/auth/getSysConfigByEncrypt`
+
+**Weitere erkennbare Bereiche**
+- `api/home/banners`
+- `api/home/getFeaturesByCategory`
+- `api/dict`
+- `api/subscription/getAllGoods`
+- `api/gpay/createOrder`
+- `api/subscription/googleVerifyTransaction`
+
+Ein Header-Name `x-auth-token` ist in den App-Ressourcen erkennbar. Das spricht für eine tokenbasierte Authentifizierung zwischen App und Backend. Die konkreten Token-Lebenszyklen und Sicherheitsdetails konnten aus der statischen Analyse nicht verlässlich rekonstruiert werden.
+
+## 18.4 Medienfunktionen
+
+Die APK enthält erkennbare Schnittstellen für:
+- `api/aiVideo/makeAiKiss`
+- `api/aiVideo/makeAiHug`
+- `api/aiVideo/makeTextToVideo`
+- `api/aiVideo/makeImageToVideo5`
+- `api/aiVideo/makeImageToVideoTemplate`
+- `api/aiVideo/getTemplatesBySceneAndCode`
+- `api/aiVideo/getTemplateFeatureBySceneAndCode`
+- `api/aiVideo/getInspirationsByScene`
+- `api/aiVideo/checkJobStatus`
+- `api/aiVideo/getMyVideoResultsByPage`
+- `api/aiVideo/deleteMyResult`
+
+Weitere erkannte Statistikpfade:
+- `api/stat/useAiHug`
+- `api/stat/useAiKiss`
+- `api/stat/useImageFaceSwap`
+- `api/stat/useImageToVideo`
+- `api/stat/useTextToImage`
+- `api/stat/useTextToVideo`
+- `api/stat/useVideoFaceSwap`
+
+Diese Pfade zeigen, dass Mediengenerierung als getrennte Funktionen mit eigenen Aufrufen und Job-Status-Abfragen organisiert ist. Für VERA kann dieses Muster übernommen werden: Medienaufträge getrennt vom normalen Chat verwalten, Status anzeigen, Ergebnisse lokal speichern und bei Abbruch sauber wiederaufnehmen. VERA darf dafür keine Cloud-Dienste voraussetzen.
+
+## 18.5 Hinweise auf Chat-Erlebnis und Erzählstil
+
+Im kompilierten Code wurden folgende UI-/Funktionsbezeichnungen gefunden:
+- `Chat Memory`
+- `Daily Messages`
+- `Endless RolePlay`
+- `Intelligent role matching`
+- `chats_history`
+- `chat.db`
+- `basePrompt`
+- `sfwPrompt`
+- `nsfwPrompt`
+- `sfwModel`
+- `nsfwModel`
+- `sfwApiHost`
+- `nsfwApiHost`
+- `sfwApiKey`
+- `nsfwApiKey`
+- `sfwMaxTokens`
+- `nsfwMaxTokens`
+- `minNSFWRate`
+- `nsfwRate`
+
+Außerdem ist ein Textfragment enthalten, das sinngemäß vorgibt, Handlungen, innere Monologe, Beschreibungen und Dialoge in einer ausgewählten Sprache auszugeben.
+
+Wichtig: Diese Strings belegen, dass die App entsprechende Bezeichnungen bzw. Konfigurationsbegriffe enthält. Sie beweisen nicht, wie das Chatgedächtnis intern arbeitet, wie lange es speichert oder welche konkreten Prompts tatsächlich an das Modell übermittelt werden. Die Namen `sfwModel`, `nsfwModel` und zugehörige Host-/Key-Bezeichnungen sind kein Nachweis, dass geheime Schlüssel oder vollständige Modellkonfigurationen in der APK offengelegt sind.
+
+## 18.6 Ableitungen für VERA: Chat-Engine
+
+VERA erhält eine explizit getrennte Chat-Pipeline. Mindestens folgende logische Schritte sind vorzusehen:
+
+1. Aktive Figur und deren unveränderliches Charakterprofil laden.
+2. Aktuelle Unterhaltung und den zugehörigen Szenenzustand laden.
+3. Relevante Langzeit-Erinnerungen selektiv abrufen.
+4. Nutzer-Persona und bestätigte Nutzerfakten einbeziehen.
+5. Rollenspielmodus, Erzählperspektive und Ausgabeformat berücksichtigen.
+6. Kontextbudget berechnen und ältere Inhalte priorisiert zusammenfassen.
+7. Lokales Modell aufrufen.
+8. Antwort auf Format, Kontinuität und unbelegte Behauptungen prüfen.
+9. Antwort, neue Fakten und Szenenänderungen lokal speichern.
+
+Die Pipeline muss vollständig lokal sein. Es darf keine versteckte Cloud-Fallback-Route geben.
+
+## 18.7 Charakter- und Rollenmatching
+
+ChatUp enthält erkennbare Bezeichnungen für Bot-Matching und intelligentes Rollenmatching. Für VERA soll daraus ein lokaler Charakter-Entdecker abgeleitet werden:
+
+- Suche nach Name, Eigenschaften, Genre und Beziehungsdynamik
+- Filter nach Erzählstil und Interaktionsart
+- Vorschau von Persönlichkeit, Hintergrund und Gesprächsregeln
+- klare Trennung zwischen Charakterprofil und tatsächlicher Unterhaltung
+- keine automatische Vermischung von Erinnerungen verschiedener Charaktere
+- Import und Export von Charakterprofilen als lokale Dateien
+
+Ein Matching darf keine Beziehung oder Vorliebe des Nutzers als Tatsache speichern, solange der Nutzer sie nicht bestätigt.
+
+## 18.8 Chatgedächtnis: Anforderungen an VERA
+
+Da die APK nur Bezeichnungen wie `Chat Memory`, `chats_history` und `chat.db` offenlegt, wird keine konkrete ChatUp-Speichertechnik unterstellt. VERA soll stattdessen eine nachvollziehbare eigene Lösung implementieren:
+
+- lokale Speicherung vollständiger Chatverläufe
+- getrennte Speicherung von Kurzzeitkontext, Episodenzusammenfassungen und Langzeitfakten
+- jede Erinnerung mit Herkunft, Zeitpunkt, Sicherheit und Charakter-/Unterhaltungsbezug
+- explizite Trennung von bestätigten Fakten, Vermutungen und fiktiven Story-Ereignissen
+- Korrektur und Löschung einzelner Erinnerungen durch den Nutzer
+- keine erfundenen Nutzerdetails
+- keine Übertragung von Story-Ereignissen in das reale Nutzerprofil
+- Wiederherstellung des Gesprächsfadens nach App-Neustart
+
+## 18.9 Antwortformat: Handlung, innerer Zustand und Dialog
+
+VERA soll den im ChatUp-UI erkennbaren Rollenspielansatz als konfigurierbares Ausgabeformat unterstützen:
+
+- Handlung / sichtbare Regie
+- Mimik und Körpersprache
+- innerer Monolog, wenn der gewählte Erzählmodus ihn zulässt
+- direkte Rede
+- kurze, natürliche Reaktionen statt immer gleicher Standardfloskeln
+
+Die Bestandteile müssen nicht in jeder Antwort vorkommen. Eine normale Sachfrage soll nicht künstlich in Rollenspielprosa verwandelt werden.
+
+Für die Darstellung ist ein einheitliches Markdown-/Rich-Text-Format zu verwenden. Die Trennung von Regie und Dialog muss auch in der Sprachausgabe und beim späteren Avatar-Lip-Sync berücksichtigt werden.
+
+## 18.10 Android-Berechtigungen und Datenschutzbeobachtungen
+
+Im Manifest sind unter anderem folgende Berechtigungen vorhanden:
+- INTERNET
+- RECORD_AUDIO
+- CAMERA
+- READ_MEDIA_IMAGES
+- READ_MEDIA_VIDEO
+- ACCESS_NETWORK_STATE
+- ACCESS_BACKGROUND_LOCATION
+- AD_ID
+- BILLING
+- WAKE_LOCK
+
+Die APK enthält außerdem Firebase-Komponenten, Google Play Billing (Bibliotheksversion 7.1.1) und Google-Anmeldekomponenten.
+
+Eine Berechtigung belegt zunächst nur, dass die App sie anfordert bzw. deklariert; sie beweist nicht, wann oder zu welchem konkreten Zweck sie tatsächlich verwendet wird.
+
+Für VERA:
+- nur tatsächlich benötigte Berechtigungen anfordern
+- Standortzugriff standardmäßig vollständig weglassen
+- Mikrofon und Kamera nur nach ausdrücklicher Nutzeraktion aktivieren
+- keine Werbe-ID, Werbe-SDKs, Firebase-Analytics oder unnötige Telemetrie
+- keine Netzwerkverbindung im Offline-Modus
+- Netzwerkzugriffe technisch durch Tests und Laufzeitüberwachung ausschließen
+- lokale Daten verschlüsseln und sensible Inhalte nicht in Logs schreiben
+
+## 18.11 Konkrete Entwicklungsaufträge für Claude
+
+**Auftrag A – Chat-Orchestrator**
+- Implementiere die oben beschriebene lokale Chat-Pipeline.
+- Definiere typisierte Datenmodelle für Conversation, Message, Character, SceneState und Memory.
+- Trenne Modelladapter, Kontextaufbereitung, Antwortprüfung und Persistenz.
+- Liefere vollständige Tests für Neustart, Kontextgrenzen und Fehlerfälle.
+
+**Auftrag B – Charakterverwaltung**
+- Implementiere lokale Charakterprofile mit Persönlichkeit, Hintergrund, Sprechstil, Grenzen und Beziehungseinstellungen.
+- Unterstütze Suche, Filter, Duplizieren, Export und Import.
+- Isoliere jeden Charakter und jede Unterhaltung.
+
+**Auftrag C – Rollenspiel- und Szenenengine**
+- Verbinde Handlung, Dialog und optionalen inneren Monolog.
+- Halte Ort, Zeit, Figuren, Gegenstände und offene Handlungsfäden konsistent.
+- Erlaube Nutzern, Erzählstil und Antwortlänge einzustellen.
+- Verhindere, dass das Modell Handlungen des Nutzers ohne dessen Eingabe als geschehen behauptet.
+
+**Auftrag D – lokales Gedächtnis**
+- Implementiere Faktenextraktion mit Bestätigungs-/Unsicherheitsstatus.
+- Speichere Episodenzusammenfassungen und Langzeitfakten getrennt.
+- Führe Tests gegen falsche Erinnerungen, Widersprüche und Charakter-Leaks durch.
+
+**Auftrag E – Medienaufträge**
+- Entkopple lokale Bild-/Audio-/Videoaufträge von der Chat-Pipeline.
+- Führe eine lokale Job-Warteschlange mit Status, Abbruch, Fehlerbehandlung und Wiederaufnahme ein.
+- Keine externen API-Endpunkte und keine Token-Abrechnung.
+
+## 18.12 Abnahmekriterien
+
+- VERA kann eine Unterhaltung nach App-Neustart korrekt fortsetzen.
+- Die Figur erinnert bestätigte Informationen, erfindet aber keine persönlichen Fakten.
+- Story-Fakten und reale Nutzerfakten bleiben getrennt.
+- Zwei Charaktere können parallel existieren, ohne Erinnerungen auszutauschen.
+- Handlung, Dialog und innerer Monolog sind konsistent formatiert.
+- Der Szenenzustand bleibt über mehrere Nachrichten hinweg widerspruchsfrei.
+- Die App funktioniert nach Installation der benötigten Modelle vollständig offline.
+- Ein Netzwerk-Monitoring-Test weist nach, dass im Offline-Modus keine ausgehenden Verbindungen stattfinden.
+- Alle neuen Funktionen besitzen automatisierte Tests und eine technische Dokumentation.
+
+## 18.13 Priorisierung
+
+1. Chat-Orchestrator und stabile Gesprächsfortsetzung
+2. Charakterprofile und vollständige Trennung der Unterhaltungen
+3. Langzeitgedächtnis mit Herkunft und Unsicherheitsstatus
+4. Szenenengine und natürliches Rollenspiel-Ausgabeformat
+5. Lokale Medienpipeline
+6. Avatar- und Audiointegration
+
+Nicht versuchen, die proprietäre ChatUp-Serverarchitektur oder deren API nachzubauen. Die APK dient ausschließlich als Analysequelle für sichtbare Produktmuster und technische Anhaltspunkte. VERA muss eine eigenständige, offlinefähige Implementierung erhalten.

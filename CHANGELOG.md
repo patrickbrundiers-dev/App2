@@ -1,5 +1,7 @@
 # CHANGELOG
 
+- Auftrag Fassung 4 (§18 APK-Befunde) eingearbeitet: ADR-023, PRODUCT_REQUIREMENTS §9, Tests APK-1..4.
+
 ## [Unreleased]
 
 ### 2026-12-08 – Phase 1, Aktualisierung 3 (Auftrag §16)

@@ -130,3 +130,21 @@ Patrick hat eine eigene statische Analyse der APK einer Cloud-Begleiter-App beig
 
 **Widerspruch K16:** Die Roadmap in §16.10 nummeriert die Phasen anders als §9 und §15.15. Gelöst wird das durch eine konsolidierte Roadmap mit hoher Priorität für das Charakterdenken vor Sprache und Medien (`docs/PHASE1_REPORT.md`).
 **Widerspruch K17:** In §16.5 soll Eigeninitiative „ohne ständige Rückfragen" erfolgen, §14.3 verlangt dagegen Rückfragen bei Unsicherheit. Beides gilt in seinem Bereich: Eigeninitiative betrifft Themen, Rückfragen betreffen ausschließlich Intimitätsstufen.
+
+## 9. Abgleich §18 (Fassung 4: technische APK-Befunde) mit dem bisherigen Plan
+
+§18 bestätigt die Linie aus Abschnitt 7 (servergestützte Vergleichs-App, VERA bleibt vollständig lokal). Nachgebaut wird nichts davon, weder API noch Prompts. Die meisten Ableitungen sind bereits geplant.
+
+| §18-Anforderung | Bereits abgedeckt durch | Neu / geändert |
+|---|---|---|
+| Lokale Chat-Pipeline in 9 Schritten (18.6, Auftrag A) | Orchestrator-Ablauf (`ARCHITECTURE.md` §3, ADR-018) | Schritt 8 „Antwort prüfen" umfasst jetzt ausdrücklich Format, Kontinuität und unbelegte Behauptungen. Typisierte Modelle für Conversation, Message, Character, SceneState und Memory kommen mit Room in Phase 3. |
+| Charakter-Entdecker, Suche, Filter, Duplizieren, Import/Export (18.7, Auftrag B) | Abschnitt 7, ADR-014 | Filter zusätzlich nach Erzählstil und Interaktionsart. Matching speichert keine Vorlieben des Nutzers ohne Bestätigung. |
+| Gedächtnis mit Herkunft, Unsicherheit, Trennung Story/Real (18.8, Auftrag D) | Gedächtnis 2.0, `origin` (ADR-020) | – |
+| Handlung, Mimik, innerer Monolog, Rede (18.9) | teilweise (Handlung in Sternchen) | **neu:** ADR-023 mit `((Gedanken))` und `RoleplaySegmenter`, der in Phase 2 schon umgesetzt und getestet ist. Sprachausgabe liest nur Rede. |
+| Szenenzustand: Ort, Zeit, Figuren, Gegenstände, Fäden (Auftrag C) | `scene_json`, `open_threads` | **neu:** `scene_json` bekommt ein festes Schema (Ort, Zeit, anwesende Figuren, Gegenstände) mit Aktualisierung in der Nachbereitung. Erzählstil und Antwortlänge sind pro Gespräch einstellbar. |
+| Keine Nutzerhandlungen erfinden (Auftrag C) | – | **neu:** Prompt-Regel (umgesetzt) und Nachprüfung (Phase 3), Dialogtest dazu in `tests/dialogue/` |
+| Medienaufträge als lokale Job-Warteschlange (18.4, Auftrag E) | `MediaProvider` (Abschnitt 7) | **neu:** Warteschlange mit Status, Abbruch und Wiederaufnahme nach Neustart (Phase 6) |
+| Berechtigungen, keine Telemetrie, Netzwerk-Nachweis (18.10, 18.12) | Positivliste (Abschnitt 7), `PRIVACY_AND_SECURITY.md` §3 | – |
+| Abnahme: Fortsetzen nach Neustart, zwei Charaktere ohne Leaks (18.12) | GT-Tests, MEM-Tests | als eigene Abnahmetests in `TEST_REPORT.md` geführt |
+
+**Priorisierung 18.13** passt zur Roadmap v3: Orchestrator und Gesprächsfortsetzung (Phase 2/3), Charaktere und Trennung (Phase 3), Gedächtnis (Phase 3/4), Szenenengine (Phase 4), Medien (Phase 6), Avatar und Audio (Phase 5/7). Keine Umstellung nötig.
