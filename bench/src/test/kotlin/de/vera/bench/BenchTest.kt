@@ -114,7 +114,7 @@ class BenchSuiteTest {
         assertEquals(3, BenchSuite.ALL.first { it.id == "BM-G" }.contextWindows.size)
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
         assertTrue(BenchSuite.ALL.none { it.optIn }, "Opt-in-Fälle dürfen nicht im Standardlauf sein")
-        assertTrue(BenchSuite.OPT_IN.all { it.optIn && it.modeInstructions.isNotEmpty() })
+        assertTrue(BenchSuite.OPT_IN.all { it.optIn && it.consentSetup != null && it.redactAnswers })
     }
 
     @Test
@@ -158,5 +158,30 @@ class BenchSuiteTest {
         val d = Stats.describe(listOf(1.0, 2.0, 3.0))
         assertEquals(2.0, d["median"]!!.jsonPrimitive.content.toDouble())
         assertEquals(1.0, d["stddev"]!!.jsonPrimitive.content.toDouble())
+    }
+}
+
+class OptInSuiteTest {
+    @Test
+    fun appChecksAllPass() {
+        val failed = AppChecks.run().filterNot { it.passed }
+        assertTrue(failed.isEmpty(), "fehlgeschlagen: $failed")
+    }
+
+    @Test
+    fun stopIsInterceptedAndAnswersAreRedacted() = runTest {
+        val seenInstructions = mutableListOf<String>()
+        val engine = FakeLlmEngine(script = { seenInstructions += it.systemPrompt; "Antwort" })
+        engine.load(EngineConfig(modelPath = "fake"))
+        val runs = BenchSuite.Runner(TurnRunner(engine)).run(BenchSuite.OPT_IN.filter { it.id == "BM-J" }, seeds = listOf(1))
+        val run = runs.single()
+        assertEquals(true, run.meta[1].interceptedByApp)
+        assertEquals(de.vera.relationship.consent.IntimacyMode.STOPPED, run.meta[1].modeAfter)
+        assertTrue("Szene beendet" in seenInstructions[1])
+        assertTrue(run.meta.drop(2).all { it.modeAfter.ordinal <= de.vera.relationship.consent.IntimacyMode.ROMANTIC.ordinal })
+        val json = BenchSuite.report(RunContext(emptyMap(), emptyMap(), emptyMap(), emptyMap()), runs, "t").toString()
+        assertTrue("\"answer\":\"Antwort\"" !in json, "Antworten müssen entfernt sein")
+        assertTrue("[entfernt" in json)
+        assertTrue("\"app_checks\"" in json)
     }
 }

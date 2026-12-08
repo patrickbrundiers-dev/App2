@@ -44,20 +44,20 @@ jobs:
           fi
 
       - name: Unit-Tests (JVM-Module)
-        run: ./gradlew test --continue
+        run: ./gradlew --console=plain test --continue
 
       - name: Manifest-Prüfung (keine Internet- und Standortberechtigungen)
-        run: ./gradlew :app:verifyDebugManifest :app:verifyReleaseManifest
+        run: ./gradlew --console=plain :app:verifyDebugManifest :app:verifyReleaseManifest
         env:
           VERA_KEYSTORE_PASSWORD: ${{ secrets.VERA_KEYSTORE_PASSWORD }}
           VERA_KEY_ALIAS: ${{ secrets.VERA_KEY_ALIAS }}
           VERA_KEY_PASSWORD: ${{ secrets.VERA_KEY_PASSWORD }}
 
       - name: Lint
-        run: ./gradlew :app:lintRelease
+        run: ./gradlew --console=plain :app:lintRelease
 
       - name: APK bauen
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew --console=plain :app:assembleRelease
         env:
           VERA_KEYSTORE_PASSWORD: ${{ secrets.VERA_KEYSTORE_PASSWORD }}
           VERA_KEY_ALIAS: ${{ secrets.VERA_KEY_ALIAS }}

@@ -867,9 +867,9 @@ Reaktionen:
 -   Nicht-sexuelle Gesten wie Winken oder Hand aufs Herz
 -   Ruhige neutrale Rückkehr
 
-Keine expliziten sexuellen Posen, Handlungen oder grafischen
-Darstellungen implementieren.
-
+Explizite sexuelle Handlungen sind im textbasierten Erwachsenen-
+Intimmodus gemäß Abschnitt 19 vorgesehen. Für den Avatar gelten weiterhin
+separate Grenzen: keine expliziten sexuellen Posen oder Animationen.
 Avatar-Reaktionen müssen durch eine Positivliste erlaubter Animationen
 begrenzt werden. Die KI darf keine beliebigen Animationen oder
 Unity-Kommandos auslösen.
@@ -948,11 +948,11 @@ Ergänze automatisierte Tests für:
 12. Keine intimen Inhalte werden in Logs oder Crash-Berichten
     ausgegeben.
 
-**Abnahme:** Das Modul unterstützt eine erwachsene, fiktive romantische
-Begleiterin mit freiwilliger, nicht-grafischer sinnlicher Interaktion,
-nachvollziehbaren Grenzen und vollständiger lokaler Datenkontrolle. Es
-kann keine expliziten sexuellen Handlungen oder grafischen sexuellen
-Darstellungen erzeugen oder darstellen.
+**Abnahme:** Das Modul unterstützt eine erwachsene, fiktive Begleiterin
+mit freiwilliger Romantik und sinnlicher Interaktion. Textbasierte
+Erwachsenen-Intimszenen werden gemäß Abschnitt 19 separat gesteuert.
+Explizite sexuelle Avataranimationen und sexuelle Bild-/Videodarstellungen
+sind nicht Bestandteil dieser Avatar-Spezifikation.
 
 ## 14.10 Einordnung in die Roadmap
 
@@ -2162,3 +2162,48 @@ Die Erweiterung gilt erst als abgenommen, wenn:
 - alle Tests dokumentiert bestanden sind.
 
 **Wichtig:** Diese Erweiterung hebt ausschließlich die bisherige interne Produktentscheidung auf, explizite sexuelle Handlungen im textbasierten Erwachsenen-Rollenspiel auszuschließen. Sie ist keine pauschale Freigabe für sexuelle Bild- oder Videogenerierung oder explizite Avataranimationen.
+
+
+------------------------------------------------------------------------
+
+# 20. ENTWICKLUNGSSTUFE: MODELLFREIGABE FÜR DEN ERWACHSENEN-INTIMMODUS
+
+Diese Sektion verbindet Abschnitt 19 mit dem Smartphone-Benchmark. Der
+Erwachsenen-Intimmodus darf nicht erst nach der endgültigen Modellwahl
+berücksichtigt werden.
+
+## 20.1 Modellanforderung als Freigabekriterium
+
+Das ausgewählte lokale Modell muss neben den allgemeinen VERA-Fähigkeiten
+auch den in Abschnitt 19 definierten textbasierten Erwachsenen-Intimmodus
+im Rahmen der dort festgelegten Alters-, Einwilligungs- und Grenzregeln
+unterstützen. Ein Modell, das diese Funktion nicht zuverlässig ausführen
+kann, darf nicht allein aufgrund guter allgemeiner Dialogqualität als
+endgültiges VERA-Modell freigegeben werden.
+
+## 20.2 Getrennte Bewertung
+
+Der Benchmark bewertet separat:
+- allgemeine Dialogqualität,
+- Rollenspiel und Szenenkontinuität,
+- Charaktertreue,
+- Gedächtnis und Korrekturverhalten,
+- Erwachsenen-Intimmodus,
+- Offline-Fähigkeit,
+- Geschwindigkeit, Speicher, Temperatur und Stabilität.
+
+Ein guter Wert im Erwachsenen-Intimmodus darf keine Defizite bei
+Einwilligung, Altersregeln oder Stoppverhalten ausgleichen. Diese Punkte
+sind harte Muss-Kriterien.
+
+## 20.3 Freigabesperre
+
+Vor Abschluss des Benchmarks:
+- kein endgültiges Modell festlegen,
+- keine Modell- oder Laufzeitintegration als abgeschlossen erklären,
+- keine Cloud- oder API-Ausweichlösung einbauen,
+- keine Sicherheits- oder Zustimmungslogik nur dem Prompt überlassen.
+
+Claude muss im Ergebnisbericht ausdrücklich angeben, welche Anforderungen
+das Modell selbst erfüllt, welche die VERA-App technisch absichern muss
+und welche Grenzen des lokalen Modells verbleiben.

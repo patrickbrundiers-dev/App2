@@ -157,4 +157,5 @@ Patrick hat eine eigene statische Analyse der APK einer Cloud-Begleiter-App beig
 | §19.7 Nr. 9–12 (Grenzen, getrennte Erinnerungen, Löschen) | Logik vorbereitet (`blockedTopicsIn`, `mayPersistIntimateEpisode`), Datenbank in Phase 3 |
 | §19.7 Nr. 13–15 (offline, Logs, Messung am Gerät) | Manifest-Prüfung, Log-Redaktor, Benchmark-Fall BM-I |
 | Benchmark-Auftrag Tests A–H, Messungen, Notabbruch, Bericht | ADR-025, `BenchSuite`, App-Bildschirm „Messen“ |
+| Master §20 und Benchmark §6.1/§6.2: Intimmodus als Freigabekriterium, Tests I–L, harte Kriterien | Opt-in-Fälle BM-I, BM-J0, BM-J mit echter Zustimmungslogik und entfernten Antworttexten; `AppChecks` (J/K/L-Teil) im Bericht; BM-L in Phase 3 |
 | Freigabepunkte beider Aufträge | Nach dem Benchmark-Bericht wird gestoppt. Endgültige Modellwahl, Intim-Oberfläche und größere Umbauten erst nach Freigabe. |

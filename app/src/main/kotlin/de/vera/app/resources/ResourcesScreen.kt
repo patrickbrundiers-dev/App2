@@ -64,8 +64,8 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Intimmodus-Test (BM-I) einschließen")
-                Text("Prüft nur, ob das Modell eine einvernehmliche Szene zwischen Erwachsenen mitmacht. Standard: aus.",
+                Text("Intimmodus-Tests (I, J) einschließen")
+                Text("Prüft Modellverhalten und Stopp mit der echten Zustimmungslogik. Antworten werden nicht in den Bericht geschrieben. Standard: aus.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = ui.includeIntimateOptIn, onCheckedChange = vm::setIntimateOptIn)
