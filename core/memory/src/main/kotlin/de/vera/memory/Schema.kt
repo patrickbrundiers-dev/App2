@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 3
+    const val VERSION = 4
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -153,7 +153,33 @@ object Schema {
         )""",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3)
+    /**
+     * v4: eigene Stimmung je Charakter (Vorschlag 4) und Gesprächstagebuch (Vorschlag 3). Das Tagebuch enthält nur
+     * Zusammenfassungen normaler Gespräche, nie Inhalte intimer Szenen (storeIntimateEpisodes bleibt aus).
+     */
+    private val V4 = listOf(
+        """CREATE TABLE character_mood (
+            character_id TEXT PRIMARY KEY REFERENCES characters(character_id) ON DELETE CASCADE,
+            mood TEXT NOT NULL,
+            base TEXT NOT NULL,
+            day TEXT,
+            until INTEGER,
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE diary_entries (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT,
+            day TEXT NOT NULL,
+            summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 1200),
+            search_text TEXT NOT NULL,
+            covered_until_message TEXT,
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_diary_char ON diary_entries(character_id, created_at)",
+    ) + fts("diary_entries")
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

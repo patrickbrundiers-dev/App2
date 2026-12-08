@@ -56,12 +56,15 @@ fun MemoryScreen(container: AppContainer, onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var confirmAll by remember { mutableStateOf(false) }
     var reloadTick by remember { mutableIntStateOf(0) }
+    var diary by remember { mutableStateOf<List<de.vera.memory.DiaryRepository.Entry>>(emptyList()) }
+    var showDiary by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeId, reloadTick) {
         val r = container.database.use { h -> Triple(h.memory.list(activeId), h.memory.countIntimate(activeId), h.style.count(activeId)) }
         items = r.first
         intimate = r.second
         styleCount = r.third
+        diary = container.database.use { it.diary.list(activeId) }
     }
     fun act(block: suspend () -> Unit) = scope.launch { block(); reloadTick++ }
 
@@ -93,6 +96,31 @@ fun MemoryScreen(container: AppContainer, onBack: () -> Unit) {
             }) { Text("Speichern") }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showDiary) OutlinedButton(onClick = { showDiary = false }) { Text("Fakten (${items.size})") }
+            else Button(onClick = {}) { Text("Fakten (${items.size})") }
+            if (showDiary) Button(onClick = {}) { Text("Tagebuch (${diary.size})") }
+            else OutlinedButton(onClick = { showDiary = true }) { Text("Tagebuch (${diary.size})") }
+        }
+        if (showDiary) {
+            Text(
+                "$name schreibt nach längeren Gesprächen einen kurzen Eintrag, damit sie sich an Erlebnisse erinnert. Intime Szenen und Rollenspiele kommen nicht hinein.",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (diary.isEmpty()) Text("Noch keine Einträge.", modifier = Modifier.padding(vertical = 16.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(diary, key = { it.id }) { e ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(e.day.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(e.summary)
+                            TextButton(onClick = { act { container.database.use { it.diary.delete(e.id) } } }) { Text("Löschen") }
+                        }
+                    }
+                }
+            }
+            if (diary.isNotEmpty()) OutlinedButton(onClick = { act { container.database.use { it.diary.deleteAll(activeId) } } }, modifier = Modifier.fillMaxWidth()) { Text("Tagebuch löschen") }
+        } else {
         if (items.isEmpty()) Text("Noch nichts gespeichert.", modifier = Modifier.padding(vertical = 16.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items, key = { it.memoryId }) { item ->
@@ -133,6 +161,7 @@ fun MemoryScreen(container: AppContainer, onBack: () -> Unit) {
         }
         if (items.isNotEmpty() || intimate > 0) {
             OutlinedButton(onClick = { confirmAll = true }, modifier = Modifier.fillMaxWidth()) { Text("Alles vergessen") }
+        }
         }
     }
 

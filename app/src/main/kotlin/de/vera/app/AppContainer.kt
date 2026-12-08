@@ -31,6 +31,7 @@ class AppContainer(context: Context) {
     val characters = Characters(appContext, database)
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)
+    val privacyGuard = de.vera.app.data.PrivacyGuard(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
     /** Sprachausgabe (Piper über sherpa-onnx) und Spracheingabe (Whisper), beide offline (ADR-032). */
     val voice by lazy { de.vera.app.voice.VoiceManager(appContext) }

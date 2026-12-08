@@ -139,7 +139,7 @@ fun ChatScreen(
                 }
             }
             Text(state.characterName, style = if (empty) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
-            Text("Beziehung: ${state.relationship.stage.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text("Beziehung: ${state.relationship.stage.label} · Stimmung: ${state.mood.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             val status = when {
                 state.dbError != null -> state.dbError!!
                 testEngine -> "Test-Engine (ohne Sprachmodell)"

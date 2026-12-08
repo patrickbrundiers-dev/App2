@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +58,8 @@ fun PrivacyScreen(container: de.vera.app.AppContainer) {
         Text("• Charaktere, Chatverläufe und Gedächtnis liegen in einer verschlüsselten Datenbank (SQLCipher, AES-256). Der Schlüssel ist durch den Schlüsselspeicher des Geräts geschützt.")
         Text("• Messberichte und Sicherungen verlassen die App nur, wenn du sie selbst speicherst oder teilst.")
 
+        HorizontalDivider()
+        ProtectionSection(container)
         HorizontalDivider()
         BackupSection(container)
         HorizontalDivider()
@@ -153,5 +156,32 @@ private fun BackupSection(container: de.vera.app.AppContainer) {
             text = { Text("VERA startet jetzt neu, damit die eingespielten Daten geladen werden.") },
             confirmButton = { TextButton(onClick = { manager.restartApp() }) { Text("Neu starten") } },
         )
+    }
+}
+
+@Composable
+private fun ProtectionSection(container: de.vera.app.AppContainer) {
+    val guard = container.privacyGuard
+    val st by guard.settings.collectAsState()
+    Text("Schutz", style = MaterialTheme.typography.titleSmall)
+    ProtectionToggle("Kein Vorschaubild in „Letzte Apps“", "In der App-Übersicht sieht man nur eine leere Fläche statt deines Chats.", st.hideInRecents) { v ->
+        guard.update { it.copy(hideInRecents = v) }
+    }
+    ProtectionToggle("Bildschirmfotos immer sperren", "Im entsperrten 18+-Bereich sind Bildschirmfotos und Aufnahmen immer gesperrt. Hier auch sonst.", st.secureAlways) { v ->
+        guard.update { it.copy(secureAlways = v) }
+    }
+    ProtectionToggle("18+ nach 5 Minuten im Hintergrund wieder sperren", "Sonst gilt die Freigabe bis zum nächsten App-Start.", st.relockMinutes >= 0) { v ->
+        guard.update { it.copy(relockMinutes = if (v) 5 else -1) }
+    }
+}
+
+@Composable
+private fun ProtectionToggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(hint, style = MaterialTheme.typography.labelSmall)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
 }

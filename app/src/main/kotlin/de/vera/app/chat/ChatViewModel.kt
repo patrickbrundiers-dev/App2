@@ -20,6 +20,8 @@ import de.vera.memory.MemoryPrompt
 import de.vera.memory.MemoryRepository
 import de.vera.memory.ProposalResult
 import de.vera.memory.StyleRepository
+import de.vera.memory.DiaryRepository
+import de.vera.relationship.state.MoodRules
 import de.vera.ai.parser.HumanStyle
 import de.vera.relationship.consent.ConsentMachine
 import de.vera.relationship.consent.Decision
@@ -75,6 +77,8 @@ data class ChatUiState(
     val notice: String? = null,
     /** Beziehung zu diesem Charakter (docs/BEZIEHUNGSSYSTEM.md). */
     val relationship: RelationshipState = RelationshipState(),
+    /** Eigene Stimmung des Charakters (Vorschlag 4). */
+    val mood: de.vera.relationship.state.DayMood = de.vera.relationship.state.DayMood.CALM,
 )
 
 /**
@@ -308,7 +312,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val r = database.use { h ->
                 h.style.rate(characterId, messageId, reason, excerpt)
-                if (reason == StyleRepository.Reason.GOOD && msg.rating == null) h.relationship.record(characterId, listOf(RelationshipEvent.Liked), romance) else null
+                if (reason == StyleRepository.Reason.GOOD && msg.rating == null) {
+                    val m = h.mood.update(characterId) { MoodRules.onLiked(it, System.currentTimeMillis()) }
+                    _state.update { it.copy(mood = m.mood) }
+                    h.relationship.record(characterId, listOf(RelationshipEvent.Liked), romance)
+                } else null
             }
             r?.let { rs -> _state.update { it.copy(relationship = rs) } }
         }
@@ -317,12 +325,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun clear() {
         stop()
         val conv = _state.value.conversationId ?: return
+        // Vor dem Leeren: Tagebucheintrag über das, was noch nicht drinsteht (Vorschlag 3).
+        writeDiary(_state.value, minNew = 4)
+        // Ein längeres gemeinsames Rollenspiel zählt als gemeinsames Erlebnis.
+        val experience = _state.value.kind == ConversationKind.ROLEPLAY && _state.value.messages.size >= 10
         _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
         windowStart = 0
         stoppedEarlier = false
         consent.startSession()
-        // Ein längeres gemeinsames Rollenspiel zählt als gemeinsames Erlebnis.
-        val experience = _state.value.kind == ConversationKind.ROLEPLAY && _state.value.messages.size >= 10
         val characterId = _state.value.characterId
         val romance = container.intimacy.settings.value.romanceEnabled
         _state.update { it.copy(intimacyMode = consent.mode) }
@@ -333,6 +343,67 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
             r?.let { rs -> _state.update { it.copy(relationship = rs) } }
         }
+    }
+
+    // ---------------------------------------------------------------- Tagebuch
+
+    private var diaryJob: Job? = null
+    @Volatile private var diaryRequestId: String? = null
+
+    /** App geht in den Hintergrund: offene Gesprächsteile ins Tagebuch schreiben (nur wenn das Modell bereit ist). */
+    fun onAppBackground() = writeDiary(_state.value, minNew = 8)
+
+    /**
+     * Fasst die noch nicht erfassten Nachrichten dieses Gesprächs zusammen. Nur normale Gespräche, nie Rollenspiel
+     * und nie Nachrichten aus gesteigerten Szenen. Läuft nur, wenn gerade keine Antwort entsteht; eine neue
+     * Nachricht des Nutzers bricht das Zusammenfassen ab.
+     */
+    private fun writeDiary(snapshot: ChatUiState, minNew: Int) {
+        val characterId = snapshot.characterId ?: return
+        val conv = snapshot.conversationId ?: return
+        if (snapshot.generating || snapshot.kind == ConversationKind.ROLEPLAY || diaryJob?.isActive == true || !engineReady()) return
+        val msgs = snapshot.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() && it.intimacy == IntimacyMode.NORMAL }
+        if (msgs.size < minNew) return
+        val character = container.characters.list.value.firstOrNull { it.id == characterId }
+        val engine = container.activeEngine
+        diaryJob = container.appScope.launch {
+            runCatching {
+                val covered = database.use { it.diary.lastCovered(characterId, conv) }
+                val fresh = covered?.let { id -> msgs.indexOfFirst { it.id == id }.let { i -> if (i < 0) msgs else msgs.drop(i + 1) } } ?: msgs
+                if (fresh.size < minNew) return@runCatching
+                val requestId = "diary-" + UUID.randomUUID()
+                diaryRequestId = requestId
+                val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+                    PromptInput(
+                        requestId = requestId,
+                        character = character?.let { CharacterBrief(it.name, it.description) } ?: PromptBuilder.VERA_DEFAULT,
+                        kind = ConversationKind.NORMAL,
+                        history = fresh.takeLast(40).map { ChatMessage(it.role, it.text) },
+                        userMessage = DiaryRepository.summaryInstruction(snapshot.characterName),
+                    ),
+                )
+                val out = StringBuilder()
+                engine.generate(built.request).collect { e ->
+                    when (e) {
+                        is GenerationEvent.Token -> out.append(e.text)
+                        is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                        else -> Unit
+                    }
+                }
+                val text = de.vera.ai.parser.RoleplaySegmenter.speechOnly(HumanStyle.polish(out.toString())).trim().ifBlank { HumanStyle.polish(out.toString()).trim() }
+                if (text.length >= 20) database.use { it.diary.add(characterId, conv, LocalDate.now(), text.take(1200), fresh.last().id) }
+            }
+            diaryRequestId = null
+        }
+    }
+
+    private fun cancelDiary() {
+        val id = diaryRequestId ?: return
+        val engine = container.activeEngine
+        viewModelScope.launch { runCatching { engine.cancel(id) } }
+        diaryJob?.cancel()
+        diaryRequestId = null
     }
 
     private fun saveConversation() {
@@ -352,6 +423,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (trimmed.isEmpty() || s.generating) return
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
 
+        cancelDiary()
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
         val interrupted = modeBefore.isEscalated && consent.onUserText(trimmed) is InputDecision.Interrupted
@@ -396,6 +468,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         job = viewModelScope.launch {
             try {
                 var relationshipLines: List<String> = emptyList()
+                var moodLines: List<String> = emptyList()
+                var diaryLines: List<String> = emptyList()
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
@@ -417,8 +491,21 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         if (notes.any { it.startsWith("Gemerkt") }) add(RelationshipEvent.SharedPersonal)
                         if (RelationshipRules.isRude(trimmed)) add(RelationshipEvent.Rude)
                     }
+                    val lastDay = h.relationship.get(characterId).lastDay
                     val rel = h.relationship.record(characterId, events, container.intimacy.settings.value.romanceEnabled)
-                    _state.update { it.copy(relationship = rel) }
+                    val nowMs = System.currentTimeMillis()
+                    val mood = h.mood.update(characterId) {
+                        MoodRules.onUserMessage(
+                            MoodRules.onConversation(it, characterId.value, LocalDate.now(), java.time.LocalTime.now().hour, nowMs, lastDay, rel.stage),
+                            trimmed, nowMs,
+                        )
+                    }
+                    _state.update { it.copy(relationship = rel, mood = mood.mood) }
+                    moodLines = MoodRules.promptLines(mood)
+                    // Gesprächstagebuch: die letzten Einträge und thematisch passende (Vorschlag 3).
+                    diaryLines = DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
+                        if (l.isEmpty()) l else listOf("Gemeinsame Erinnerungen aus deinem Tagebuch (greif sie auf, wenn es passt):") + l
+                    }
                     val retrieved = h.memory.retrieve(
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
@@ -438,7 +525,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         history = history,
                         userMessage = trimmed,
                         knownFacts = memory.second,
-                        modeInstructions = relationshipLines + modeInstructions,
+                        modeInstructions = relationshipLines + moodLines + diaryLines + modeInstructions,
                         styleHints = memory.third,
                     ),
                 )
