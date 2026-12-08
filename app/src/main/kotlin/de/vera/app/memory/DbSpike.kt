@@ -243,6 +243,62 @@ class DbSpike(private val context: Context) {
                     conn.close()
                 }
             }
+
+            // BM-L und Gedächtnis über Neustart mit dem echten Schema und den echten Repositories (Gerät, SQLCipher).
+            progress("Gedächtnis mit echtem Schema prüfen")
+            val realFile = File(dir, "schema.db")
+            val vera = de.vera.core.model.CharacterId("spike-vera")
+            val other = de.vera.core.model.CharacterId("spike-nele")
+            fun openReal() = de.vera.app.data.SqlCipherDb(SQLiteDatabase.openOrCreateDatabase(realFile, kb, null, null, null).apply { setForeignKeyConstraintsEnabled(true) })
+            var real = openReal()
+            step("schema_migrate") {
+                de.vera.memory.Schema.migrate(real)
+                (de.vera.memory.Schema.currentVersion(real) == de.vera.memory.Schema.VERSION) to "Schema v${de.vera.memory.Schema.VERSION} angelegt"
+            }
+            val chat = de.vera.memory.ChatRepository(real)
+            listOf(vera to "VERA", other to "Nele").forEachIndexed { i, (id, n) ->
+                chat.upsertCharacter(de.vera.memory.CharacterRecord(id, n, "Test", null, null, 27, i))
+            }
+            val mem = de.vera.memory.MemoryRepository(real)
+            fun cand(c: de.vera.core.model.CharacterId, text: String, key: String, intimate: Boolean = false) = de.vera.memory.MemoryCandidate(
+                c, if (intimate) de.vera.memory.MemoryType.EPISODE else de.vera.memory.MemoryType.FACT,
+                if (intimate) de.vera.memory.MemoryScope.INTIMATE_FICTION else de.vera.memory.MemoryScope.USER_REAL, text, key,
+                if (intimate) de.vera.memory.SourceType.ROLEPLAY else de.vera.memory.SourceType.USER_EXPLICIT,
+                if (intimate) de.vera.memory.MemoryOrigin.ROLEPLAY_ESTABLISHED else de.vera.memory.MemoryOrigin.USER_STATED,
+                confirmation = if (intimate) de.vera.memory.Confirmation.UNCONFIRMED else de.vera.memory.Confirmation.CONFIRMED,
+                sensitivity = if (intimate) de.vera.memory.Sensitivity.INTIMATE_FICTION else de.vera.memory.Sensitivity.NORMAL,
+            )
+            fun normal(c: de.vera.core.model.CharacterId, q: String) = mem.retrieve(de.vera.memory.MemoryRepository.RetrievalQuery(c, q, includeFiction = true)).map { it.item.content }
+            step("bm_l_separate") {
+                mem.propose(cand(vera, "Spiketest Mondscheinszene", "intim.spike", intimate = true))
+                val inNormal = normal(vera, "Mondscheinszene")
+                val inIntimate = mem.retrieveIntimate(vera, "Mondscheinszene")
+                (inNormal.isEmpty() && inIntimate.size == 1 && mem.list(vera).isEmpty()) to "normale Suche und Gedächtnis-Liste sehen nichts, eigener Index findet 1"
+            }
+            step("bm_l_revoke") {
+                val n = mem.clearIntimate(vera)
+                (n == 1 && mem.retrieveIntimate(vera, "Mondscheinszene").isEmpty() && mem.countIntimate(vera) == 0) to "Widerruf löscht alles ($n)"
+            }
+            step("characters_isolated") {
+                mem.propose(cand(vera, "Lieblingsessen deines Gegenübers: Käsespätzle.", "user.liebling.essen"))
+                mem.propose(cand(other, "Lieblingsessen deines Gegenübers: Sushi.", "user.liebling.essen"))
+                val a = normal(vera, "Was ist mein Lieblingsessen?")
+                val b = normal(other, "Was ist mein Lieblingsessen?")
+                (a == listOf("Lieblingsessen deines Gegenübers: Käsespätzle.") && b == listOf("Lieblingsessen deines Gegenübers: Sushi.")) to "jeder Charakter sieht nur sein Gedächtnis"
+            }
+            step("extractor_to_retrieval") {
+                val found = de.vera.memory.FactExtractor.extract(vera, "Ich heiße Patrick und wohne in Köln.")
+                found.candidates.forEach { mem.propose(it) }
+                val r = normal(vera, "Hi, da bin ich wieder!")
+                (found.candidates.size == 2 && r.any { "Patrick" in it }) to "erkannt: ${found.candidates.size}, ohne Suchwort abgerufen: ${r.joinToString()}"
+            }
+            step("restart_persist") {
+                real.raw.close()
+                real = openReal()
+                val r = de.vera.memory.MemoryRepository(real).retrieve(de.vera.memory.MemoryRepository.RetrievalQuery(vera, "Wo wohne ich?")).map { it.item.content }
+                (r.any { "Köln" in it }) to "nach Schließen und Öffnen: ${r.joinToString()}"
+            }
+            real.raw.close()
         } finally {
             keyBytes?.fill(0)
             rawKey?.fill(0)

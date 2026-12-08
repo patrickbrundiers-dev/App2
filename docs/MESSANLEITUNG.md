@@ -1,4 +1,6 @@
-# Messanleitung für das OPPO (Phase 2)
+# Messanleitung für das OPPO
+
+> **Neue Oberfläche (ab Gedächtnis Phase B):** Modelle, Messen und Datenschutz liegen jetzt hinter dem Zahnrad ⚙ oben rechts im Hauptbildschirm.
 
 Stand: 2026-12-08. Gehört zum Benchmark-Auftrag (`docs/briefs/VERA_Smartphone_KI_Benchmark_Auftrag.md`). Ergebnisse fließen in `VERA_SMARTPHONE_KI_BENCHMARK.md` ein.
 
@@ -33,10 +35,13 @@ Quellen: huggingface.co/litert-community/Qwen3.5-4B, huggingface.co/litert-commu
 6. Das Ganze für CPU wiederholen (Backend CPU), mindestens mit Test A, B und dem Tempo-Test.
 
 ## 5. Offline-Test (Test H)
-Flugmodus an → App in den Android-Einstellungen beenden („Stopp erzwingen“) → App starten → Modell laden → nur **H** auswählen → starten → teilen. Der Bericht zeigt `airplane_mode: true`. Erinnerungen über einen Neustart lassen sich erst mit der Datenbank (Phase 3) prüfen.
+Flugmodus an → App in den Android-Einstellungen beenden („Stopp erzwingen“) → App starten → Modell laden → nur **H** auswählen → starten → teilen. Der Bericht zeigt `airplane_mode: true`. Gedächtnis über einen echten Neustart: im Chat „Ich heiße …“ schreiben, App beenden („Stopp erzwingen“), neu starten, fragen „Wie heiße ich?“.
 
 ## 6. Was die App nicht messen kann
 CPU- und GPU-Auslastung in Prozent und die genaue Leistungsaufnahme stellt Android normalen Apps nicht zur Verfügung. Erfasst werden stattdessen Akku-Prozent, Akkutemperatur, Temperaturstatus und Reserve. Genauere Werte wären nur über `adb` am PC möglich, und diese Werte werden im Bericht als „unbekannt“ geführt.
+
+## 6a. Datenbank-Test (Gedächtnis, ohne Modell)
+**⚙ → Messen → Datenbank-Test (Gedächtnis, ohne Modell).** Dauert unter einer Minute, braucht kein Modell und arbeitet mit einer Wegwerf-Datenbank aus erfundenen Sätzen, die danach gelöscht wird. Geprüft werden: Schlüsselspeicher des Geräts, Verschlüsselung (kein Klartext in der Datei, falscher Schlüssel wird abgelehnt), Volltextsuche auf Deutsch, Suchzeit bei 2.000 und 20.000 Einträgen, echtes Löschen, getrenntes Intimgedächtnis (BM-L), Trennung der Charaktere und Gedächtnis über Schließen und Öffnen. Danach **Letzten Bericht teilen** und die Datei `vera-db-test-….json` hochladen.
 
 ## 7. Notabbruch
 Die App bricht von selbst ab, wenn Android knappen Speicher meldet, weniger als 1 GB RAM frei ist, der Temperaturstatus „stark“ erreicht oder der Akku 46 °C erreicht. Der Grund steht im Bericht.
@@ -45,9 +50,9 @@ Die App bricht von selbst ab, wenn Android knappen Speicher meldet, weniger als 
 
 Solange kein fester Signaturschlüssel hinterlegt ist, lässt sich eine neue APK nur nach Deinstallation installieren. Damit dabei nichts verloren geht:
 
-1. In VERA unter **Datenschutz → Sicherung** ein Passwort eingeben (empfohlen) und **Sicherung erstellen** tippen. Die Datei `VERA-Sicherung-<Datum>.vera` z. B. in „Downloads“ speichern.
+1. In VERA unter **⚙ → Datenschutz und Sicherung** ein Passwort eingeben (empfohlen) und **Sicherung erstellen** tippen. Die Datei `VERA-Sicherung-<Datum>.vera` z. B. in „Downloads“ speichern.
 2. VERA deinstallieren, neue APK installieren.
-3. Unter **Datenschutz → Sicherung** dasselbe Passwort eingeben, **Sicherung einspielen** tippen und die Datei wählen. VERA startet danach neu.
+3. Unter **⚙ → Datenschutz und Sicherung** dasselbe Passwort eingeben, **Sicherung einspielen** tippen und die Datei wählen. VERA startet danach neu.
 4. Modelle sind nicht in der Sicherung (mehrere GB) und werden unter **Modelle** neu importiert.
 
-Enthalten sind Avatarbild, Chatverlauf und später Datenbank und Einstellungen. Mit Passwort ist die Datei mit AES-256-GCM verschlüsselt; ohne Passwort ist sie im Klartext lesbar.
+Enthalten sind alle Charaktere mit Bildern, Chatverläufe, Gedächtnis, Einstellungen und der Datenbankschlüssel. Mit Passwort ist die Datei mit AES-256-GCM verschlüsselt. Ohne Passwort kann jeder mit der Datei alles lesen, deshalb bitte immer ein Passwort setzen.

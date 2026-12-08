@@ -3,7 +3,9 @@
 ## [Unreleased]
 
 ### 2026-12-08 – Gedächtnis Phase B (laufend)
-- Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht.
+- Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht (inkl. BM-L und Neustart).
+- Neues Modul `:core:memory` (Schema v1, Gedächtnis Stufe 1, Charaktere, Verläufe, regelbasierte Erkennung), 27 Tests gegen echtes SQLite. Bericht `docs/GEDAECHTNIS_PHASE_B.md`.
+- App: verschlüsselte Datenbank statt JSON, mehrere Charaktere, Gedächtnis-Ansicht, neue Oberfläche (Avatar Mitte, Technik hinter ⚙), Sicherung mit Datenbankschlüssel.
 
 ### 2026-12-08 – Phase 2 (abgeschlossen)
 - Modellfreigabe Patrick 2026-12-08: Gemma 4 E4B, GPU, MTP, Kontext 8192 als Voreinstellung; zuletzt geladenes Modell wird beim App-Start automatisch geladen.

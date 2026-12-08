@@ -35,10 +35,10 @@ object FactExtractor {
             val what = m.groupValues[1].lowercase()
             Triple("user.liebling.${TextNormalizer.key(what)}", "Lieblings$what deines Gegenübers: ${clean(m.groupValues[2])}.", MemoryType.PREFERENCE)
         }, importance = 0.7),
-        Rule(Regex("""\bich (?:wohne|lebe)\s+(?:jetzt\s+|seit .{1,20}\s+)?(in|bei|im|am)\s+$V$END""", opt), { m ->
+        Rule(Regex("""\b(?:ich|und) (?:wohne|lebe)\s+(?:jetzt\s+|seit .{1,20}\s+)?(in|bei|im|am)\s+$V$END""", opt), { m ->
             Triple("user.wohnort", "Dein Gegenüber wohnt ${m.groupValues[1].lowercase()} ${clean(m.groupValues[2])}.", MemoryType.FACT)
         }, importance = 0.75),
-        Rule(Regex("""\bich (?:arbeite als|bin von beruf|bin beruflich)\s+$V$END""", opt), { m ->
+        Rule(Regex("""\b(?:ich|und) (?:arbeite als|bin von beruf|bin beruflich)\s+$V$END""", opt), { m ->
             Triple("user.beruf", "Beruf deines Gegenübers: ${clean(m.groupValues[1])}.", MemoryType.FACT)
         }, importance = 0.7),
         Rule(Regex("""\bich bin\s+(\d{2})(?:\s+jahre(?:\s+alt)?)?$END""", opt), { m ->
@@ -109,7 +109,6 @@ object FactExtractor {
                     sourceConversationId = sourceConversationId,
                     sourceMessageId = sourceMessageId,
                 )
-                break
             }
         }
         return Result(candidates, forget)

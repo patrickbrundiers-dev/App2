@@ -31,6 +31,11 @@ class FactExtractorTest {
     }
 
     @Test
+    fun severalFactsInOneSentence() {
+        assertEquals(listOf("user.name", "user.wohnort"), facts("Ich heiße Patrick und wohne in Köln.").map { it.first })
+    }
+
+    @Test
     fun likes() {
         assertEquals("Dein Gegenüber mag Jazz.", facts("Ich mag Jazz.").single().second)
         assertEquals("user.mag_nicht.koriander", facts("Ich mag keinen Koriander.").single().first)
