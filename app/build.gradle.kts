@@ -116,6 +116,8 @@ abstract class VerifyManifestTask : DefaultTask() {
             "android.permission.MANAGE_EXTERNAL_STORAGE",
             "com.google.android.gms.permission.AD_ID",
             "com.android.vending.BILLING",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
         )
         val text = mergedManifest.get().asFile.readText()
         val requested = Regex("""<uses-permission(?:-sdk-23)?\s[^>]*android:name="([^"]+)"""")

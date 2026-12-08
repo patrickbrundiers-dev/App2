@@ -48,3 +48,8 @@ Einsehen, Korrigieren, Löschen einzelner Erinnerungen/Präferenzen; „Alles l�
 ## 6. Ergänzung §16
 
 Überzeugungen, Anliegen und offene Fäden sind personenbezogen bzw. intim nah. Sie liegen in derselben verschlüsselten DB, werden nie geloggt, sind über „Was VERA denkt" einsehbar und löschbar und werden im Export getrennt von Profilen geführt.
+
+
+## Nachtrag 2026-12-08: entfernte Bibliotheks-Berechtigungen
+
+LiteRT-LM bringt transitiv `androidx.work` und Play Asset Delivery mit. Daraus kamen `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` und `FOREGROUND_SERVICE_DATA_SYNC` ins Manifest. Die Manifest-Prüfung in CI hat das erkannt. Alle vier werden mit `tools:node="remove"` entfernt, die automatische WorkManager-Initialisierung ebenfalls. Begründung: VERA plant keine Hintergrundjobs und lädt keine Modelle über den Play Store. Ob die App auch ohne diese Berechtigungen auf dem Gerät läuft, prüft der erste Gerätetest (Modell laden, Chat, Benchmark). Sobald Live Voice kommt (Phase 5), wird `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MICROPHONE` bewusst wieder aufgenommen.
