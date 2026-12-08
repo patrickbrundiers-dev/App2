@@ -34,7 +34,7 @@ Werkzeug: Benchmark-Modul `:bench` schreibt `hardware_profile.json`.
 | B1 | Modell laden (kalt/warm) | Zeit bis bereit, Peak-RSS | `:bench`, Perfetto |
 | B2 | LLM-Durchsatz je Runtime × Modell × Backend (CPU/GPU/[NPU]) | Prefill tok/s bei 256/1024/2048 Token, Decode tok/s, TTFT, Peak-RSS | `:bench` |
 | B3 | LLM-Dauerlast 30 min | tok/s über Zeit, Thermal-Status/Headroom, Akku-Δ, Abstürze, Wiederholungsschleifen | `:bench` |
-| B4 | Avatar allein | FPS Mittel/P95/P99, Frame-Time, GPU-Last, RAM, APK-Größe | Unity FrameTimingManager, Android GPU Inspector / Snapdragon Profiler |
+| B4 | UI mit Avatar-Bild | Frame-Time Compose (Jank), RAM | Macrobenchmark / Perfetto |
 | B5 | Kombination LLM + Avatar + Audio | alle obigen gleichzeitig, 30 min | `:bench` + Perfetto |
 | B6 | STT | Real-Time-Factor, Latenz Sprechende→Text, deutsche WER auf Testset, RAM | `:bench` |
 | B7 | TTS | Zeit bis erstes Audio, RTF, RAM | `:bench` |
@@ -44,7 +44,7 @@ Werkzeug: Benchmark-Modul `:bench` schreibt `hardware_profile.json`.
 
 ## 4. Erste Zielwerte (aus Auftrag; Validierung ausstehend)
 
-- Avatar ≥ 30 FPS stabil (P95 Frame-Time ≤ 33 ms)
+- UI flüssig (keine Jank-Frames beim Streamen; Avatar ist vorerst ein Bild)
 - UI nie blockiert (keine Frames > 100 ms im Compose-Thread durch App-Logik)
 - Decode ≥ 10 tok/s im Kombi-Betrieb (eigener Vorschlag, entspricht gut lesbarem Streaming)
 - Sprachzug Ende-zu-Ende < 2,5 s bis erste Silbe (eigener Vorschlag)

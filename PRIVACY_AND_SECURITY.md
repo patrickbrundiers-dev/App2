@@ -20,7 +20,6 @@ Alle Kernfunktionen im Flugmodus; nachweislich keine Netzwerkkommunikation im Re
 | Logging | Eigene Logger-Fassade mit Redaktion: niemals Nachrichteninhalte, Erinnerungen, Präferenzen oder Transkripte loggen; Release: nur Fehlercodes, lokal, rotierend, löschbar. Kein Crash-Reporter. |
 | Benachrichtigungen | Keine Inhaltsvorschau auf dem Sperrbildschirm (`VISIBILITY_SECRET`), keine intimen Inhalte in Benachrichtigungen (§14.8). |
 | Bildschirm | Optional `FLAG_SECURE` (keine Screenshots/Recents-Vorschau) – Einstellung. |
-| Unity | „Internet Access" = Auto, Unity Analytics/Cloud Diagnostics aus, Manifest-Prüfung wie oben. |
 | WebViews | Keine. |
 
 ## 3. Nachweis „keine Netzwerkkommunikation"
@@ -38,6 +37,6 @@ Einsehen, Korrigieren, Löschen einzelner Erinnerungen/Präferenzen; „Alles l�
 
 ## 5. Offene Punkte
 
-- [ ] Manifeste der AARs (LiteRT-LM, sherpa-onnx, Unity-Export) prüfen – aus der Cloud-Umgebung nicht möglich, da Google Maven blockiert ist
+- [ ] Manifeste der AARs (LiteRT-LM, sherpa-onnx) prüfen – aus der Cloud-Umgebung nicht möglich, da Google Maven blockiert ist
 - [ ] Hardware-Keystore (StrongBox?) auf dem Find X9 Ultra prüfen
 - [ ] Verhalten von ColorOS-eigenen Backup-/Cloud-Diensten gegenüber `allowBackup=false` prüfen

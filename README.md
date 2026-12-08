@@ -18,7 +18,7 @@ Es gibt noch keinen App-Code. Es wurden noch keine Messungen auf dem Zielgerät 
 | [AI_ENGINE.md](AI_ENGINE.md) | LLM-Runtime- und Modellvergleich, Schnittstelle, Antwortformat |
 | [RELATIONSHIP_ENGINE.md](RELATIONSHIP_ENGINE.md) | Beziehungsmodul, Consent-Zustandsmaschine, Tests |
 | [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md) | Offline-STT/TTS, Lip-Sync-Daten |
-| [AVATAR_SYSTEM.md](AVATAR_SYSTEM.md) | Unity-as-a-Library, Protokoll Android↔Unity |
+| [AVATAR_SYSTEM.md](AVATAR_SYSTEM.md) | Avatar (vorerst Bild), Schnittstelle für spätere Animation |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Gedächtnis, SQLite-Schema-Entwurf |
 | [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md) | Offline- und Datenschutzkonzept |
 | [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | Hardware-Profil, Benchmark-Plan (noch keine Werte) |

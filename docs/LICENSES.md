@@ -8,7 +8,7 @@ Stand: 2026-12-08. „Geprüft" = Original-Quelle (LICENSE-Datei im Repo, offizi
 | llama.cpp / ggml | MIT | geprüft | github.com/ggml-org/llama.cpp (LICENSE) | Copyright-Hinweis |
 | whisper.cpp | MIT | geprüft | github.com/ggml-org/whisper.cpp (LICENSE) | Copyright-Hinweis |
 | sherpa-onnx | Apache-2.0 | geprüft | github.com/k2-fsa/sherpa-onnx (LICENSE), PyPI 2.0.3 | ONNX Runtime (MIT) als Abhängigkeit prüfen |
-| espeak-ng (Phonemisierung für Piper/VITS) | **GPL-3.0** | geprüft | github.com/espeak-ng/espeak-ng (COPYING) | Bei Weitergabe der App: GPL-Pflichten; Einbindung über sherpa-onnx noch zu bestätigen |
+| espeak-ng (Phonemisierung für Piper/VITS) | **GPL-3.0** | geprüft | github.com/espeak-ng/espeak-ng (COPYING) | App ist **nur für private Nutzung** (Entscheidung 2026-12-08) → keine Weitergabe, GPL-Pflichten greifen nicht. Bei späterer Weitergabe neu bewerten |
 | Piper-Engine (neu: OHF-Voice/piper1-gpl) | GPL-3.0 (laut Repo-Name/Release-Seite) | teilweise | github.com/OHF-Voice/piper1-gpl | Wird nicht direkt genutzt (sherpa-onnx führt Piper-Modelle aus) |
 | Piper-Stimme thorsten (m) | Datensatz CC0, Repo MIT | geprüft | HF rhasspy/piper-voices MODEL_CARD | – |
 | Piper-Stimme kerstin (w, low) | Datensatz CC0, Repo MIT | geprüft | HF rhasspy/piper-voices MODEL_CARD | – |
@@ -22,7 +22,7 @@ Stand: 2026-12-08. „Geprüft" = Original-Quelle (LICENSE-Datei im Repo, offizi
 | sqlite-vec | MIT / Apache-2.0 (dual) | geprüft (LICENSE-MIT) | github.com/asg017/sqlite-vec | nur falls benötigt |
 | SQLCipher for Android | BSD-artig (Community Edition) | offen | zetetic.net | Lizenztext im Release mitliefern |
 | AndroidX / Room / Compose | Apache-2.0 | bekannt | – | – |
-| Unity 6 (Personal) | proprietär, kostenlos bis 200.000 USD Umsatz+Finanzierung | geprüft | unity.com/products/pricing-updates | Splash-Screen in Unity 6 optional; Editor-EULA |
-| Google Filament (Plan B) | Apache-2.0 | geprüft | github.com/google/filament (LICENSE) | – |
+| Unity 6 (Personal) | proprietär | **nicht mehr verwendet** (verworfen 2026-12-08) | – | – |
+| Google Filament (Option für späteren 3D-Avatar) | Apache-2.0 | geprüft | github.com/google/filament (LICENSE) | – |
 | Avatar-Asset (CC4 / MetaHuman / eigen) | je nach Quelle | offen | – | Nutzung außerhalb der Herstellerengine, Weitergabe in APK |
 | uLipSync (Referenz für Visem-Analyse) | offen (vermutlich MIT) | offen | – | – |

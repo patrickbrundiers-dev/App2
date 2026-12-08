@@ -27,7 +27,7 @@ Stand: 2026-12-08 · Phase 1 (Entwurf, noch nicht implementiert)
 │ ai       │personality│relationship│ memory │ audio  │ avatar  │
 │ engine-api│ profile  │ consent    │ repo   │ stt    │ bridge  │
 │ litertlm │ emotion  │ boundary   │ fts    │ tts    │ protocol│
-│ llamacpp │ style    │ policy     │ vectors│ visemes│ (Unity) │
+│ llamacpp │ style    │ policy     │ vectors│ visemes│ (Bild)  │
 │ prompt   │          │ prefs-api  │ summary│ manager│         │
 │ parser   │          │            │        │        │         │
 ├──────────┴──────────┴──────────┴──────────┴────────┴─────────┤
@@ -52,7 +52,7 @@ Stand: 2026-12-08 · Phase 1 (Entwurf, noch nicht implementiert)
 Der Vorschlag im Auftrag (§8) wird in Gradle-Module übersetzt. Abweichungen und Begründung:
 
 - Tests liegen **im jeweiligen Modul** (`src/test`, `src/androidTest`) statt in einem zentralen `tests/`-Baum → Standard-Gradle, jedes Modul separat testbar. Übergreifende End-to-End- und Offline-Tests in `:app` (androidTest) und `:bench`.
-- Das Unity-Projekt liegt außerhalb des Gradle-Builds unter `avatar/unity-project/`; nur der exportierte `unityLibrary` wird eingebunden.
+- Unity wurde am 2026-12-08 verworfen; der Avatar ist vorerst ein Bild (`AVATAR_SYSTEM.md`).
 - `relationship-engine` (Auftrag §14) wird zu `:relationship:*`.
 
 ```text
@@ -74,8 +74,7 @@ App2/
 ├── memory/data/                 # Room/SQLCipher, Migrationen, FTS5
 ├── memory/domain/               # MemoryManager, Extraktion, Ranking, Vektorsuche
 ├── audio/stt/  audio/tts/  audio/manager/   # sherpa-onnx-Anbindung
-├── avatar/bridge/               # Android↔Unity-Protokoll (kein Unity-Code)
-├── avatar/unity-project/        # Unity 6 LTS + URP (separates Projekt)
+├── avatar/                      # AvatarController, StaticImageAvatarController
 ├── security/                    # Schlüsselverwaltung, Offline-Validierung
 ├── bench/                       # Benchmark-App/Instrumentation
 ├── schemas/                     # versionierte JSON-Schemata
@@ -106,17 +105,17 @@ Basis ist die **12-GB-Variante** (kleinere Variante = sicherer Planungsfall). Wi
 | Komponente | Planungsbudget RAM | Datei auf Speicher | Grundlage |
 |---|---|---|---|
 | LLM 4B int4 inkl. KV-Cache (4k Kontext) | 3,0–5,5 GB | 2,3–3,7 GB | Model Cards: Peak 4,4–5,7 GB auf anderen Geräten |
-| Avatar (Unity Runtime + Szene + Texturen) | 0,6–1,0 GB (Ziel) | 0,3–0,8 GB | Zielwert; Unity-Doku: entladen bleiben 80–180 MB belegt |
+| Avatar (Bild/Ausdrucksbilder) | < 0,1 GB | < 0,05 GB | Unity verworfen |
 | STT (VAD + Modell) | 0,2–1,0 GB | 0,1–0,9 GB | Whisper small / Parakeet int8 |
 | TTS (Piper/VITS) | 0,1–0,2 GB | 0,06–0,12 GB | Piper-Medium-Stimmen |
 | Embedding-Modell | 0,2–0,4 GB | ~0,2–0,3 GB | EmbeddingGemma-Klasse |
 | App, DB, UI | 0,2–0,3 GB | DB wächst | Schätzung |
-| **Summe** | **≈ 4,3–8,4 GB** | **≈ 3–6 GB** | |
+| **Summe** | **≈ 3,8–7,5 GB** | **≈ 3–6 GB** | |
 
 Folgerungen:
-- Auf 12 GB ist der Gleichzeitig-Betrieb am oberen Rand **nicht gesichert** → Qualitätsprofile vorsehen (z. B. Embedding-Modell nur außerhalb der Antwortgenerierung laden, STT nach Erkennung entladen, Avatar-Texturen 2K statt 4K, Fallback-Modell 2B).
+- Ohne Unity ist mehr Luft; am oberen Rand auf 12 GB trotzdem **nicht gesichert** → Qualitätsprofile vorsehen (z. B. Embedding-Modell nur außerhalb der Antwortgenerierung laden, STT nach Erkennung entladen, Fallback-Modell 2B).
 - Speicherplatz (512 GB / 1 TB) ist unkritisch.
-- Thermik: Dauerlast aus LLM-GPU + Unity-GPU teilt sich eine Adreno-GPU → größtes Leistungsrisiko, wird in B5 gemessen.
+- Thermik: Ohne 3D-Avatar ist das LLM der Hauptverbraucher; Dauerlast wird in B3/B5 gemessen.
 
 ## 7. Lebenszyklus & Hintergrund
 

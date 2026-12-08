@@ -4,6 +4,14 @@ Datum: 2026-12-08 · Grundlage: `docs/VERA_Master_Entwicklungsauftrag.md` (Versi
 
 > **Wichtig:** In Phase 1 wurde nichts implementiert und **nichts auf dem Zielgerät gemessen**. Alle Leistungszahlen stammen aus Herstellerdokumentation oder Model Cards anderer Geräte und sind als solche gekennzeichnet. Sie dienen nur der Planung.
 
+## Entscheidungen von Patrick (2026-12-08, nach Vorlage des Berichts)
+
+- **Unity verworfen.** Avatar ist vorerst ein Bild; Animation kommt später (ADR-011, `AVATAR_SYSTEM.md`).
+- **Nur private Nutzung.** GPL-3.0 (espeak-ng) damit unkritisch (ADR-012).
+- **Alle Empfehlungen umsetzen** und Phase 2 starten.
+
+Die Abschnitte 4, 8, 10 und 11 unten sind entsprechend angepasst.
+
 ## 0. Bestandsaufnahme
 
 **Repository `patrickbrundiers-dev/App2`:** am 2026-12-08 angelegt, **leer** (kein Commit, kein Code, keine Lizenzdatei, Default-Branch `main`). Es gibt keinen vorhandenen Code, der berücksichtigt oder migriert werden müsste.
@@ -46,9 +54,9 @@ LiteRT-LM (Apache-2.0, Maven-AAR, Kotlin-`Flow`-Streaming, GPU via OpenCL, NPU-P
 
 Auswahl über festes deutsches Testset (Blindbewertung durch Patrick) + B2/B3. → [`AI_ENGINE.md`](../AI_ENGINE.md) §3, ADR-003.
 
-## 4. Unity-/Android-Integration
+## 4. Avatar-Integration (geändert)
 
-Unity 6 LTS + URP als Library. Offizielle Einschränkungen: **nur Vollbild** auf Android, eine Instanz, 80–180 MB Restspeicher nach Unload, kein Play-Feature-Delivery. Konzept: Unity vollflächig auf dem Home-Screen, Compose-UI als Overlay; versioniertes JSON-Protokoll (`UnitySendMessage` / `AndroidJavaProxy`), doppelte Positivliste für Animationen. Plan B: Google Filament (Apache-2.0). Unity Personal ist bis 200.000 USD Umsatz+Finanzierung kostenlos. → [`AVATAR_SYSTEM.md`](../AVATAR_SYSTEM.md), ADR-007.
+Ursprünglich empfohlen: Unity 6 LTS + URP als Library (offiziell nur Vollbild auf Android, eine Instanz, 80–180 MB Restspeicher nach Unload). **Am 2026-12-08 von Patrick verworfen.** Jetzt: Avatar als Compose-Bild, optional ein Bild pro Ausdruck aus der Positivliste; `AvatarController` bleibt als Schnittstelle für spätere Animation (Option: Google Filament, Apache-2.0). → [`AVATAR_SYSTEM.md`](../AVATAR_SYSTEM.md), ADR-011.
 
 ## 5. Offline-Audio
 
@@ -66,7 +74,7 @@ Keine `INTERNET`-Berechtigung; Build-Check auf das gemergte Manifest; Modellimpo
 
 ## 8. Ressourcen- und Speicherplanung
 
-Planungsbudget (nicht gemessen): LLM 3,0–5,5 GB, Avatar 0,6–1,0 GB, STT 0,2–1,0 GB, TTS 0,1–0,2 GB, Embedding 0,2–0,4 GB, App 0,2–0,3 GB → **≈ 4,3–8,4 GB**. Auf der 12-GB-Variante ist Vollbetrieb am oberen Rand nicht gesichert → abgestufte Qualitätsprofile und Lade-/Entlade-Strategie. Speicherplatz unkritisch (3–6 GB Modelle). Größtes Leistungsrisiko: LLM und Avatar teilen sich die GPU. → [`ARCHITECTURE.md`](../ARCHITECTURE.md) §6.
+Planungsbudget (nicht gemessen): LLM 3,0–5,5 GB, Avatar (Bild) < 0,1 GB, STT 0,2–1,0 GB, TTS 0,1–0,2 GB, Embedding 0,2–0,4 GB, App 0,2–0,3 GB → **≈ 3,8–7,5 GB**. Auch ohne Unity ist Vollbetrieb auf der 12-GB-Variante am oberen Rand nicht gesichert → abgestufte Qualitätsprofile und Lade-/Entlade-Strategie. Speicherplatz unkritisch (3–6 GB Modelle). Ohne 3D-Avatar ist das LLM der Hauptverbraucher. → [`ARCHITECTURE.md`](../ARCHITECTURE.md) §6.
 
 ## 9. Hardware-Benchmark-Plan
 
@@ -76,16 +84,16 @@ Hardware-Profil (Variante, RAM, SoC, GPU, OpenCL, Thermik-API) + Benchmarks B0�
 
 | # | Risiko | Wahrsch. | Auswirkung | Gegenmaßnahme / Alternative |
 |---|---|---|---|---|
-| R1 | LLM 4B + Unity-Avatar gleichzeitig überlasten GPU/Thermik | hoch | Ruckeln, Drosselung, Akku | Qualitätsprofile, Avatar-FPS dynamisch, 2B-Fallback, LLM auf CPU/NPU testen, Filament |
+| R1 | LLM-Dauerlast überlastet Thermik/Akku (Unity entfällt) | mittel | Ruckeln, Drosselung, Akku | Qualitätsprofile, Avatar-FPS dynamisch, 2B-Fallback, LLM auf CPU/NPU testen, Filament |
 | R2 | RAM reicht auf 12 GB nicht für Vollbetrieb | mittel | Abstürze/LMK | Lade-/Entladestrategie, kleinere Modelle, B0 früh messen |
 | R3 | Keine hochwertige freie weibliche deutsche Stimme | hoch | Kernanforderung „natürlich" verfehlt | Hörtest, Kokoro-de, eigenes Piper-Feintuning |
-| R4 | espeak-ng GPL-3.0 | sicher (falls eingebunden) | GPL-Pflicht bei Weitergabe | Nur private Nutzung **oder** App unter GPL **oder** andere Phonemisierung |
+| R4 | espeak-ng GPL-3.0 | sicher (falls eingebunden) | keine (nur private Nutzung, entschieden) | bei späterer Weitergabe neu bewerten |
 | R5 | Deutsche Gesprächsqualität eines 4B-Modells reicht nicht | mittel | Charakter wirkt flach | Modellvergleich, Prompt-/Persönlichkeitsdesign, ggf. LoRA-Feintuning (späte Phase) |
 | R6 | Lokales Modell hält Inhaltsgrenzen (§14) nicht zuverlässig ein | hoch | Grenzverletzung | Mehrstufig: Consent-Kappung + Policy-Filter + Ersatzantwort + Red-Team-Tests |
 | R7 | Qwen3-4B-Instruct-2507 nicht für LiteRT-LM verfügbar | sicher | Konvertierungsaufwand | llama.cpp-Pfad oder Gemma 4/Qwen3.5 |
 | R8 | NPU in der Praxis nicht nutzbar für LLM auf SM8850 | mittel | kein Effizienzgewinn | GPU/CPU-Pfad; NPU nur als Bonus |
-| R9 | Unity-UaaL Vollbild-/Overlay-Verhalten, Lebenszyklus-Probleme | mittel | UX-Einschränkungen | früher Spike (Phase 2/6), Filament als Plan B |
-| R10 | Fotorealistisches Avatar-Asset: Kosten, Lizenz, Mobile-Tauglichkeit | hoch | Verzögerung/Kosten | Asset-Entscheidung früh, Mobile-Budget festlegen |
+| R9 | ~~Unity-UaaL~~ | entfällt | – | Unity verworfen |
+| R10 | Avatar-Bild(er): Herkunft/Rechte | niedrig | Verzögerung/Kosten | Asset-Entscheidung früh, Mobile-Budget festlegen |
 | R11 | SQLCipher + FTS5 + Room nicht kombinierbar | mittel | Mehraufwand | Bundled-SQLite + Datei-/Feldverschlüsselung |
 | R12 | Bibliothek bringt Netzwerkcode/Berechtigung mit (Unity, AARs) | mittel | Offline-Anforderung verletzt | Manifest-Check im Build, APK-Scan, Laufzeittest |
 | R13 | Barge-in ohne gute Echo-Unterdrückung | mittel | VERA unterbricht sich selbst | Push-to-talk / Button-Unterbrechung |
@@ -93,9 +101,9 @@ Hardware-Profil (Variante, RAM, SoC, GPU, OpenCL, Thermik-API) + Benchmarks B0�
 
 **Offene Fragen an Patrick:**
 1. Welche Gerätevariante (12 oder 16 GB RAM)?
-2. Nur private Nutzung oder Weitergabe/Veröffentlichung? (entscheidet R4 und Unity-/Asset-Lizenzfragen)
-3. Entwicklungs-PC: Betriebssystem, GPU, sind Android Studio und Unity Hub installiert?
-4. Avatar-Asset: Kaufbudget / bevorzugte Quelle (Character Creator, MetaHuman, Auftragsarbeit)?
+2. ~~Private Nutzung oder Weitergabe?~~ → nur privat (entschieden)
+3. Entwicklungs-PC: Betriebssystem, ist Android Studio installiert?
+4. ~~Avatar-Asset~~ → vorerst Bild (entschieden); welches Bild, liefert Patrick
 5. Soll die Cloud-Umgebung Zugriff auf Google Maven bekommen (Netzwerk-Einstellung der Umgebung), oder laufen Android-Builds ausschließlich lokal?
 
 ## 11. Konkreter Umsetzungsplan Phase 2 (Android-Grundgerüst und lokale KI)
@@ -111,15 +119,17 @@ Hardware-Profil (Variante, RAM, SoC, GPU, OpenCL, Thermik-API) + Benchmarks B0�
 | 2.7 | Deutsch-Testset (40 Prompts) + Blindbewertung | Ergebnis in `TEST_REPORT.md` |
 | 2.8 | Unit-Tests: Parser-Grundlagen, Prompt-Budget, Engine-Fakes; Instrumented: Offline-Start, Socket-Test | Tests grün, keine deaktivierten Tests |
 
-Nicht in Phase 2: Persönlichkeit, Beziehungsmodul, Gedächtnis-DB, Audio, Unity (gemäß Roadmap). Ein früher, separater **Unity-UaaL-Spike** (leere URP-Szene in Test-App, nur Messung B4) wird empfohlen, weil R1/R9 die Architektur am stärksten beeinflussen – nur nach Freigabe.
+Zusätzlich in 2.2: Home-Screen mit importierbarem Avatar-Bild (ADR-011).
+
+Nicht in Phase 2: Persönlichkeit, Beziehungsmodul, Gedächtnis-DB, Audio (gemäß Roadmap).
 
 ## Roadmap Phasen 3–9 (Kurzfassung)
 
 - **Phase 3:** Persönlichkeitsprofil, strukturierte Ausgabe/Validierung, Konsistenztests **+ §14: Beziehungszustände, Consent-Zustandsmaschine, InteractionPolicy (inkl. Tests 1–6, 9)**
 - **Phase 4:** DB-Schema, Migrationen, FTS5, Embeddings, Extraktion, Zusammenfassungen, Löschung **+ §14: getrennte Präferenzspeicherung (Tests 7, 8)**
 - **Phase 5:** STT/TTS/VAD, Stimmenauswahl, Barge-in, Berechtigungen
-- **Phase 6:** Unity-Projekt, Avatar, Rig/Blend Shapes, Protokoll **+ §14: nicht explizite Ausdrücke/Gesten, Positivliste (Test 10)**
-- **Phase 7:** Emotionszuordnung, Blickkontakt, Viseme, Audio-Sync **+ §14: Ausdruck-Sprache-Sync**
+- **Phase 6 (neu zugeschnitten):** Ausdrucksbilder je Zustand, Überblendungen, Zustandsanzeige **+ §14: nicht explizite Ausdrücke, Positivliste (Test 10)**; 3D/Animation später neu entscheiden
+- **Phase 7:** Emotionszuordnung, Viseme-Erzeugung (Darstellung erst mit animiertem Avatar), Ausdruck-Sprache-Sync **+ §14**
 - **Phase 8:** Gerätebenchmark, Optimierung, Verschlüsselung, Netzwerkprüfung, Langzeittest **+ §14: Datenschutz-, Grenz- und Missbrauchstests (Tests 11, 12, Red-Team)**
 - **Phase 9:** Release-Build, Erstinstallation, Modellinstallation, Backup/Restore, Doku
 

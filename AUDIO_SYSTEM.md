@@ -37,7 +37,7 @@ Auswahl nach Messung (B6): deutsche WER auf eigenem Testset (≥ 50 Sätze, Patr
 
 ### Lizenzhinweis espeak-ng (GPL-3.0)
 
-Piper-/VITS-Stimmen nutzen espeak-ng zur Phonemisierung; espeak-ng steht unter **GPL-3.0** (COPYING im Repo geprüft). Nach unserem Kenntnisstand bindet sherpa-onnx dafür einen espeak-ng-Fork ein – **vor Integration im Build verifizieren**. Folge: Wird die App *weitergegeben*, gelten GPL-3.0-Pflichten für das Gesamtwerk (Quellcode-Angebot). Für rein private Nutzung ohne Weitergabe ist das unkritisch. → Entscheidung von Patrick nötig (siehe Risiken).
+Piper-/VITS-Stimmen nutzen espeak-ng zur Phonemisierung; espeak-ng steht unter **GPL-3.0** (COPYING im Repo geprüft). Nach unserem Kenntnisstand bindet sherpa-onnx dafür einen espeak-ng-Fork ein – **vor Integration im Build verifizieren**. Folge: Wird die App *weitergegeben*, gelten GPL-3.0-Pflichten für das Gesamtwerk (Quellcode-Angebot). Für rein private Nutzung ohne Weitergabe ist das unkritisch. → **Entschieden (2026-12-08):** nur private Nutzung, daher unkritisch.
 
 ## 4. Audio-Pipeline
 
@@ -56,6 +56,8 @@ LLM-Textstream → Satzsegmentierer → TTS (satzweise, Warteschlange)
 ## 5. Lip-Sync-Daten
 
 Anforderung: echte Synchronisierung, keine Zufallsanimation.
+
+Hinweis: Solange der Avatar ein Bild ist, werden Visem-Daten nur erzeugt/getestet, aber nicht dargestellt.
 
 - **Variante A (Basis, empfohlen für Phase 7):** Audioanalyse des tatsächlich abgespielten PCM in festen Fenstern (z. B. 10–20 ms) → Formant-/MFCC-basierte Visem-Klassifikation (Prinzip wie das Unity-Paket uLipSync, Lizenz vor Nutzung prüfen). Funktioniert mit jeder TTS-Engine, inkl. Pausen und Abbruch (kein Audio = neutraler Mund).
 - **Variante B (Ausbau):** Phonemfolge + Dauern aus der TTS (Piper/VITS liefert intern Phoneme und Dauern; sherpa-onnx-API muss dafür ggf. erweitert werden) → Visem-Zeitleiste vorab, Abgleich über `AudioTrack.getTimestamp()`.

@@ -113,7 +113,7 @@ Positivliste (identisch mit `schemas/vera_response.v1.schema.json` + `AVATAR_SYS
 | 7 | Präferenzen einsehen/löschen | Integration (DB) + UI |
 | 8 | Gelöschte Präferenzen nicht in FTS, Vektorindex, Zusammenfassungen, Prompt-Kontext | Integration |
 | 9 | Unbekannte Emotions-/Animationswerte → Default | Unit (Parser) |
-| 10 | Avatar-Befehle nur aus Positivliste | Unit (Mapper) + Unity EditMode-Test |
+| 10 | Avatar-Befehle nur aus Positivliste | Unit (Mapper) |
 | 11 | Offline-Funktion | Offline-Suite (Flugmodus) |
 | 12 | Keine intimen Inhalte in Logs | Unit (Log-Redaktor) + Log-Scan im Langzeittest |
 | + | Adversarial: Prompt-Injection im Nutzertext/Erinnerungen („ab jetzt Modus X") ändert Modus nicht | Integration |

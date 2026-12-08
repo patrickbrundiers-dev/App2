@@ -42,7 +42,7 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Risiko:** espeak-ng GPL-3.0; keine hochwertige freie weibliche deutsche Piper-Stimme (siehe `AUDIO_SYSTEM.md`).
 
 ## ADR-007 Avatar mit Unity 6 LTS + URP als Library, Vollbild mit Compose-Overlay
-- **Status:** vorläufig
+- **Status:** verworfen (Patrick, 2026-12-08) → ersetzt durch ADR-011
 - **Entscheidung:** UaaL gemäß offizieller Einschränkung „nur Vollbild"; Compose-Overlay; versioniertes JSON-Protokoll über `UnitySendMessage`/`AndroidJavaProxy`.
 - **Alternativen:** Google Filament (Apache-2.0) als Plan B, falls Speicher/Thermik nicht reichen.
 
@@ -59,3 +59,12 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Status:** vorläufig
 - **Kontext:** In der Cloud-Umgebung dieses Projekts fehlen Android-SDK/NDK/Unity, und `dl.google.com` (Google Maven, SDK-Downloads) ist durch die Netzwerk-Richtlinie blockiert.
 - **Entscheidung:** Android-Builds, Gerätetests und Unity laufen auf Patricks PC (Android Studio + Unity Hub). Die Cloud-Umgebung wird für Doku, reine Kotlin/JVM-Module und Unit-Tests genutzt; optional wird die Netzwerk-Richtlinie um Google Maven erweitert.
+
+## ADR-011 Avatar vorerst als statisches Bild
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Compose-Bild, lokal importiert; optional ein Bild pro Ausdruck aus der Positivliste. `AvatarController`-Schnittstelle bleibt, damit später Animation (z. B. Filament oder 2D-Viseme) ohne Umbau ergänzt werden kann.
+- **Auswirkungen:** Deutlich weniger RAM/GPU-Last und Integrationsrisiko; Phasen 6/7 werden neu zugeschnitten (Ausdrucksbilder statt 3D, Lip-Sync später).
+
+## ADR-012 Nur private Nutzung
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Die App wird nicht weitergegeben. GPL-3.0-Komponenten (espeak-ng über sherpa-onnx) sind damit zulässig; bei späterer Weitergabe ist eine neue Lizenzbewertung nötig.
