@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.vera.app.AppContainer
 
-enum class SettingsTarget { PROFILE, MEMORY, NEW_CHARACTER, MODELS, MEASURE, PRIVACY }
+enum class SettingsTarget { PROFILE, MEMORY, NEW_CHARACTER, INTIMACY, MODELS, MEASURE, PRIVACY }
 
 /** Versteckte Einstellungen hinter dem Zahnrad (Modelle und Messen sind kein Alltagswerkzeug). */
 @Composable
@@ -32,8 +32,9 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Setting
         container.database.notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
         Section("Charakter")
         Entry("Profil von $name", "Name, Bild, Persönlichkeit, Anrede") { onOpen(SettingsTarget.PROFILE) }
-        Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen") { onOpen(SettingsTarget.MEMORY) }
+        Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
         Entry("Neuer Charakter", "Eigenes Bild, Profil, Verlauf und Gedächtnis") { onOpen(SettingsTarget.NEW_CHARACTER) }
+        Entry("Nähe und Intimmodus", "Romantik und Intimmodus erlauben, Themen ausschließen (alles standardmäßig aus)") { onOpen(SettingsTarget.INTIMACY) }
         Section("Technik")
         Entry("Modelle", "Importieren, laden, Rechenweg, Kontext, Test-Engine") { onOpen(SettingsTarget.MODELS) }
         Entry("Messen", "Ressourcen, Benchmark, Datenbank-Test") { onOpen(SettingsTarget.MEASURE) }

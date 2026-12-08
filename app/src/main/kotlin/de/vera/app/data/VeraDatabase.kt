@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
  */
 class VeraDatabase(private val context: Context) {
 
-    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository)
+    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -75,7 +75,7 @@ class VeraDatabase(private val context: Context) {
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
-        return Handle(db, chat, memory)
+        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db))
     }
 
     private fun openWithKey(): SQLiteDatabase {

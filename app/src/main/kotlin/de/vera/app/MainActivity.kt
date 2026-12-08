@@ -34,6 +34,7 @@ import de.vera.app.resources.ResourcesScreen
 import de.vera.app.resources.ResourcesViewModel
 import de.vera.app.settings.CharacterEditScreen
 import de.vera.app.settings.MemoryScreen
+import de.vera.app.settings.IntimacySettingsScreen
 import de.vera.app.settings.SettingsScreen
 import de.vera.app.settings.SettingsTarget
 import de.vera.app.ui.VeraTheme
@@ -53,6 +54,7 @@ private sealed interface Screen {
     data object Settings : Screen
     data class EditCharacter(val id: CharacterId?) : Screen
     data object Memory : Screen
+    data object Intimacy : Screen
     data object Models : Screen
     data object Measure : Screen
     data object Privacy : Screen
@@ -104,6 +106,7 @@ private fun VeraRoot(container: AppContainer) {
                         SettingsTarget.PROFILE -> Screen.EditCharacter(container.characters.activeId.value)
                         SettingsTarget.NEW_CHARACTER -> Screen.EditCharacter(null)
                         SettingsTarget.MEMORY -> Screen.Memory
+                        SettingsTarget.INTIMACY -> Screen.Intimacy
                         SettingsTarget.MODELS -> Screen.Models
                         SettingsTarget.MEASURE -> Screen.Measure
                         SettingsTarget.PRIVACY -> Screen.Privacy
@@ -111,6 +114,7 @@ private fun VeraRoot(container: AppContainer) {
                 }
                 is Screen.EditCharacter -> CharacterEditScreen(container, s.id, onDone = { screen = Screen.Main })
                 Screen.Memory -> MemoryScreen(container, onBack = toSettings)
+                Screen.Intimacy -> IntimacySettingsScreen(container, onBack = toSettings)
                 Screen.Models -> WithBack(toSettings) { ModelsScreen(modelsVm) }
                 Screen.Measure -> WithBack(toSettings) { ResourcesScreen(resourcesVm) }
                 Screen.Privacy -> WithBack(toSettings) { PrivacyScreen(container) }

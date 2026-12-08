@@ -29,6 +29,7 @@ class AppContainer(context: Context) {
     /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
     val database = VeraDatabase(appContext)
     val characters = Characters(appContext, database)
+    val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
     val promptBuilder = PromptBuilder()
 

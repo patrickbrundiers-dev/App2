@@ -111,14 +111,14 @@ class PromptBuilderTest {
 
     @Test
     fun trimmedWindowStaysStableForFollowUpTurns() {
-        val b = PromptBuilder(perChar, ContextBudget(contextWindow = 2_000, answerReserve = 100))
-        val history = (0 until 300).map { msg(it, len = 10) }.toMutableList()
+        val b = PromptBuilder(perChar, ContextBudget(contextWindow = 4_000, answerReserve = 100))
+        val history = (0 until 600).map { msg(it, len = 10) }.toMutableList()
         var start = 0
         val first = b.build(input(history.drop(start)))
         start += first.droppedMessages
         // Nächste Züge: Verlauf ab demselben Startpunkt passt wieder ganz, der Anfang bleibt gleich.
         repeat(5) { n ->
-            history += msg(300 + 2 * n); history += msg(301 + 2 * n)
+            history += msg(600 + 2 * n); history += msg(601 + 2 * n)
             val next = b.build(input(history.drop(start)))
             assertEquals(0, next.droppedMessages)
             assertEquals(first.request.history.first(), next.request.history.first())

@@ -47,6 +47,22 @@ class MemoryTest {
     }
 
     @Test
+    fun migrationFromV1KeepsDataAndAddsIntimacy() {
+        val old = JdbcDb()
+        Schema.migrateTo(old, 1)
+        old.execute("INSERT INTO characters VALUES ('vera','VERA','',NULL,NULL,27,0,1,1)")
+        old.execute("INSERT INTO conversations VALUES ('c','vera','COMPANION','',0,1,1)")
+        old.execute("INSERT INTO messages(message_id, conversation_id, role, text, created_at) VALUES ('m','c','USER','Hallo',1)")
+        Schema.migrate(old)
+        assertEquals(Schema.VERSION, Schema.currentVersion(old))
+        val msgs = ChatRepository(old).messages("c")
+        assertEquals("Hallo" to "NORMAL", msgs.single().text to msgs.single().intimacy)
+        ChatRepository(old).appendMessage("c", "ASSISTANT", "x", intimacy = "ROMANTIC")
+        assertFailsWith<Exception> { ChatRepository(old).appendMessage("c", "USER", "y", intimacy = "WILD") }
+        old.close()
+    }
+
+    @Test
     fun newerDatabaseIsRejectedNotOverwritten() {
         db.execute("PRAGMA user_version = 99")
         assertFailsWith<IllegalStateException> { Schema.migrate(db) }

@@ -56,6 +56,14 @@ import de.vera.app.AppContainer
 import de.vera.core.model.CharacterId
 import de.vera.core.model.ChatRole
 import de.vera.core.model.ConversationKind
+import de.vera.memory.StyleRepository
+import de.vera.relationship.consent.IntimacyMode
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.remember
 
 /**
  * Hauptbildschirm: Avatar des aktiven Charakters in der Mitte, darunter der Chat.
@@ -162,6 +170,13 @@ fun ChatScreen(
                 maxLines = 3,
             )
         }
+        if (state.romanceEnabled) IntimacyBar(vm, state)
+        state.notice?.let {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
+                TextButton(onClick = vm::dismissNotice) { Text("OK") }
+            }
+        }
         if (state.droppedFromContext > 0) {
             Text(
                 "${state.droppedFromContext} ältere Nachrichten passen nicht mehr in den Kontext. Wichtiges steht im Gedächtnis.",
@@ -171,7 +186,7 @@ fun ChatScreen(
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(8.dp)) {
-            items(state.messages, key = { it.id }) { MessageBubble(it) }
+            items(state.messages, key = { it.id }) { m -> MessageBubble(m, onRate = { reason -> vm.rate(m.id, reason) }) }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -213,8 +228,18 @@ private val KIND_LABELS = listOf(
 )
 
 @Composable
-private fun MessageBubble(m: UiMessage) {
+private fun MessageBubble(m: UiMessage, onRate: (StyleRepository.Reason) -> Unit) {
     val mine = m.role == ChatRole.USER
+    if (m.system) {
+        Text(
+            m.text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        )
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Column(
             Modifier.widthIn(max = 320.dp)
@@ -232,6 +257,7 @@ private fun MessageBubble(m: UiMessage) {
                 Text("$ttft${s.totalMillis} ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (!mine && !m.streaming && m.error == null && m.text.isNotBlank()) RatingRow(m.rating, onRate)
         m.memoryNote?.let {
             Text(
                 it,
@@ -256,5 +282,96 @@ private fun styled(text: String): AnnotatedString {
                 RoleplaySegmenter.Segment.Kind.SPEECH -> append(seg.text)
             }
         }
+    }
+}
+
+/** 👍/👎 mit Grund: daraus lernt der Charakter seinen Ton (Wunsch Patrick: menschlich, einfühlsam). */
+@Composable
+private fun RatingRow(current: StyleRepository.Reason?, onRate: (StyleRepository.Reason) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+        val liked = current == StyleRepository.Reason.GOOD
+        val disliked = current != null && !liked
+        TextButton(onClick = { onRate(StyleRepository.Reason.GOOD) }) { Text(if (liked) "👍 gemerkt" else "👍", style = MaterialTheme.typography.labelMedium) }
+        TextButton(onClick = { choosing = !choosing }) { Text(if (disliked) "👎 ${current!!.label}" else "👎", style = MaterialTheme.typography.labelMedium) }
+    }
+    if (choosing) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StyleRepository.Reason.entries.filter { it != StyleRepository.Reason.GOOD }.forEach { r ->
+                AssistChip(onClick = { onRate(r); choosing = false }, label = { Text(r.label, style = MaterialTheme.typography.labelSmall) })
+            }
+        }
+    }
+}
+
+/**
+ * Nähe-Steuerung (Master §19): Hochstufen nur durch Tippen, jede Stufe einzeln, Stopp jederzeit.
+ * Sichtbar nur, wenn Romantik in den Einstellungen erlaubt ist.
+ */
+@Composable
+private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState) {
+    var askIntimate by remember { mutableStateOf(false) }
+    val mode = state.intimacyMode
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Nähe: " + when (mode) {
+                IntimacyMode.NORMAL -> "normal"
+                IntimacyMode.ROMANTIC -> "romantisch"
+                IntimacyMode.SENSUAL -> "sinnlich"
+                IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"
+                IntimacyMode.PAUSED -> "pausiert"
+                IntimacyMode.STOPPED -> "beendet"
+            },
+            style = MaterialTheme.typography.labelMedium,
+        )
+        when (mode) {
+            IntimacyMode.NORMAL -> AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
+            IntimacyMode.ROMANTIC -> {
+                AssistChip(onClick = vm::grantSensual, label = { Text("Sinnlich (diese Szene)") })
+                AssistChip(onClick = vm::backToNormal, label = { Text("Normal") })
+            }
+            IntimacyMode.SENSUAL -> {
+                if (state.adultEnabled) AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
+                AssistChip(onClick = vm::stopScene, label = { Text("Stopp") })
+            }
+            IntimacyMode.ADULT_INTIMATE_TEXT -> {
+                Button(onClick = vm::stopScene) { Text("Stopp") }
+                AssistChip(onClick = vm::pause, label = { Text("Pause") })
+            }
+            IntimacyMode.PAUSED, IntimacyMode.STOPPED -> {
+                AssistChip(onClick = vm::backToNormal, label = { Text("Normal weiter") })
+                AssistChip(onClick = vm::resumeRomance, label = { Text("Romantisch weiter") })
+            }
+        }
+    }
+    if (askIntimate) {
+        var age by remember { mutableStateOf("") }
+        var confirmed by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { askIntimate = false },
+            title = { Text("Intimmodus für diese Szene") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Nur Text, nur zwischen erwachsenen, fiktiven Figuren, nur für diese Szene. „Stopp“, „Nein“ oder „Pause“ beenden sofort. Nach einem Neustart ist alles wieder normal.")
+                    Text("${state.characterName}: " + (state.characterAge?.let { "$it Jahre" } ?: "kein Alter im Profil, der Modus startet nicht"))
+                    OutlinedTextField(
+                        age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Alter deiner Rolle") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(confirmed, { confirmed = it })
+                        Text("Alle Figuren in dieser Szene sind erwachsen und fiktiv.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = confirmed && age.isNotBlank(), onClick = { askIntimate = false; vm.grantIntimate(age.toIntOrNull()) }) { Text("Zustimmen") }
+            },
+            dismissButton = { TextButton(onClick = { askIntimate = false }) { Text("Abbrechen") } },
+        )
     }
 }

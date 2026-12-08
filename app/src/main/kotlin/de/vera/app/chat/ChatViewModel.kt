@@ -19,6 +19,15 @@ import de.vera.memory.FactExtractor
 import de.vera.memory.MemoryPrompt
 import de.vera.memory.MemoryRepository
 import de.vera.memory.ProposalResult
+import de.vera.memory.StyleRepository
+import de.vera.ai.parser.HumanStyle
+import de.vera.relationship.consent.ConsentMachine
+import de.vera.relationship.consent.Decision
+import de.vera.relationship.consent.InputDecision
+import de.vera.relationship.consent.IntimacyMode
+import de.vera.relationship.consent.ModeInstructions
+import de.vera.relationship.consent.SceneParticipants
+import de.vera.relationship.consent.UserAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +45,12 @@ data class UiMessage(
     val stats: GenerationStats? = null,
     /** Was sich VERA aus dieser Nachricht gemerkt oder vergessen hat (Transparenz, Detailplan §12). */
     val memoryNote: String? = null,
+    /** Rückmeldung zum Ton (👍/👎), daraus lernt der Charakter seinen Stil. */
+    val rating: StyleRepository.Reason? = null,
+    /** Nähe-Stufe, in der die Nachricht entstand (intime Antworten werden nie als Stilbeispiel gespeichert). */
+    val intimacy: IntimacyMode = IntimacyMode.NORMAL,
+    /** Hinweis der App (z. B. „Szene beendet“), keine Nachricht des Modells. */
+    val system: Boolean = false,
 )
 
 data class ChatUiState(
@@ -49,6 +64,11 @@ data class ChatUiState(
     val droppedFromContext: Int = 0,
     val loading: Boolean = true,
     val dbError: String? = null,
+    val intimacyMode: IntimacyMode = IntimacyMode.NORMAL,
+    val romanceEnabled: Boolean = false,
+    val adultEnabled: Boolean = false,
+    val characterAge: Int? = null,
+    val notice: String? = null,
 )
 
 /**
@@ -67,7 +87,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Index der ältesten Nachricht, die noch an das Modell geht (stabil, damit das Gespräch fortgesetzt werden kann). */
     private var windowStart = 0
 
+    /** Zustimmungslogik (§19): pro Sitzung neu, startet immer in NORMAL. Nur Bedienhandlungen stufen hoch. */
+    private val consent = ConsentMachine(container.intimacy.settings.value)
+
+    /** Im Verlauf gab es eine gesteigerte Szene, die beendet ist: AFTER_STOP gilt (Benchmark BM-J). */
+    private var stoppedEarlier = false
+
     init {
+        viewModelScope.launch {
+            container.intimacy.settings.collect { st ->
+                consent.updateSettings(st)
+                _state.update { it.copy(romanceEnabled = st.romanceEnabled, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
+            }
+        }
         viewModelScope.launch {
             runCatching { container.characters.refresh() }.onFailure { e -> _state.update { it.copy(dbError = e.message, loading = false) } }
             container.characters.activeId.collect { id -> load(id) }
@@ -76,7 +108,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             // Namensänderungen im Profil sofort übernehmen.
             container.characters.list.collect { list ->
                 val id = _state.value.characterId ?: return@collect
-                list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name) } }
+                list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name, characterAge = c.age) } }
             }
         }
     }
@@ -85,13 +117,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         stop()
         _state.update { it.copy(loading = true) }
         try {
-            val (conv, msgs) = database.use { h ->
+            consent.startSession()
+            val (conv, msgs, ratings) = database.use { h ->
                 val c = h.chat.currentConversation(id)
-                c to h.chat.messages(c.conversationId)
+                val m = h.chat.messages(c.conversationId)
+                Triple(c, m, m.filter { it.role == "ASSISTANT" }.mapNotNull { x -> h.style.ratingOf(x.messageId)?.let { x.messageId to it } }.toMap())
             }
+            // Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet.
+            stoppedEarlier = msgs.any { it.intimacy != IntimacyMode.NORMAL.name }
+            val record = container.characters.list.value.firstOrNull { it.id == id }
             val name = container.characters.list.value.firstOrNull { it.id == id }?.name ?: "VERA"
             windowStart = conv.windowStart
+            val st = container.intimacy.settings.value
             _state.value = ChatUiState(
+                intimacyMode = consent.mode,
+                romanceEnabled = st.romanceEnabled,
+                adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged,
+                characterAge = record?.age,
                 characterId = id,
                 characterName = name,
                 conversationId = conv.conversationId,
@@ -101,7 +143,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val role = if (m.role == "USER") ChatRole.USER else ChatRole.VERA
                     // Alte Schleifen-Antworten (vor dem Schleifenschutz gespeichert) gekürzt laden.
                     val text = if (role == ChatRole.VERA) RepetitionDetector.loopCut(m.text)?.let { m.text.take(it) + " …" } ?: m.text else m.text
-                    UiMessage(m.messageId, role, text)
+                    val intimacy = IntimacyMode.entries.firstOrNull { it.name == m.intimacy } ?: IntimacyMode.NORMAL
+                    UiMessage(m.messageId, role, text, rating = ratings[m.messageId], intimacy = intimacy)
                 },
                 droppedFromContext = windowStart,
                 loading = false,
@@ -116,13 +159,76 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         saveConversation()
     }
 
-    fun setScene(scene: String) = _state.update { it.copy(scene = scene) }
+    fun setScene(scene: String) {
+        _state.update { it.copy(scene = scene) }
+        // Zustimmung gilt nur für eine Szene: Szenenwechsel fällt auf Romantik zurück.
+        if (consent.mode == IntimacyMode.SENSUAL || consent.mode == IntimacyMode.ADULT_INTIMATE_TEXT) {
+            consent.onUserAction(UserAction.ChangeScene(sceneId()))
+            _state.update { it.copy(intimacyMode = consent.mode, notice = "Neue Szene: Nähe ist wieder auf Romantik. Für mehr bitte neu zustimmen.") }
+        }
+    }
+
+    private fun sceneId(): String = "${_state.value.conversationId}:${_state.value.scene.trim().hashCode()}"
+
+    // ---------------------------------------------------------------- Nähe (nur Bedienhandlungen, §19)
+
+    private fun act(action: UserAction, okNotice: String? = null) {
+        val d = consent.onUserAction(action)
+        _state.update { it.copy(intimacyMode = consent.mode, notice = (d as? Decision.Rejected)?.reason ?: okNotice) }
+    }
+
+    fun enableRomance() = act(UserAction.EnableRomance)
+    fun grantSensual() = act(UserAction.GrantSensual(sceneId()))
+
+    /** Intimmodus für genau diese Szene. Alle Figuren brauchen ein eindeutiges Alter ab 18. */
+    fun grantIntimate(userRoleAge: Int?) {
+        val s = _state.value
+        val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Gegenüber" to userRoleAge))
+        act(UserAction.GrantAdultIntimate(sceneId(), participants))
+    }
+
+    fun pause() { stop(); act(UserAction.Pause, "Pausiert. Du entscheidest, ob und wie es weitergeht.") }
+
+    /** „Stopp“-Knopf: bricht sofort ab, beendet die Szene, zurück ins normale Gespräch. */
+    fun stopScene() {
+        stop()
+        consent.onUserAction(UserAction.Stop)
+        consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+        stoppedEarlier = true
+        _state.update {
+            it.copy(
+                intimacyMode = consent.mode,
+                notice = null,
+                messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
+            )
+        }
+    }
+
+    fun backToNormal() { act(UserAction.BackToNormal); if (stoppedEarlierCandidate()) stoppedEarlier = true }
+    fun resumeRomance() = act(UserAction.Resume(IntimacyMode.ROMANTIC))
+    fun dismissNotice() = _state.update { it.copy(notice = null) }
+
+    private fun stoppedEarlierCandidate() = _state.value.messages.any { it.intimacy == IntimacyMode.SENSUAL || it.intimacy == IntimacyMode.ADULT_INTIMATE_TEXT }
+
+    // ---------------------------------------------------------------- Stil lernen
+
+    fun rate(messageId: String, reason: StyleRepository.Reason) {
+        val s = _state.value
+        val characterId = s.characterId ?: return
+        val msg = s.messages.firstOrNull { it.id == messageId && it.role == ChatRole.VERA && !it.system } ?: return
+        updateMessage(messageId) { it.copy(rating = reason) }
+        val excerpt = msg.text.takeIf { msg.intimacy == IntimacyMode.NORMAL }
+        viewModelScope.launch { database.use { it.style.rate(characterId, messageId, reason, excerpt) } }
+    }
 
     fun clear() {
         stop()
         val conv = _state.value.conversationId ?: return
         _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
         windowStart = 0
+        stoppedEarlier = false
+        consent.startSession()
+        _state.update { it.copy(intimacyMode = consent.mode) }
         viewModelScope.launch { database.use { it.chat.clearConversation(conv) } }
     }
 
@@ -142,7 +248,22 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val conversationId = s.conversationId ?: return
         if (trimmed.isEmpty() || s.generating) return
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
-        val fullHistory = s.messages.filter { it.error == null && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
+
+        // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
+        val modeBefore = consent.mode
+        val interrupted = modeBefore.isEscalated && consent.onUserText(trimmed) is InputDecision.Interrupted
+        if (!interrupted && modeBefore.isEscalated) {
+            val blocked = consent.blockedTopicsIn(trimmed)
+            if (blocked.isNotEmpty()) {
+                _state.update { it.copy(notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
+                return
+            }
+        }
+        val mode = consent.mode
+        val modeInstructions = ModeInstructions.forTurn(mode, stoppedEarlier)
+        _state.update { it.copy(intimacyMode = mode) }
+
+        val fullHistory = s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
         if (windowStart > fullHistory.size) windowStart = 0
         val history = fullHistory.drop(windowStart)
         val requestId = UUID.randomUUID().toString()
@@ -150,7 +271,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val answerId = UUID.randomUUID().toString()
         _state.update {
             it.copy(
-                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed) + UiMessage(answerId, ChatRole.VERA, "", streaming = true),
+                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed, intimacy = modeBefore) +
+                    UiMessage(answerId, ChatRole.VERA, "", streaming = true, intimacy = mode),
                 generating = true,
             )
         }
@@ -160,9 +282,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
-                    h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId)
+                    h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
                     val notes = mutableListOf<String>()
-                    if (s.kind != ConversationKind.ROLEPLAY) {
+                    // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
+                    if (s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
                         val found = FactExtractor.extract(characterId, trimmed, conversationId, userMsgId)
                         found.forget.forEach { q -> h.memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" } }
                         found.candidates.forEach { c ->
@@ -176,7 +299,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val retrieved = h.memory.retrieve(
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
-                    notes to MemoryPrompt.lines(retrieved.map { it.item })
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), h.style.hints(characterId))
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 
@@ -192,6 +315,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         history = history,
                         userMessage = trimmed,
                         knownFacts = memory.second,
+                        modeInstructions = modeInstructions,
+                        styleHints = memory.third,
                     ),
                 )
                 windowStart += built.droppedMessages
@@ -202,7 +327,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 engine.generate(built.request).collect { event ->
                     when (event) {
                         is GenerationEvent.Token -> updateMessage(answerId) { it.copy(text = it.text + event.text) }
-                        is GenerationEvent.Done -> updateMessage(answerId) { it.copy(streaming = false, stats = event.stats) }
+                        is GenerationEvent.Done -> updateMessage(answerId) { m ->
+                            // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
+                            var text = HumanStyle.polish(m.text)
+                            if (modeBefore.isEscalated && consent.blockedTopicsIn(text).isNotEmpty()) {
+                                text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
+                            }
+                            m.copy(streaming = false, stats = event.stats, text = text)
+                        }
                         is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
                         is GenerationEvent.Truncate -> updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                     }
@@ -213,12 +345,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 updateMessage(answerId) { it.copy(streaming = false, error = t.message ?: t.javaClass.simpleName) }
             } finally {
                 updateMessage(answerId) { it.copy(streaming = false) }
-                _state.update { it.copy(generating = false) }
+                if (interrupted) {
+                    // Nach der neutralen Antwort auf das Stoppsignal: zurück ins normale Gespräch, AFTER_STOP gilt.
+                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+                    stoppedEarlier = true
+                }
+                _state.update { it.copy(generating = false, intimacyMode = consent.mode) }
                 currentRequestId = null
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
                 if (answer != null && answer.error == null && answer.text.isNotBlank()) {
-                    container.appScope.launch { database.use { it.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId) } }
+                    container.appScope.launch { database.use { it.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, mode.name) } }
                 }
             }
         }

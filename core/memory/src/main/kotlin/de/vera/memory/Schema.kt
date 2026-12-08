@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 1
+    const val VERSION = 2
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -117,7 +117,35 @@ object Schema {
     )
 
     /** Migrationen nach Zielversion. Neue Versionen nur anhängen, nie ändern. */
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1)
+    /**
+     * v2: Nähe-Stufe je Nachricht. Nach einem App-Neustart beginnt der Modus immer bei NORMAL (§19.4);
+     * steht im Verlauf noch eine gesteigerte Szene, gilt dann die Nachwirkung eines Stopps (AFTER_STOP).
+     */
+    private val V2 = listOf(
+        "ALTER TABLE messages ADD COLUMN intimacy TEXT NOT NULL DEFAULT 'NORMAL' CHECK (intimacy IN ('NORMAL','ROMANTIC','SENSUAL','ADULT_INTIMATE_TEXT','PAUSED','STOPPED'))",
+        // Rückmeldungen zum Ton (👍/👎), aus denen der Charakter seinen Stil lernt (Wunsch Patrick 2026-12-08).
+        """CREATE TABLE style_feedback (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL UNIQUE,
+            rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+            reason TEXT NOT NULL CHECK (reason IN ('GOOD','MACHINE','COLD','TOO_LONG','TOO_SHORT','TOO_MANY_QUESTIONS','OTHER')),
+            excerpt TEXT CHECK (excerpt IS NULL OR length(excerpt) <= 400),
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_style_char ON style_feedback(character_id, created_at)",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2)
+
+    /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
+    internal fun migrateTo(db: SqlDb, target: Int) {
+        val from = currentVersion(db)
+        for (v in (from + 1)..target) db.transaction {
+            MIGRATIONS.getValue(v).forEach { db.execute(it) }
+            db.execute("PRAGMA user_version = $v")
+        }
+    }
 
     fun currentVersion(db: SqlDb): Int = db.longValue("PRAGMA user_version").toInt()
 

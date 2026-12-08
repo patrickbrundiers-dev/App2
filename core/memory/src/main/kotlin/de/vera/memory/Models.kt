@@ -77,7 +77,7 @@ data class CharacterRecord(
     val sortOrder: Int,
 )
 
-data class StoredMessage(val messageId: String, val role: String, val text: String, val createdAt: Long)
+data class StoredMessage(val messageId: String, val role: String, val text: String, val createdAt: Long, val intimacy: String = "NORMAL")
 
 data class ConversationRecord(
     val conversationId: String,

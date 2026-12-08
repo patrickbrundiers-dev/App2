@@ -51,15 +51,17 @@ fun MemoryScreen(container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<MemoryItem>>(emptyList()) }
     var intimate by remember { mutableIntStateOf(0) }
+    var styleCount by remember { mutableIntStateOf(0) }
     var newFact by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmAll by remember { mutableStateOf(false) }
     var reloadTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(activeId, reloadTick) {
-        val r = container.database.use { h -> h.memory.list(activeId) to h.memory.countIntimate(activeId) }
+        val r = container.database.use { h -> Triple(h.memory.list(activeId), h.memory.countIntimate(activeId), h.style.count(activeId)) }
         items = r.first
         intimate = r.second
+        styleCount = r.third
     }
     fun act(block: suspend () -> Unit) = scope.launch { block(); reloadTick++ }
 
@@ -122,6 +124,11 @@ fun MemoryScreen(container: AppContainer, onBack: () -> Unit) {
         if (intimate > 0) {
             OutlinedButton(onClick = { act { container.database.use { it.memory.clearIntimate(activeId) } } }, modifier = Modifier.fillMaxWidth()) {
                 Text("Intime Erinnerungen löschen ($intimate)")
+            }
+        }
+        if (styleCount > 0) {
+            OutlinedButton(onClick = { act { container.database.use { it.style.clear(activeId) } } }, modifier = Modifier.fillMaxWidth()) {
+                Text("Gelernten Stil zurücksetzen ($styleCount Rückmeldungen)")
             }
         }
         if (items.isNotEmpty() || intimate > 0) {

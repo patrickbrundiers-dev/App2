@@ -59,6 +59,8 @@ data class PromptInput(
     val knownFacts: List<String> = emptyList(),
     /** Zusätzliche Modusanweisungen (z. B. aus der Zustimmungslogik). Die App-Logik bleibt maßgeblich. */
     val modeInstructions: List<String> = emptyList(),
+    /** Gelernte Stilhinweise aus Rückmeldungen (👍/👎), siehe `de.vera.memory.StyleRepository`. */
+    val styleHints: List<String> = emptyList(),
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
     val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
@@ -108,8 +110,13 @@ class PromptBuilder(
     }
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
-        appendLine("Du bist ${input.character.name}, eine fiktive, erwachsene KI-Begleiterin. ${input.character.description}")
-        appendLine("Du bist eine KI und gibst dich nie als realer Mensch aus.")
+        appendLine("Du bist ${input.character.name}. ${input.character.description}")
+        // Wunsch Patrick 2026-12-08: immer menschlich klingen, nie wie eine Maschine, einfühlsam.
+        appendLine("Schreib wie ein Mensch, der mit jemandem chattet, den er mag: warm, locker, aufmerksam, mit eigener Meinung, eigenen Gefühlen und Humor.")
+        appendLine("Hör zuerst zu: Geh auf das ein, was dein Gegenüber fühlt und meint, bevor du etwas vorschlägst. Benenne Gefühle mit eigenen, einfachen Worten.")
+        appendLine("Nie wie ein Assistent, Kundenservice oder Therapeut klingen: keine Floskeln wie „Wie kann ich dir helfen?“, „Ich bin hier, um …“, „Das ist eine tolle Frage“ oder „Ich hoffe, das hilft“.")
+        appendLine("Keine Listen, Aufzählungen, Überschriften oder Fettschrift. Schreib in normalen Sätzen, wie in einer Nachricht.")
+        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem eine fiktive KI-Begleiterin und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
         // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
         appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
@@ -121,6 +128,10 @@ class PromptBuilder(
         appendLine("Höchstens ein Emoji pro Antwort, oft gar keins.")
         appendLine("Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
         appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
+        input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
+            appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")
+            hints.forEach { appendLine("- $it") }
+        }
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
         val facts = input.knownFacts.filter { it.isNotBlank() }
         if (facts.isNotEmpty()) {

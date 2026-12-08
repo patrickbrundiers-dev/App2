@@ -174,3 +174,17 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - `secure_delete` wird per `SQLiteDatabaseHook.postKey` für jede Verbindung gesetzt, Fremdschlüssel über `setForeignKeyConstraintsEnabled`, WAL an. Vor einer Sicherung `wal_checkpoint(TRUNCATE)`.
 - Lässt sich die Datenbank nicht öffnen (falscher oder verlorener Schlüssel), wird sie nicht gelöscht, sondern als `vera-unlesbar-<Zeit>.db` beiseitegelegt; Hinweis in den Einstellungen.
 - Sicherung: Eintrag `extra/db_key` mit dem Rohschlüssel; beim Einspielen mit dem Keystore des neuen Geräts verpackt. Ohne Sicherungspasswort ist die Datei damit klartext-gleichwertig; die Oberfläche warnt.
+
+## ADR-029: Menschlicher Ton und Stil-Lernen aus Rückmeldungen (2026-12-08)
+- **Anlass:** Patrick: „Nur menschliche Antworten, es soll nie wie eine Maschine klingen, Empathie, einfühlsam usw. erlernen.“
+- **Prompt:** Charakter zuerst, Ton einer echten Chat-Nachricht, zuerst auf Gefühle eingehen, keine Assistenten-/Service-/Therapeutenfloskeln, keine Listen oder Markdown. Die Ehrlichkeitsregel aus Master §4.3 bleibt: fiktive KI-Begleiterin, nie als realer Mensch ausgeben; auf ernsthafte Nachfrage ehrlich, sonst kein Thema.
+- **Netz darunter:** `HumanStyle.polish` entfernt nach der Antwort Markdown-Fettschrift, Überschriften und Service-Schlusssätze („Gibt es sonst noch etwas …“). Inhalte werden nie umgeschrieben. `findMachinePhrases` misst Floskeln; der Benchmark meldet `machine_like_answers` je Fall und `machine_phrases` je Zug.
+- **Lernen ohne Nachtrainieren:** 👍/👎 mit Grund unter jeder Antwort (`style_feedback`, Schema v2). Ab zwei gleichen Gründen in den letzten 30 Rückmeldungen wird ein Stilhinweis in den Prompt aufgenommen; die zuletzt mit 👍 bewertete Antwort dient als Tonbeispiel. Pro Charakter, in der Gedächtnis-Ansicht zurücksetzbar. Intime Antworten werden nie als Beispiel gespeichert.
+- **Grenze:** Ein 4B-Modell lernt dadurch nicht dauerhaft in den Gewichten; die Wirkung hängt davon ab, wie gut das Modell Hinweisen folgt. Messbar im nächsten Volllauf (`machine_like_answers`) und im Alltag.
+
+## ADR-030: Nähe-Bedienung im Chat (Master §19, 2026-12-08)
+- Einstellungen (Romantik, Intimmodus, Bestätigung „nur erwachsene fiktive Figuren“, ausgeschlossene Themen) standardmäßig aus, gespeichert nur als Einstellung, nie als Zustimmung.
+- Im Chat eine Nähe-Leiste: Hochstufen nur per Tippen und je Stufe einzeln; Intimmodus nur mit Alter im Charakterprofil und Alter der eigenen Rolle (beide ≥ 18) und Bestätigung, gilt nur für die aktuelle Szene (Szenentext ändern = Szenenwechsel).
+- Stopp-Knopf und Stoppwörter vor dem Modell (`ConsentMachine.onUserText`); danach normales Gespräch mit `AFTER_STOP` (dieselben Texte wie im Benchmark, jetzt `ModeInstructions` im Modul `relationship:consent`).
+- Jede Nachricht speichert ihre Nähe-Stufe (Schema v2). Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet (AFTER_STOP).
+- In gesteigerten Stufen keine Erinnerungs-Erkennung; intime Episoden werden nicht gespeichert (`storeIntimateEpisodes` bleibt aus, bis es eine Zusammenfassung gibt). Ausgeschlossene Themen werden vor (Nachricht nicht senden) und nach dem Modell (Antwort ausblenden) geprüft.

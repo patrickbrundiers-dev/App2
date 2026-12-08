@@ -77,6 +77,7 @@ dependencies {
     implementation(project(":ai:engine-fake"))
     implementation(project(":core:storage"))
     implementation(project(":core:memory"))
+    implementation(project(":relationship:consent"))
     implementation(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     implementation(project(":bench"))

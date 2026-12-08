@@ -70,13 +70,22 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     }
 
     fun messages(conversationId: String): List<StoredMessage> =
-        db.query("SELECT message_id, role, text, created_at FROM messages WHERE conversation_id = ? ORDER BY id", conversationId) {
-            StoredMessage(it.string(0)!!, it.string(1)!!, it.string(2)!!, it.long(3)!!)
+        db.query("SELECT message_id, role, text, created_at, intimacy FROM messages WHERE conversation_id = ? ORDER BY id", conversationId) {
+            StoredMessage(it.string(0)!!, it.string(1)!!, it.string(2)!!, it.long(3)!!, it.string(4)!!)
         }
 
-    fun appendMessage(conversationId: String, role: String, text: String, messageId: String = UUID.randomUUID().toString()): String {
+    fun appendMessage(
+        conversationId: String,
+        role: String,
+        text: String,
+        messageId: String = UUID.randomUUID().toString(),
+        intimacy: String = "NORMAL",
+    ): String {
         val now = clock()
-        db.execute("INSERT INTO messages(message_id, conversation_id, role, text, created_at) VALUES (?,?,?,?,?)", messageId, conversationId, role, text, now)
+        db.execute(
+            "INSERT INTO messages(message_id, conversation_id, role, text, created_at, intimacy) VALUES (?,?,?,?,?,?)",
+            messageId, conversationId, role, text, now, intimacy,
+        )
         db.execute("UPDATE conversations SET updated_at = ? WHERE conversation_id = ?", now, conversationId)
         return messageId
     }
