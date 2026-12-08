@@ -72,7 +72,13 @@ android {
     }
 }
 
+// Sprachausgabe/-eingabe (ADR-032): sherpa-onnx als AAR von GitHub (nicht auf Maven Central). Die CI lädt die Datei
+// vor dem Bauen und prüft die Prüfsumme; lokal: scripts/fetch-sherpa.sh.
+val sherpaAar = file("libs/sherpa-onnx-1.13.8.aar")
+
 dependencies {
+    implementation(files(sherpaAar))
+    implementation(project(":ai:voice"))
     implementation(project(":ai:engine-litertlm"))
     implementation(project(":ai:engine-fake"))
     implementation(project(":core:storage"))

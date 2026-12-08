@@ -42,6 +42,7 @@ include(
     ":ai:engine-fake",
     ":ai:response-parser",
     ":ai:prompt",
+    ":ai:voice",
     ":bench",
     ":relationship:consent",
     ":relationship:state",

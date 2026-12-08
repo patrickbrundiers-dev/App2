@@ -35,8 +35,9 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("← Einstellungen") }
         Text("Nähe und Intimmodus", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Hier legst du fest, was überhaupt möglich ist. Eingeschaltet wird im Chat, Stufe für Stufe und nur für die aktuelle Szene. " +
-                "Der Charakter kann die Nähe nie selbst steigern. Nach jedem Neustart beginnt alles im normalen Gespräch.",
+            "Hier legst du fest, was überhaupt möglich ist. Ohne Fingerabdruck-Sperre schaltest du im Chat Stufe für Stufe frei, nur für die aktuelle Szene. " +
+                "Mit Sperre gilt: Nach dem Entsperren darf der Charakter bis zur Grenze eurer Beziehungsstufe selbst Nähe anstoßen. " +
+                "Stopp, Nein und Pause wirken immer sofort. Nach jedem Neustart ist wieder alles gesperrt.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Toggle("Romantik erlauben", "Zeigt im Chat die Nähe-Leiste: romantisch, dann sinnlich (nicht explizit).", st.romanceEnabled) { v ->
@@ -55,7 +56,7 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         val lockOn by container.adultLock.enabled.collectAsState()
         Toggle(
             "18+-Bereich mit Fingerabdruck sperren",
-            "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Schützt, wenn jemand anderes dein Handy nutzt.",
+            "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Danach darf der Charakter selbst anfangen (bis zur Beziehungsstufe). Schützt, wenn jemand anderes dein Handy nutzt.",
             lockOn, enabled = st.adultIntimateEnabled,
         ) { v -> container.adultLock.setEnabled(v) }
         OutlinedTextField(

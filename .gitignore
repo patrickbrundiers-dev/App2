@@ -11,3 +11,4 @@ captures/
 *.gguf
 *.onnx
 *.task
+app/libs/*.aar

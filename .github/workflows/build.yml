@@ -43,6 +43,9 @@ jobs:
             echo "::warning::Kein Signaturschlüssel hinterlegt. Die APK wird mit einem wechselnden Debug-Schlüssel signiert; Updates erfordern dann Deinstallation (Datenverlust)."
           fi
 
+      - name: Sprachbibliothek sherpa-onnx holen (Prüfsumme fest)
+        run: ./scripts/fetch-sherpa.sh
+
       - name: Unit-Tests (JVM-Module)
         run: ./gradlew --console=plain test --continue
 

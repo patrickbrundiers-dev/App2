@@ -83,6 +83,11 @@ fun ChatScreen(
     val activeId by container.characters.activeId.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
+    val voiceState by container.voice.state.collectAsState()
+    val sttState by container.speechInput.state.collectAsState()
+    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) container.speechInput.start { text -> vm.send(text) }
+    }
     val listState = rememberLazyListState()
     val ready = engineState is EngineState.Ready || engineState is EngineState.Generating
 
@@ -202,7 +207,24 @@ fun ChatScreen(
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(8.dp)) {
-            items(state.messages, key = { it.id }) { m -> MessageBubble(m, onRate = { reason -> vm.rate(m.id, reason) }) }
+            items(state.messages, key = { it.id }) { m ->
+                MessageBubble(
+                    m,
+                    onRate = { reason -> vm.rate(m.id, reason) },
+                    speaking = voiceState.speakingMessageId == m.id,
+                    canSpeak = voiceState.voices.isNotEmpty(),
+                    onSpeak = { vm.toggleSpeak(m.id) },
+                )
+            }
+        }
+        val sttError = sttState.error ?: voiceState.error
+        if (sttError != null) {
+            Text(
+                sttError,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 12.dp).clickable { container.speechInput.clearError(); container.voice.clearError() },
+            )
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -212,6 +234,18 @@ fun ChatScreen(
                 modifier = Modifier.weight(1f),
                 maxLines = 5,
             )
+            if (sttState.modelReady && !state.generating) {
+                val recording = sttState.recording
+                OutlinedButton(
+                    onClick = {
+                        if (recording) container.speechInput.stop()
+                        else if (!container.speechInput.hasPermission()) micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                        else container.speechInput.start { text -> if (ready && !state.loading) vm.send(text) else input = text }
+                    },
+                    enabled = !sttState.transcribing,
+                    modifier = Modifier.padding(start = 8.dp),
+                ) { Text(if (sttState.transcribing) "…" else if (recording) "■ Fertig" else "🎤") }
+            }
             if (state.generating) {
                 OutlinedButton(onClick = vm::stop, modifier = Modifier.padding(start = 8.dp)) { Text("Stopp") }
             } else {
@@ -244,7 +278,13 @@ private val KIND_LABELS = listOf(
 )
 
 @Composable
-private fun MessageBubble(m: UiMessage, onRate: (StyleRepository.Reason) -> Unit) {
+private fun MessageBubble(
+    m: UiMessage,
+    onRate: (StyleRepository.Reason) -> Unit,
+    speaking: Boolean = false,
+    canSpeak: Boolean = false,
+    onSpeak: () -> Unit = {},
+) {
     val mine = m.role == ChatRole.USER
     if (m.system) {
         Text(
@@ -273,7 +313,12 @@ private fun MessageBubble(m: UiMessage, onRate: (StyleRepository.Reason) -> Unit
                 Text("$ttft${s.totalMillis} ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (!mine && !m.streaming && m.error == null && m.text.isNotBlank()) RatingRow(m.rating, onRate)
+        if (!mine && !m.streaming && m.error == null && m.text.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canSpeak) androidx.compose.material3.TextButton(onClick = onSpeak) { Text(if (speaking) "■" else "🔊") }
+                RatingRow(m.rating, onRate)
+            }
+        }
         m.memoryNote?.let {
             Text(
                 it,

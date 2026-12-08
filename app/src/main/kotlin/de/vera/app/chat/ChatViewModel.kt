@@ -477,6 +477,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 currentRequestId = null
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
+                if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.state.value.autoRead && container.voice.hasVoice()) {
+                    container.voice.speak(answerId, answer.text, mode.name)
+                }
                 if (answer != null && answer.error == null && answer.text.isNotBlank()) {
                     container.appScope.launch { database.use { it.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, mode.name) } }
                 }
@@ -484,7 +487,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Vorlesen einer Antwort (🔊) bzw. Anhalten, wenn sie gerade gesprochen wird. */
+    fun toggleSpeak(messageId: String) {
+        val v = container.voice
+        if (v.state.value.speakingMessageId == messageId) { v.stop(); return }
+        val m = _state.value.messages.firstOrNull { it.id == messageId } ?: return
+        v.speak(messageId, m.text, m.intimacy.name)
+    }
+
     fun stop() {
+        container.voice.stop()
         val id = currentRequestId ?: return
         val engine = container.activeEngine
         viewModelScope.launch { engine.cancel(id) }
