@@ -328,7 +328,7 @@ private fun RatingRow(current: StyleRepository.Reason?, onRate: (StyleRepository
 private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app.data.AdultLock) {
     val unlocked by lock.unlocked.collectAsState()
     val lockOn by lock.enabled.collectAsState()
-    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     var askIntimate by remember { mutableStateOf(false) }
     val mode = state.intimacyMode
     // Die Beziehung legt fest, was angeboten wird (docs/BEZIEHUNGSSYSTEM.md §3).
