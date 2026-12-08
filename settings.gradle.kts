@@ -1,0 +1,50 @@
+pluginManagement {
+    repositories {
+        // Google Maven nur für Android-/Google-Artefakte (in der Cloud-Umgebung blockiert).
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+    }
+}
+
+rootProject.name = "VERA"
+
+// Reine Kotlin/JVM-Module: überall baubar und testbar (auch ohne Android-SDK).
+include(
+    ":core:model",
+    ":ai:engine-api",
+    ":ai:engine-fake",
+    ":ai:response-parser",
+    ":ai:prompt",
+)
+
+// Android-Module nur, wenn ein Android-SDK vorhanden ist (lokal: Android Studio schreibt local.properties).
+val androidSdkAvailable = file("local.properties").exists() ||
+    System.getenv("ANDROID_HOME") != null ||
+    System.getenv("ANDROID_SDK_ROOT") != null
+
+if (androidSdkAvailable) {
+    include(":ai:engine-litertlm", ":app")
+} else {
+    logger.lifecycle("VERA: Kein Android-SDK gefunden – baue nur die JVM-Module.")
+}

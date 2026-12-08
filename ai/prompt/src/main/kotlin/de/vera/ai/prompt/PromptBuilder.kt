@@ -1,0 +1,136 @@
+package de.vera.ai.prompt
+
+import de.vera.ai.engine.GenerationRequest
+import de.vera.ai.engine.SamplingParams
+import de.vera.core.model.ChatMessage
+import de.vera.core.model.ConversationKind
+
+/** Schätzt Token. Wird später durch den Tokenizer der Engine ersetzt, wo verfügbar. */
+fun interface TokenEstimator {
+    fun estimate(text: String): Int
+
+    companion object {
+        /**
+         * Konservative Schätzung für Deutsch: ~3 Zeichen pro Token (lieber zu viel als zu wenig,
+         * damit das Kontextfenster nicht überläuft). Plus kleiner Aufschlag pro Nachricht für Rollenmarker.
+         */
+        val CONSERVATIVE = TokenEstimator { text -> (text.length + 2) / 3 + 4 }
+    }
+}
+
+/** Kontextbudget (AI_ENGINE.md §7). Startwerte, werden nach Messung angepasst. */
+data class ContextBudget(
+    val contextWindow: Int = 4096,
+    val answerReserve: Int = 800,
+) {
+    init {
+        require(contextWindow > answerReserve) { "Kontextfenster muss größer als die Antwortreserve sein" }
+    }
+}
+
+/** Phase 2: minimale Charakterbeschreibung. In Phase 3 ersetzt durch das vollständige CharacterProfile. */
+data class CharacterBrief(
+    val name: String,
+    val description: String,
+)
+
+data class PromptInput(
+    val requestId: String,
+    val character: CharacterBrief,
+    val kind: ConversationKind,
+    /** Nur bei ROLEPLAY: Ort, Rollen, Ausgangslage. */
+    val scene: String? = null,
+    /** Bevorzugte Anrede aus der Persona (optional). */
+    val userAddress: String? = null,
+    val history: List<ChatMessage>,
+    val userMessage: String,
+    /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
+    val structuredOutput: Boolean = false,
+    val sampling: SamplingParams = SamplingParams.QWEN3_INSTRUCT,
+)
+
+data class BuiltPrompt(
+    val request: GenerationRequest,
+    val estimatedPromptTokens: Int,
+    /** Anzahl der weggelassenen ältesten Nachrichten. */
+    val droppedMessages: Int,
+)
+
+/**
+ * Baut Systemprompt und gekürzten Verlauf. Kennt weder Engine noch Datenbank.
+ * Der Verlauf wird von hinten (neueste zuerst) aufgefüllt, bis das Budget erreicht ist.
+ */
+class PromptBuilder(
+    private val estimator: TokenEstimator = TokenEstimator.CONSERVATIVE,
+    private val budget: ContextBudget = ContextBudget(),
+) {
+
+    fun build(input: PromptInput): BuiltPrompt {
+        val system = systemPrompt(input)
+        val fixed = estimator.estimate(system) + estimator.estimate(input.userMessage)
+        val available = budget.contextWindow - budget.answerReserve - fixed
+        require(available >= 0) { "Systemprompt und Nachricht passen nicht in das Kontextfenster" }
+
+        val kept = ArrayDeque<ChatMessage>()
+        var used = 0
+        for (msg in input.history.asReversed()) {
+            val cost = estimator.estimate(msg.text)
+            if (used + cost > available) break
+            kept.addFirst(msg)
+            used += cost
+        }
+        val request = GenerationRequest(
+            requestId = input.requestId,
+            systemPrompt = system,
+            history = kept.toList(),
+            userMessage = input.userMessage,
+            sampling = input.sampling,
+            maxNewTokens = budget.answerReserve,
+        )
+        return BuiltPrompt(request, fixed + used, input.history.size - kept.size)
+    }
+
+    internal fun systemPrompt(input: PromptInput): String = buildString {
+        appendLine("Du bist ${input.character.name}, eine fiktive, erwachsene KI-Begleiterin. ${input.character.description}")
+        appendLine("Du bist eine KI und gibst dich nie als realer Mensch aus.")
+        appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
+        appendLine("Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
+        appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
+        appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
+        input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
+        when (input.kind) {
+            ConversationKind.NORMAL ->
+                appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
+            ConversationKind.COMPANION ->
+                appendLine("Gesprächsart: Begleiterin. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
+            ConversationKind.ROLEPLAY -> {
+                appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
+                appendLine("Trenne Handlung und Dialog: Handlung in *Sternchen*, gesprochene Sätze ohne.")
+                input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
+            }
+        }
+        if (input.structuredOutput) {
+            appendLine()
+            appendLine(STRUCTURED_OUTPUT_INSTRUCTION)
+        }
+    }.trim()
+
+    companion object {
+        val VERA_DEFAULT = CharacterBrief(
+            name = "VERA",
+            description = "Du bist verspielt, humorvoll, charmant, selbstbewusst, liebevoll, leicht frech und aufmerksam; " +
+                "gesprächig, aber nicht aufdringlich.",
+        )
+
+        /** Formatanweisung passend zu schemas/vera_response.v1.schema.json (Zustandsfelder vor dem Text). */
+        val STRUCTURED_OUTPUT_INSTRUCTION = """
+            Antworte ausschließlich mit genau einem JSON-Objekt in dieser Reihenfolge:
+            {"schema_version":1,"emotion":"…","expression":"…","gesture":"…","speaking_style":"…","text":"…"}
+            emotion: neutral, happy, playful, curious, thinking, listening, sad, affectionate, shy
+            expression: neutral, smile, laugh, wink, shy_smile, thoughtful, sad, surprised, attentive
+            gesture: none, wave, nod, head_tilt, shake_head, hand_on_heart, shrug
+            speaking_style: calm, playful, warm, teasing, curious, thoughtful, empathetic
+            "text" enthält deine eigentliche Antwort.
+        """.trimIndent()
+    }
+}
