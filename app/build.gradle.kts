@@ -89,6 +89,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.sqlite)
 }
 
 // Datenschutz-Prüfung (PRIVACY_AND_SECURITY.md §2): Das zusammengeführte Manifest darf keine

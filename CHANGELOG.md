@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-### 2026-12-08 – Phase 2 (laufend)
+### 2026-12-08 – Gedächtnis Phase B (laufend)
+- Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht.
+
+### 2026-12-08 – Phase 2 (abgeschlossen)
 - Modellfreigabe Patrick 2026-12-08: Gemma 4 E4B, GPU, MTP, Kontext 8192 als Voreinstellung; zuletzt geladenes Modell wird beim App-Start automatisch geladen.
 - Schleifenschutz (ADR-027): Sampler-Strafen, App-seitige Schleifenerkennung mit Kürzung, Gesprächsfortsetzung, frische Engine pro Gespräch für Qwen3.5.
 - Sicherung/Wiederherstellung (Datenschutz-Tab): Avatar, Chatverlauf, später DB und Einstellungen als `.vera`-Datei, optional AES-256-GCM mit Passwort; Modelle ausgenommen. Chatverlauf wird jetzt gespeichert (neues JVM-Modul `:core:storage`, 5 Tests).

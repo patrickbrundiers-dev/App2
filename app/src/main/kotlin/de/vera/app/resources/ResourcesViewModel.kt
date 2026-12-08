@@ -7,6 +7,7 @@ import de.vera.ai.engine.EngineState
 import de.vera.ai.engine.LoadResult
 import de.vera.app.AppContainer
 import de.vera.app.bench.Exporter
+import de.vera.app.memory.DbSpike
 import de.vera.bench.BenchSuite
 import de.vera.bench.BenchmarkRunner
 import de.vera.bench.DialogueRunner
@@ -155,9 +156,17 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
         withContext(Dispatchers.IO) { Exporter.write(context, "vera-dialog", json) }
     }
 
-    private fun launchRun(name: String, block: suspend () -> File) {
+    /** Spike Gedächtnis Phase B: verschlüsselte Datenbank mit FTS5 (braucht kein Modell). */
+    fun runDbSpike(context: Context) = launchRun("Datenbank-Test (Gedächtnis)", needsEngine = false) {
+        val report = withContext(Dispatchers.IO) {
+            DbSpike(context.applicationContext).run { p -> _ui.update { it.copy(progress = p) } }
+        }
+        withContext(Dispatchers.IO) { Exporter.write(context, "vera-db-test", report.toString()) }
+    }
+
+    private fun launchRun(name: String, needsEngine: Boolean = true, block: suspend () -> File) {
         if (_ui.value.running != null) return
-        if (!engineReady()) {
+        if (needsEngine && !engineReady()) {
             _ui.update { it.copy(message = "Bitte zuerst unter „Modelle“ ein Modell laden oder die Test-Engine einschalten.") }
             return
         }

@@ -10,6 +10,10 @@ litertlm = "0.20.0"  # passend zu den GPU-Modelldateien „…_v0200.litertlm“
 composeBom = "2026.11.01"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
+# SQLCipher für Android (Community, BSD-artig): 4.21.0 auf Maven Central geprüft 2026-12-08.
+# Bringt SQLite 3.54.1 mit FTS5 (ENABLE_FTS5 im arm64-Binary), 16-KB-ausgerichtet, androidx.sqlite-Treiber.
+sqlcipher = "4.21.0"
+androidxSqlite = "2.7.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -26,6 +30,8 @@ androidx-compose-material-icons = { module = "androidx.compose.material:material
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
+androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

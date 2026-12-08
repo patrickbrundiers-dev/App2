@@ -89,6 +89,7 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
             Button(onClick = { vm.runSuite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Testfälle starten") }
             OutlinedButton(onClick = { vm.runQuickBenchmark(context) }, modifier = Modifier.fillMaxWidth()) { Text("Tempo-Test (40 Prompts)") }
             OutlinedButton(onClick = { vm.runDialogueTests(context) }, modifier = Modifier.fillMaxWidth()) { Text("Dialogtests §16 (A–H)") }
+            OutlinedButton(onClick = { vm.runDbSpike(context) }, modifier = Modifier.fillMaxWidth()) { Text("Datenbank-Test (Gedächtnis, ohne Modell)") }
         }
         ui.message?.let { Text(it) }
         if (ui.lastReport != null) {
