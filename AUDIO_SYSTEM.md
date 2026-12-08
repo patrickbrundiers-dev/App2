@@ -90,5 +90,6 @@ interface VisemeSource { fun visemes(): Flow<VisemeFrame> }   // (timestampMs, v
 - **Ein Stack für alles:** Voice Notes und Live Voice nutzen dieselben `SpeechRecognizer`- und `SpeechSynthesizer`-Instanzen.
 - **Stimme pro Charakter:** `CharacterProfile.voice` (Stimm-ID, Tempo, Tonhöhe). Es gibt keine zufällige Stimme pro Sitzung. Fehlt die Stimme, wird das klar angezeigt, ohne stillen Wechsel.
 - **Voice Notes:** Eine TTS-Ausgabe wird als komprimierte Datei (Opus/AAC über `MediaCodec`) in `media(kind='voice_note')` gespeichert und mit der Nachricht verknüpft. Eingehende Sprachnachrichten des Nutzers werden per STT transkribiert, und das Audio wird nur gespeichert, wenn der Nutzer es aktiviert.
+- **Reihenfolge (aktualisiert):** Push-to-talk ist die erste Ausbaustufe. Danach folgt der kontinuierliche Modus. Mikrofonanzeige und Stummschalter sind immer sichtbar.
 - **Live Voice:** VAD-gesteuerter Sprecherwechsel, Unterbrechung (Barge-in), Abbrechen und Fortsetzen (PRD-6).
 - **Wiedergabeverlauf:** Liste der Voice Notes je Gespräch, einzeln löschbar.

@@ -92,3 +92,23 @@ Pflichtfelder laut §15.8 sind vollständig abgebildet (`DATABASE_SCHEMA.md`). Z
 ## 6. Abnahmetests (vereinigt)
 
 Gesamttests §10 (1–16), Beziehungsmodul §14.9 (1–12) und §15.14 (1–15) werden in `TEST_REPORT.md` als **eine** Liste mit IDs `GT-*`, `REL-*`, `PRD-*` geführt. Mit dem Bild-Avatar bedeutet GT-10 „Avatar synchronisiert animieren" vorerst: Das Ausdrucksbild wechselt passend zum validierten Zustand. PRD-9 „Avatar-Selfie" bedeutet vorerst, ein Ausdrucks- oder Szenenbild in der Galerie zu speichern und zu löschen.
+
+## 7. Abgleich mit Patricks statischer APK-Analyse einer Vergleichs-App (2026-12-08)
+
+Patrick hat eine eigene statische Analyse der APK einer Cloud-Begleiter-App beigesteuert. Wie dort selbst festgehalten, ist die Analyse statisch: Es gab keine Ausführung und keinen Netzwerkmitschnitt. Sie dient nur als Funktionsreferenz. Übernommen werden weder Code, Texte, Prompts noch Gestaltung.
+
+**Bestätigt durch die Analyse:** Die Vergleichs-App ist eine Flutter-App ohne lokales Modell. Chat-, Bild- und Videofunktionen laufen über Server-Endpunkte. Hinzu kommen Konten, Abos/Credits, Firebase-Analytics und Werbekennung, und die App deklariert weitreichende Berechtigungen (u. a. Internet, Kamera, Hintergrundstandort). VERA grenzt sich genau hier ab.
+
+| Punkt aus der Analyse | Stand in VERA-Planung | Ergänzung |
+|---|---|---|
+| Character Studio, getrennte Speicher, Import/Export (Auftrag A) | abgedeckt (`CONVERSATION_AND_CHARACTERS.md` §1, ADR-014) | **neu:** Charakter *duplizieren* |
+| Charakterbibliothek: Filter, Vorschau, Testgespräch, Favoriten, zuletzt genutzt | nicht geplant | **neu, P3** zusammen mit der Mehr-Charakter-Oberfläche. Ein Testgespräch läuft als temporärer Branch ohne Gedächtnis-Extraktion. Alles lokal. |
+| Mehrere Sitzungen je Charakter, Titel, Suche, Archiv, Export, Löschen (Auftrag B) | abgedeckt (Gespräche + Branches, `:conversation`) | **neu:** Gespräch an einem früheren Punkt fortsetzen, umgesetzt als Branch ab dieser Nachricht |
+| Memory Engine mit Herkunft, Korrektur, Konflikten (Auftrag C) | abgedeckt (Gedächtnis 2.0) | – |
+| Lokale Medien-Pipeline ohne Cloud-Fallback, Prüfung vor Start (Auftrag D) | weitgehend abgedeckt | **neu:** `MediaProvider`-Schnittstelle mit Vorabprüfung (Modell installiert, RAM/Speicher, kompatibel) und klarer Fehlermeldung. Bildanhänge im Chat und einfache lokale Bildbearbeitung (Zuschneiden) kommen in Phase 6. |
+| Offline- und Datenschutzprüfung in CI und am Gerät (Auftrag E) | abgedeckt (`PRIVACY_AND_SECURITY.md` §3) | **neu:** zusätzlich DNS-Beobachtung am Gerät (z. B. über ein lokales VPN-Mitschnittwerkzeug) |
+| Push-to-talk als erste robuste Sprachstufe, sichtbare Stummschaltung | Barge-in geplant, Push-to-talk nur als Notlösung | **geändert:** Push-to-talk ist die *erste* Ausbaustufe in Phase 5, der kontinuierliche Modus folgt. Mikrofonanzeige und Stummschalter sind immer sichtbar. |
+| Ressourcenanzeige statt Credits | abgedeckt (§15.12, `:resources`) | Keine Nachrichten- oder Tageslimits, das bleibt ausdrücklich so |
+
+**Berechtigungs-Positivliste VERA** (Ziel; jede Erweiterung braucht ein ADR):
+`RECORD_AUDIO` (erst beim Aktivieren des Sprachmodus), `POST_NOTIFICATIONS` (erst beim Aktivieren der Proaktivität), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MICROPHONE` (nur während Live Voice). **Nicht** enthalten: `INTERNET`, `ACCESS_NETWORK_STATE`, Kamera, Standort, Speicher (Dateizugriff ausschließlich über SAF), Werbe-ID, Billing.

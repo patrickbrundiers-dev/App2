@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-08 – Abgleich mit Patricks APK-Analyse
+- Ergänzungen in `docs/PRODUCT_REQUIREMENTS.md` §7: Charakter duplizieren, lokale Charakterbibliothek (P3), Fortsetzen ab früherer Nachricht, MediaProvider-Vorabprüfung, Push-to-talk zuerst, Berechtigungs-Positivliste
+
 ### 2026-12-08 – Phase 1, Aktualisierung 2 (Auftrag §15)
 - Konsolidierte Anforderungen mit Widerspruchsanalyse (`docs/PRODUCT_REQUIREMENTS.md`)
 - Neu: `CONVERSATION_AND_CHARACTERS.md`; Media Studio in `AVATAR_SYSTEM.md`
