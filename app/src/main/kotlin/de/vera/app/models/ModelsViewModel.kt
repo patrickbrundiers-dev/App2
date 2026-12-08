@@ -25,7 +25,7 @@ data class ModelsUiState(
     val backend: Backend = Backend.GPU,
     val contextTokens: Int = 4096,
     /** Multi-Token-Prediction (Vorausraten) beim nächsten Laden anfordern. */
-    val speculative: Boolean = false,
+    val speculative: Boolean = true,  // Gerätemessung 2026-12-08: Gemma 4 E4B GPU +20–40 % Tempo, gleiche Qualität
 )
 
 class ModelsViewModel(private val container: AppContainer) : ViewModel() {
