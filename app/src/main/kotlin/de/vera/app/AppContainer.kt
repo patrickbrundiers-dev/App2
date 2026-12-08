@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Lebt so lange wie der Prozess; Engines bleiben über Bildschirmwechsel geladen.
  */
 class AppContainer(context: Context) {
-    private val appContext = context.applicationContext
+    val appContext: Context = context.applicationContext
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

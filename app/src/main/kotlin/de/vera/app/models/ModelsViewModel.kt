@@ -23,7 +23,8 @@ data class ModelsUiState(
     val loadedId: String? = null,
     val lastLoad: String? = null,
     val backend: Backend = Backend.GPU,
-    val contextTokens: Int = 4096,
+    /** Freigabe Patrick 2026-12-08 (Benchmark): Gemma 4 E4B, GPU, MTP, Kontext 8192. */
+    val contextTokens: Int = 8192,
     /** Multi-Token-Prediction (Vorausraten) beim nächsten Laden anfordern. */
     val speculative: Boolean = true,  // Gerätemessung 2026-12-08: Gemma 4 E4B GPU +20–40 % Tempo, gleiche Qualität
 )
@@ -37,6 +38,23 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     val ui: StateFlow<ModelsUiState> = _ui.asStateFlow()
 
     private var importJob: Job? = null
+
+    /** Merkt sich das zuletzt geladene Modell samt Einstellungen und lädt es beim App-Start automatisch. */
+    private val prefs = container.appContext.getSharedPreferences("vera_modell", android.content.Context.MODE_PRIVATE)
+
+    init {
+        _ui.update {
+            it.copy(
+                backend = prefs.getString("backend", null)?.let { b -> Backend.entries.firstOrNull { e -> e.name == b } } ?: it.backend,
+                contextTokens = prefs.getInt("context", it.contextTokens),
+                speculative = prefs.getBoolean("mtp", it.speculative),
+            )
+        }
+        val lastId = prefs.getString("modelId", null)
+        if (lastId != null && container.liteRtEngine.state.value is EngineState.NotLoaded) {
+            models.value.firstOrNull { it.id == lastId }?.let { load(it) }
+        }
+    }
 
     fun setBackend(b: Backend) = _ui.update { it.copy(backend = b) }
     fun setContext(tokens: Int) = _ui.update { it.copy(contextTokens = tokens) }
@@ -97,6 +115,8 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             val result = container.liteRtEngine.load(config)
             val after = container.resourceMonitor.snapshot()
             if (result is LoadResult.Success) {
+                prefs.edit().putString("modelId", entry.id).putString("backend", ui.backend.name)
+                    .putInt("context", ui.contextTokens).putBoolean("mtp", ui.speculative).apply()
                 container.lastLoadConfig = config
                 container.loadsSinceProcessStart++
                 container.lastLoadInfo = mapOf(
@@ -133,6 +153,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun unload() {
+        prefs.edit().remove("modelId").apply()
         viewModelScope.launch {
             container.liteRtEngine.unload()
             _ui.update { it.copy(loadedId = null, lastLoad = null) }
@@ -140,6 +161,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun delete(entry: ModelEntry) {
+        if (prefs.getString("modelId", null) == entry.id) prefs.edit().remove("modelId").apply()
         viewModelScope.launch {
             if (_ui.value.loadedId == entry.id) {
                 container.liteRtEngine.unload()
