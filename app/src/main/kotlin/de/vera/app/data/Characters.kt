@@ -35,6 +35,24 @@ class Characters(private val context: Context, private val database: VeraDatabas
 
     private val dir get() = File(context.filesDir, "avatars").apply { mkdirs() }
 
+    /** Zusätzliche Bilder je Gesichtsausdruck (Vorschlag 5): `files/avatars/<id>__<ausdruck>.png`. */
+    private val _expressions = MutableStateFlow<Map<CharacterId, Map<Expression, Bitmap>>>(emptyMap())
+    val expressions: StateFlow<Map<CharacterId, Map<Expression, Bitmap>>> = _expressions.asStateFlow()
+
+    private fun expressionFile(id: CharacterId, e: Expression) = File(dir, "${id.value}__${e.key}.png")
+
+    suspend fun importExpression(id: CharacterId, e: Expression, uri: Uri): Boolean {
+        val bitmap = withContext(Dispatchers.IO) { decodeScaled(uri, EXPRESSION_EDGE) } ?: return false
+        withContext(Dispatchers.IO) { expressionFile(id, e).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        _expressions.update { all -> all + (id to ((all[id] ?: emptyMap()) + (e to bitmap))) }
+        return true
+    }
+
+    suspend fun removeExpression(id: CharacterId, e: Expression) {
+        withContext(Dispatchers.IO) { expressionFile(id, e).delete() }
+        _expressions.update { all -> all + (id to ((all[id] ?: emptyMap()) - e)) }
+    }
+
     fun active(): CharacterRecord? = _list.value.firstOrNull { it.id == _activeId.value } ?: _list.value.firstOrNull()
 
     suspend fun refresh() {
@@ -48,6 +66,12 @@ class Characters(private val context: Context, private val database: VeraDatabas
                 c.id to (cached ?: BitmapFactory.decodeFile(f.absolutePath) ?: return@mapNotNull null)
             }.toMap()
             _avatars.value = loaded
+            _expressions.value = all.associate { c ->
+                c.id to Expression.entries.mapNotNull { e ->
+                    val f = expressionFile(c.id, e)
+                    if (!f.exists()) null else (_expressions.value[c.id]?.get(e) ?: BitmapFactory.decodeFile(f.absolutePath))?.let { e to it }
+                }.toMap()
+            }
         }
     }
 
@@ -76,8 +100,12 @@ class Characters(private val context: Context, private val database: VeraDatabas
     suspend fun delete(id: CharacterId) {
         val c = _list.value.firstOrNull { it.id == id }
         database.use { it.chat.deleteCharacter(id) }
-        withContext(Dispatchers.IO) { c?.avatarFile?.let { File(dir, it).delete() } }
+        withContext(Dispatchers.IO) {
+            c?.avatarFile?.let { File(dir, it).delete() }
+            Expression.entries.forEach { expressionFile(id, it).delete() }
+        }
         _avatars.update { it - id }
+        _expressions.update { it - id }
         refresh()
     }
 
@@ -98,18 +126,19 @@ class Characters(private val context: Context, private val database: VeraDatabas
         save(c.copy(avatarFile = null))
     }
 
-    private fun decodeScaled(uri: Uri): Bitmap? {
+    private fun decodeScaled(uri: Uri, maxEdge: Int = MAX_EDGE): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
         return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }
 
     private companion object {
         const val KEY_ACTIVE = "active_character"
         const val MAX_EDGE = 1536
+        const val EXPRESSION_EDGE = 1024
     }
 }

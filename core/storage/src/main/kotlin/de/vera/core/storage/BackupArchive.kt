@@ -42,9 +42,12 @@ object BackupArchive {
     const val FORMAT_VERSION = 1
     val SECTIONS = listOf("files", "databases", "shared_prefs")
 
+    /** Große, jederzeit neu importierbare Dateien: Modelle, Stimmen, Spracherkennung, Aussprachedaten (ADR-032). */
+    private val LARGE_DIRS = listOf("files/models", "files/voices", "files/stt", "files/espeak-ng-data")
+
     /** Nicht gesicherte Pfade (relativ zum Datenverzeichnis). */
     fun isExcluded(relativePath: String): Boolean =
-        relativePath == "files/models" || relativePath.startsWith("files/models/") ||
+        LARGE_DIRS.any { relativePath == it || relativePath.startsWith("$it/") } ||
             relativePath.endsWith(".part") || relativePath.endsWith(".tmp") ||
             relativePath.startsWith("files/restore-tmp")
 

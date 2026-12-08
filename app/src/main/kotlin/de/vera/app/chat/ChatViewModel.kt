@@ -582,6 +582,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         v.speak(messageId, m.text, m.intimacy.name)
     }
 
+    /** Welcher Gesichtsausdruck gerade passt: Stimmung der letzten Antwort, sonst Tagesstimmung (Vorschlag 5). */
+    fun currentExpression(): de.vera.app.data.Expression? {
+        val s = _state.value
+        val last = s.messages.lastOrNull { it.role == ChatRole.VERA && !it.system && !it.streaming && it.text.isNotBlank() }
+        val fromAnswer = last?.let { de.vera.app.data.Expression.forAnswer(de.vera.ai.voice.MoodDetector.detect(it.text, it.intimacy.name)) }
+        return fromAnswer ?: de.vera.app.data.Expression.forDay(s.mood)
+    }
+
     fun stop() {
         container.voice.stop()
         val id = currentRequestId ?: return

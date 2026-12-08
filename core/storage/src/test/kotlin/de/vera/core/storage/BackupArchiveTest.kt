@@ -102,4 +102,11 @@ class BackupArchiveTest {
         assertEquals(listOf(ChatMessage(ChatRole.USER, "ok")), ChatHistoryCodec.decode(broken)!!.messages)
         assertEquals(null, ChatHistoryCodec.decode("kein json"))
     }
+
+    @Test fun large_reimportable_files_are_not_backed_up() {
+        for (p in listOf("files/models/a.litertlm", "files/voices/lila/model.onnx", "files/stt/encoder.onnx", "files/espeak-ng-data/de_dict", "files/voices"))
+            kotlin.test.assertTrue(BackupArchive.isExcluded(p), p)
+        for (p in listOf("files/avatars/vera.png", "databases/vera.db", "files/voicesnotes.txt"))
+            kotlin.test.assertFalse(BackupArchive.isExcluded(p), p)
+    }
 }

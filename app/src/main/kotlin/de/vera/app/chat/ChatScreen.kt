@@ -82,6 +82,7 @@ fun ChatScreen(
     val characters by container.characters.list.collectAsState()
     val activeId by container.characters.activeId.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
+    val expressions by container.characters.expressions.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
     val voiceState by container.voice.state.collectAsState()
     val sttState by container.speechInput.state.collectAsState()
@@ -126,7 +127,8 @@ fun ChatScreen(
                     .clickable { onEditCharacter(state.characterId) },
                 contentAlignment = Alignment.Center,
             ) {
-                val bmp = state.characterId?.let { avatars[it] }
+                val expression = remember(state.messages.lastOrNull()?.streaming, state.messages.size, state.mood) { vm.currentExpression() }
+                val bmp = state.characterId?.let { id -> expression?.let { expressions[id]?.get(it) } ?: avatars[id] }
                 if (bmp != null) {
                     Image(bmp.asImageBitmap(), contentDescription = "Bild von ${state.characterName}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {

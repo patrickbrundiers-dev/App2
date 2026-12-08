@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +65,12 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
     val scope = rememberCoroutineScope()
     val saved = list.any { it.id == original.id }
 
+    val expressions by chars.expressions.collectAsState()
+    var pendingExpression by remember { mutableStateOf<de.vera.app.data.Expression?>(null) }
+    val expressionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val e = pendingExpression
+        if (uri != null && e != null) scope.launch { if (!chars.importExpression(original.id, e, uri)) error = "Das Bild konnte nicht gelesen werden." }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { if (!chars.importAvatar(original.id, uri)) error = "Das Bild konnte nicht gelesen werden." }
     }
@@ -95,6 +103,30 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
                     }
                 }) { Text(if (avatars[original.id] == null) "Bild auswählen" else "Bild ändern") }
                 if (avatars[original.id] != null) TextButton(onClick = { scope.launch { chars.removeAvatar(original.id) } }) { Text("Entfernen") }
+            }
+        }
+        if (saved && avatars[original.id] != null) {
+            Text("Weitere Bilder (Gesichtsausdrücke)", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Optional. Das Bild im Chat wechselt passend zur Stimmung. Fehlt ein Ausdruck, bleibt das Hauptbild.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                de.vera.app.data.Expression.entries.forEach { e ->
+                    val img = expressions[original.id]?.get(e)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { pendingExpression = e; expressionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (img != null) Image(img.asImageBitmap(), contentDescription = e.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else Text("+", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        Text(e.label, style = MaterialTheme.typography.labelSmall)
+                        if (img != null) TextButton(onClick = { scope.launch { chars.removeExpression(original.id, e) } }) { Text("Entfernen", style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
             }
         }
         OutlinedTextField(name, { name = it; error = null }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
