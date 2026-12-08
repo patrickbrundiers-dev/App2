@@ -1,19 +1,39 @@
 package de.vera.app.privacy
 
 import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import de.vera.app.backup.BackupManager
+import kotlinx.coroutines.launch
 
 @Composable
 fun PrivacyScreen() {
@@ -33,10 +53,105 @@ fun PrivacyScreen() {
             color = if (hasInternet) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
         )
         Text("• Die KI läuft vollständig auf diesem Gerät. Es gibt keine Cloud, kein Konto und keine Telemetrie.")
-        Text("• Modelle und Avatarbild liegen im privaten App-Speicher. Android-Cloud-Backup ist abgeschaltet.")
-        Text("• Messberichte verlassen das Gerät nur, wenn du sie selbst über „Teilen“ weitergibst.")
-        Text("• In dieser Version wird der Chatverlauf noch nicht gespeichert. Die verschlüsselte Datenbank kommt in Phase 3.")
+        Text("• Modelle, Avatarbild und Chatverlauf liegen im privaten App-Speicher. Android-Cloud-Backup ist abgeschaltet.")
+        Text("• Messberichte und Sicherungen verlassen die App nur, wenn du sie selbst speicherst oder teilst.")
+        Text("• Der Chatverlauf liegt bis zur verschlüsselten Datenbank (Gedächtnis Phase B) als einfache Datei im App-Speicher.")
+
+        HorizontalDivider()
+        BackupSection()
+        HorizontalDivider()
+
         Text("Angeforderte Berechtigungen:", style = MaterialTheme.typography.titleSmall)
         if (permissions.isEmpty()) Text("keine") else permissions.forEach { Text("• $it", style = MaterialTheme.typography.labelSmall) }
+    }
+}
+
+@Composable
+private fun BackupSection() {
+    val context = LocalContext.current
+    val manager = remember { BackupManager(context) }
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var restored by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            status = runCatching { manager.export(uri, password) }.fold(
+                { s -> "Sicherung gespeichert: ${s.files} Dateien, ${s.bytes / 1024} KB" + if (s.encrypted) ", verschlüsselt." else ", unverschlüsselt." },
+                { e -> "Sicherung fehlgeschlagen: ${e.message}" },
+            )
+            busy = false
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
+
+    Text("Sicherung", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Speichert Avatarbild, Chatverlauf und Einstellungen in eine Datei, die du nach einer Neuinstallation wieder einspielst. " +
+            "Modelle sind nicht enthalten (mehrere GB), die importierst du danach neu. " +
+            "Speichere die Datei außerhalb der App, zum Beispiel in „Downloads“ oder auf dem PC.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    OutlinedTextField(
+        value = password,
+        onValueChange = { password = it },
+        label = { Text("Passwort (empfohlen, optional)") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        if (password.isEmpty()) "Ohne Passwort kann jeder mit Zugriff auf die Datei deine Chats lesen."
+        else "Ohne dieses Passwort lässt sich die Sicherung nicht wiederherstellen. Es wird nirgends gespeichert.",
+        style = MaterialTheme.typography.labelSmall,
+        color = if (password.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = !busy, onClick = { exportLauncher.launch(manager.suggestedFileName()) }) { Text("Sicherung erstellen") }
+        OutlinedButton(enabled = !busy, onClick = { importLauncher.launch(arrayOf("*/*")) }) { Text("Sicherung einspielen") }
+    }
+    status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Sicherung einspielen?") },
+            text = {
+                Text(
+                    "Avatar, Chatverlauf und Einstellungen auf diesem Gerät werden durch die Sicherung ersetzt. " +
+                        "Importierte Modelle bleiben erhalten. Ist die Sicherung verschlüsselt, muss oben das Passwort stehen.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    busy = true
+                    scope.launch {
+                        runCatching { manager.restore(uri, password) }.fold(
+                            { restored = true },
+                            { e -> status = "Wiederherstellung fehlgeschlagen: ${e.message}" },
+                        )
+                        busy = false
+                    }
+                }) { Text("Einspielen") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Abbrechen") } },
+        )
+    }
+    if (restored) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Wiederhergestellt") },
+            text = { Text("VERA startet jetzt neu, damit die eingespielten Daten geladen werden.") },
+            confirmButton = { TextButton(onClick = { manager.restartApp() }) { Text("Neu starten") } },
+        )
     }
 }

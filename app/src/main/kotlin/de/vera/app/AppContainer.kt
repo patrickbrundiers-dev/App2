@@ -26,6 +26,7 @@ class AppContainer(context: Context) {
 
     val modelRegistry = ModelRegistry(appContext)
     val avatarStore = AvatarStore(appContext)
+    val chatStore = de.vera.app.chat.ChatStore(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
     val promptBuilder = PromptBuilder()
 

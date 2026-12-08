@@ -75,6 +75,7 @@ android {
 dependencies {
     implementation(project(":ai:engine-litertlm"))
     implementation(project(":ai:engine-fake"))
+    implementation(project(":core:storage"))
     implementation(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     implementation(project(":bench"))

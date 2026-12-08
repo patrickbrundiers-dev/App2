@@ -32,6 +32,7 @@ rootProject.name = "VERA"
 // Reine Kotlin/JVM-Module: überall baubar und testbar (auch ohne Android-SDK).
 include(
     ":core:model",
+    ":core:storage",
     ":ai:engine-api",
     ":ai:engine-fake",
     ":ai:response-parser",

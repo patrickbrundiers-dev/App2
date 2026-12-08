@@ -40,3 +40,14 @@ CPU- und GPU-Auslastung in Prozent und die genaue Leistungsaufnahme stellt Andro
 
 ## 7. Notabbruch
 Die App bricht von selbst ab, wenn Android knappen Speicher meldet, weniger als 1 GB RAM frei ist, der Temperaturstatus „stark“ erreicht oder der Akku 46 °C erreicht. Der Grund steht im Bericht.
+
+## Sicherung vor einer Neuinstallation
+
+Solange kein fester Signaturschlüssel hinterlegt ist, lässt sich eine neue APK nur nach Deinstallation installieren. Damit dabei nichts verloren geht:
+
+1. In VERA unter **Datenschutz → Sicherung** ein Passwort eingeben (empfohlen) und **Sicherung erstellen** tippen. Die Datei `VERA-Sicherung-<Datum>.vera` z. B. in „Downloads“ speichern.
+2. VERA deinstallieren, neue APK installieren.
+3. Unter **Datenschutz → Sicherung** dasselbe Passwort eingeben, **Sicherung einspielen** tippen und die Datei wählen. VERA startet danach neu.
+4. Modelle sind nicht in der Sicherung (mehrere GB) und werden unter **Modelle** neu importiert.
+
+Enthalten sind Avatarbild, Chatverlauf und später Datenbank und Einstellungen. Mit Passwort ist die Datei mit AES-256-GCM verschlüsselt; ohne Passwort ist sie im Klartext lesbar.

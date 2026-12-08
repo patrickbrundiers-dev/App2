@@ -11,6 +11,7 @@ import de.vera.app.AppContainer
 import de.vera.core.model.ChatMessage
 import de.vera.core.model.ChatRole
 import de.vera.core.model.ConversationKind
+import de.vera.core.storage.ChatHistoryCodec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +38,7 @@ data class ChatUiState(
 )
 
 /**
- * Chat in Phase 2: Verlauf nur im Speicher (Datenbank folgt in Phase 3).
+ * Chat in Phase 2: Verlauf als JSON-Datei im App-Speicher (Datenbank folgt in Gedächtnis Phase B).
  * Fehler der Engine werden an der Nachricht angezeigt, die Unterhaltung bricht nie ab.
  */
 class ChatViewModel(private val container: AppContainer) : ViewModel() {
@@ -47,13 +48,36 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private var job: Job? = null
     private var currentRequestId: String? = null
+    private val store = container.chatStore
 
-    fun setKind(kind: ConversationKind) = _state.update { it.copy(kind = kind) }
+    init {
+        viewModelScope.launch {
+            val stored = store.load() ?: return@launch
+            val kind = ConversationKind.entries.firstOrNull { it.name == stored.kind } ?: ConversationKind.COMPANION
+            _state.update { s ->
+                if (s.messages.isNotEmpty()) s else s.copy(
+                    kind = kind,
+                    scene = stored.scene,
+                    messages = stored.messages.map { UiMessage(UUID.randomUUID().toString(), it.role, it.text) },
+                )
+            }
+        }
+    }
+
+    fun setKind(kind: ConversationKind) { _state.update { it.copy(kind = kind) }; persist() }
     fun setScene(scene: String) = _state.update { it.copy(scene = scene) }
 
     fun clear() {
         stop()
         _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
+        persist()
+    }
+
+    /** Speichert nur fertige, fehlerfreie Nachrichten. */
+    private fun persist() {
+        val s = _state.value
+        val messages = s.messages.filter { !it.streaming && it.error == null && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
+        container.appScope.launch { store.save(ChatHistoryCodec.Stored(s.kind.name, s.scene, messages)) }
     }
 
     fun engineReady(): Boolean = container.activeEngine.state.value.let { it is EngineState.Ready || it is EngineState.Generating }
@@ -98,6 +122,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 updateAnswer(answerId) { it.copy(streaming = false) }
                 _state.update { it.copy(generating = false) }
                 currentRequestId = null
+                persist()
             }
         }
     }

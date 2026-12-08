@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### 2026-12-08 – Phase 2 (laufend)
+- Sicherung/Wiederherstellung (Datenschutz-Tab): Avatar, Chatverlauf, später DB und Einstellungen als `.vera`-Datei, optional AES-256-GCM mit Passwort; Modelle ausgenommen. Chatverlauf wird jetzt gespeichert (neues JVM-Modul `:core:storage`, 5 Tests).
 - Gradle-Gerüst und Kernmodule mit Unit-Tests (`:core:model`, `:ai:engine-api`, `:ai:engine-fake`, `:ai:response-parser`, `:ai:prompt`)
 - Auftrag Fassung 4 (§18 APK-Befunde) eingearbeitet: ADR-023, `RoleplaySegmenter`, PRODUCT_REQUIREMENTS §9, Tests APK-1..4
 - Benchmark-Auftrag: `:bench` mit Testsatz (40 Prompts), Testfällen BM-A…H, Seeds, Median/Streuung, Notabbruch, JSON-Bericht (ADR-025)
