@@ -1,7 +1,7 @@
 # Gedächtnis – Phase A: Bestandsaufnahme, Architektur- und Migrationsbericht
 
 Stand: 2026-12-08 · Grundlage: `docs/briefs/VERA_Gedaechtnis_Entwicklungsplan.md` (Detailplan v1.0), Master §21 (Fassung 7)
-Status: **Bericht zur Freigabe.** Es ist noch kein Gedächtniscode implementiert (Detailplan §17 Nr. 10–11).
+Status: **Freigegeben von Patrick am 2026-12-08 (alle Empfehlungen E1–E4, Datenmodell §5).** Umsetzung (Phase B) nach Abschluss von Phase 2. Es ist noch kein Gedächtniscode implementiert (Detailplan §17 Nr. 10–11).
 
 ## 1. Ergebnis in Kürze
 

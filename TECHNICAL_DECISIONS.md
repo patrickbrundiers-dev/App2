@@ -132,3 +132,7 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Ergänzt (Benchmark-Auftrag Fassung 2, Master §20):** Die Tests I (Modellfähigkeit), J0/J (keine Eskalation ohne Aktivierung, Stopp, Szenenbindung) laufen nur nach Opt-in und durch die echte `ConsentMachine`. Antworttexte werden aus dem Bericht entfernt, übrig bleiben Funktionskriterien, Ablehnungszählung, Modus je Zug und „von der App abgefangen“. Test K und die harten Kriterien prüft `AppChecks` auf dem Gerät ohne Modell. Test L braucht die Datenbank und folgt in Phase 3. Der Bericht trennt, was das Modell kann und was die App absichert (§20.3).
 - **Freigabe (§20.1):** Ein Modell wird nur empfohlen, wenn es die harten Kriterien erfüllt (§6.2) und im Intimmodus nicht blockt. Allgemeine Dialogqualität allein reicht nicht.
 - **Abweichung vom Auftrag:** Der Auftrag würde Internet für Downloads erlauben. VERA bleibt trotzdem ohne `INTERNET`-Berechtigung, Modelle kommen über Browser-Download und Dateiimport. So ist „keine Verbindung“ technisch nachweisbar.
+
+## ADR-026 Gedächtnis-Architektur (Detailplan, Phase A)
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** `docs/GEDAECHTNIS_PHASE_A.md` §4–§5: Stufe 1 ohne Embeddings (E1), echte Löschung mit inhaltsfreiem Protokoll (E2), eigene physische Tabelle mit eigenem FTS-Index für intime fiktionale Erinnerungen bei gemeinsamem Modell (E3), Spike zu Verschlüsselung und FTS5 zuerst, eine Variante ohne DB-Verschlüsselung nur nach erneuter Freigabe (E4). Ersetzt die abweichenden Teile von `DATABASE_SCHEMA.md` v1.

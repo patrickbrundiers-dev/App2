@@ -1,5 +1,5 @@
 [versions]
-# Versionen geprüft am 2026-12-08 (Gradle Plugin Portal / Maven Central / AGP-Release-Notes).
+# Versionen geprüft am 2026-12-08 (AndroidX-Release-Seiten, BOM-Mapping; 2026.11.00 existierte nicht → CI-Fehler).
 kotlin = "2.4.21"
 coroutines = "1.11.0"
 serializationJson = "1.13.0"
@@ -7,9 +7,9 @@ serializationJson = "1.13.0"
 agp = "9.5.3"  # wird in build.gradle.kts (buildscript) direkt verwendet
 # LiteRT-LM: 0.18.1 ist in der offiziellen Kotlin-Doku genannt (benötigt Kotlin >= 2.3). Neuere Version vor Build auf Google Maven prüfen.
 litertlm = "0.20.0"  # passend zu den GPU-Modelldateien „…_v0200.litertlm“ (litert-community); API geprüft am Tag v0.20.0
-composeBom = "2026.11.00"
-activityCompose = "1.12.0"
-lifecycle = "2.10.0"
+composeBom = "2026.11.01"
+activityCompose = "1.13.0"
+lifecycle = "2.11.1"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
