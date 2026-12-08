@@ -53,6 +53,13 @@ jobs:
           VERA_KEY_ALIAS: ${{ secrets.VERA_KEY_ALIAS }}
           VERA_KEY_PASSWORD: ${{ secrets.VERA_KEY_PASSWORD }}
 
+      - name: Herkunft von Berechtigungen anzeigen (Manifest-Merger-Bericht)
+        if: always()
+        run: |
+          for f in app/build/outputs/logs/manifest-merger-*-report.txt; do
+            [ -f "$f" ] && { echo "== $f"; grep -B1 -A3 "uses-permission" "$f" || true; }
+          done
+
       - name: Lint
         run: ./gradlew --console=plain :app:lintRelease
 
