@@ -41,11 +41,13 @@
             </intent-filter>
         </activity>
 
-        <!-- WorkManager nicht automatisch starten (wird nicht genutzt). -->
+        <!-- WorkManager nicht automatisch starten (wird nicht genutzt). Die Klasse kommt nur
+             zur Laufzeit über LiteRT-LM ins APK, daher sieht Lint sie nicht (MissingClass). -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"
             android:exported="false"
+            tools:ignore="MissingClass"
             tools:node="merge">
             <meta-data
                 android:name="androidx.work.WorkManagerInitializer"
