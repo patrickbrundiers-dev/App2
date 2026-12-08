@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Debug
 import android.os.PowerManager
+import android.provider.Settings
 import de.vera.bench.ResourceProbe
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +25,8 @@ data class ResourceSnapshot(
     val thermalStatus: Int,
     val thermalHeadroom: Float?,
     val freeStorageMb: Long,
+    val powerSaveMode: Boolean,
+    val airplaneMode: Boolean,
 ) {
     val thermalLabel: String
         get() = when (thermalStatus) {
@@ -49,6 +52,8 @@ data class ResourceSnapshot(
         "thermal_status" to JsonPrimitive(thermalLabel),
         "thermal_headroom" to JsonPrimitive(thermalHeadroom),
         "free_storage_mb" to JsonPrimitive(freeStorageMb),
+        "power_save_mode" to JsonPrimitive(powerSaveMode),
+        "airplane_mode" to JsonPrimitive(airplaneMode),
     )
 }
 
@@ -77,6 +82,8 @@ class ResourceMonitor(private val context: Context) {
             thermalStatus = powerManager.currentThermalStatus,
             thermalHeadroom = headroom,
             freeStorageMb = context.filesDir.usableSpace / MB,
+            powerSaveMode = powerManager.isPowerSaveMode,
+            airplaneMode = Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
         )
     }
 

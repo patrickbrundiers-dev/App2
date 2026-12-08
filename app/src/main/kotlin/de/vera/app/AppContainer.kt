@@ -48,6 +48,17 @@ class AppContainer(context: Context) {
         _useTestEngine.value = enabled
     }
 
+    /** Zuletzt erfolgreich verwendete Ladekonfiguration (für Neuladen mit anderer Kontextgröße, Test G). */
+    @Volatile var lastLoadConfig: de.vera.ai.engine.EngineConfig? = null
+
+    /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
+    @Volatile var lastLoadInfo: Map<String, String> = emptyMap()
+
+    /** Anzahl Ladevorgänge seit Prozessstart; der erste gilt als Kaltstart. */
+    @Volatile var loadsSinceProcessStart: Int = 0
+
+    val processStartMillis: Long = android.os.SystemClock.elapsedRealtime()
+
     val cacheDir: String = appContext.cacheDir.absolutePath
     val nativeLibraryDir: String = appContext.applicationInfo.nativeLibraryDir
 }

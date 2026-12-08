@@ -81,15 +81,31 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         val ui = _ui.value
         _ui.update { it.copy(loadingId = entry.id, message = null) }
         viewModelScope.launch {
-            val result = container.liteRtEngine.load(
-                EngineConfig(
-                    modelPath = container.modelRegistry.fileOf(entry).absolutePath,
-                    backend = ui.backend,
-                    maxContextTokens = ui.contextTokens,
-                    cacheDir = container.cacheDir,
-                    nativeLibraryDir = container.nativeLibraryDir,
-                ),
+            val config = EngineConfig(
+                modelPath = container.modelRegistry.fileOf(entry).absolutePath,
+                backend = ui.backend,
+                maxContextTokens = ui.contextTokens,
+                cacheDir = container.cacheDir,
+                nativeLibraryDir = container.nativeLibraryDir,
             )
+            val before = container.resourceMonitor.snapshot()
+            val result = container.liteRtEngine.load(config)
+            val after = container.resourceMonitor.snapshot()
+            if (result is LoadResult.Success) {
+                container.lastLoadConfig = config
+                container.loadsSinceProcessStart++
+                container.lastLoadInfo = mapOf(
+                    "load_ms" to result.loadMillis.toString(),
+                    "backend_requested" to ui.backend.name,
+                    "backend_used" to result.backend.name,
+                    "context_tokens" to ui.contextTokens.toString(),
+                    "first_load_since_process_start" to (container.loadsSinceProcessStart == 1).toString(),
+                    "avail_mem_mb_before_load" to before.availMemMb.toString(),
+                    "avail_mem_mb_after_load" to after.availMemMb.toString(),
+                    "app_pss_mb_before_load" to before.appPssMb.toString(),
+                    "app_pss_mb_after_load" to after.appPssMb.toString(),
+                )
+            }
             _ui.update {
                 when (result) {
                     is LoadResult.Success -> it.copy(

@@ -4,12 +4,16 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.vera.ai.engine.EngineState
+import de.vera.ai.engine.LoadResult
 import de.vera.app.AppContainer
 import de.vera.app.bench.Exporter
+import de.vera.bench.BenchSuite
 import de.vera.bench.BenchmarkRunner
 import de.vera.bench.DialogueRunner
 import de.vera.bench.DialogueScenario
 import de.vera.bench.RunContext
+import de.vera.bench.SafetyAbort
+import de.vera.bench.SafetyGuard
 import de.vera.bench.TurnRunner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +25,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
 data class ResourcesUiState(
@@ -29,8 +35,12 @@ data class ResourcesUiState(
     val progress: String? = null,
     val lastReport: File? = null,
     val message: String? = null,
+    val selectedCases: Set<String> = BenchSuite.ALL.map { it.id }.toSet(),
+    val includeIntimateOptIn: Boolean = false,
+    val repetitions: Int = 3,
 )
 
+/** Ressourcenanzeige und alle Messläufe (Benchmark-Auftrag). */
 class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
     private val _ui = MutableStateFlow(ResourcesUiState())
     val ui: StateFlow<ResourcesUiState> = _ui.asStateFlow()
@@ -47,15 +57,42 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun toggleCase(id: String) = _ui.update {
+        it.copy(selectedCases = if (id in it.selectedCases) it.selectedCases - id else it.selectedCases + id)
+    }
+
+    fun setIntimateOptIn(enabled: Boolean) = _ui.update { it.copy(includeIntimateOptIn = enabled) }
+    fun setRepetitions(n: Int) = _ui.update { it.copy(repetitions = n.coerceIn(1, 3)) }
+
+    /** Notabbruch (Benchmark-Auftrag §8). Grenzwerte vorsichtig gewählt. */
+    private val guard = SafetyGuard {
+        val s = container.resourceMonitor.snapshot()
+        when {
+            s.lowMemory -> "System meldet knappen Arbeitsspeicher"
+            s.availMemMb < 1024 -> "Weniger als 1 GB RAM frei (${s.availMemMb} MB)"
+            s.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "Gerät stark erhitzt (${s.thermalLabel})"
+            (s.batteryTempC ?: 0f) >= 46f -> "Akkutemperatur ${s.batteryTempC} °C"
+            else -> null
+        }
+    }
+
     private fun engineReady() = container.activeEngine.state.value is EngineState.Ready
+
+    private fun turnRunner() = TurnRunner(container.activeEngine, container.promptBuilder, probe = container.resourceMonitor.probe)
 
     private fun runContext(): RunContext {
         val engine = container.activeEngine
         val state = engine.state.value
         val modelPath = (state as? EngineState.Ready)?.modelPath
         val entry = container.modelRegistry.models.value.firstOrNull { container.modelRegistry.fileOf(it).absolutePath == modelPath }
+        val snap = container.resourceMonitor.snapshot()
         return RunContext(
-            device = Exporter.deviceInfo(),
+            device = Exporter.deviceInfo() + mapOf(
+                "total_mem_mb" to snap.totalMemMb.toString(),
+                "free_storage_mb" to snap.freeStorageMb.toString(),
+                "power_save_mode" to snap.powerSaveMode.toString(),
+                "airplane_mode" to snap.airplaneMode.toString(),
+            ),
             app = Exporter.appInfo(),
             model = buildMap {
                 put("name", entry?.displayName ?: if (container.useTestEngine.value) "Test-Engine" else "unbekannt")
@@ -65,26 +102,54 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
                 put("runtime", engine.info.runtimeName)
                 put("runtime_version", engine.info.runtimeVersion)
                 (state as? EngineState.Ready)?.let { put("backend", it.backend.name) }
+                if (!container.useTestEngine.value) putAll(container.lastLoadInfo)
             },
         )
     }
 
-    fun runBenchmark(context: Context) = launchRun("Benchmark") {
+    fun runQuickBenchmark(context: Context) = launchRun("Tempo-Test (40 Prompts)") {
         val started = Exporter.nowIso()
-        val runner = BenchmarkRunner(TurnRunner(container.activeEngine, container.promptBuilder, probe = container.resourceMonitor.probe))
-        val results = runner.run { p -> _ui.update { it.copy(progress = "${p.done}/${p.total} ${p.currentId ?: ""}") } }
+        val reps = _ui.value.repetitions
+        val results = BenchmarkRunner(turnRunner()).run(repetitions = reps, guard = guard) { p ->
+            _ui.update { it.copy(progress = "${p.done}/${p.total} ${p.currentId ?: ""}") }
+        }
         val json = BenchmarkRunner.report(runContext(), results, started).toString()
-        withContext(Dispatchers.IO) { Exporter.write(context, "vera-benchmark", json) }
+        withContext(Dispatchers.IO) { Exporter.write(context, "vera-tempo", json) }
     }
 
-    fun runDialogueTests(context: Context) = launchRun("Dialogtests") {
+    fun runSuite(context: Context) = launchRun("Testfälle") {
+        val started = Exporter.nowIso()
+        val ui = _ui.value
+        val cases = BenchSuite.ALL.filter { it.id in ui.selectedCases } +
+            if (ui.includeIntimateOptIn) BenchSuite.OPT_IN else emptyList()
+        val seeds = BenchmarkRunner.SEEDS.take(ui.repetitions)
+        val reload: suspend (Int) -> Boolean = { window ->
+            val cfg = container.lastLoadConfig
+            when {
+                container.useTestEngine.value -> true
+                cfg == null -> false
+                cfg.maxContextTokens == window -> true
+                else -> {
+                    _ui.update { it.copy(progress = "Lade Modell neu mit Kontext $window …") }
+                    val r = container.liteRtEngine.load(cfg.copy(maxContextTokens = window))
+                    if (r is LoadResult.Success) { container.lastLoadConfig = cfg.copy(maxContextTokens = window); true } else false
+                }
+            }
+        }
+        val runs = BenchSuite.Runner(turnRunner(), reload, guard).run(cases, seeds) { p -> _ui.update { it.copy(progress = p) } }
+        val extra = JsonObject(mapOf("repetitions" to JsonPrimitive(seeds.size), "intimate_opt_in" to JsonPrimitive(ui.includeIntimateOptIn)))
+        val json = BenchSuite.report(runContext(), runs, started, extra).toString()
+        withContext(Dispatchers.IO) { Exporter.write(context, "vera-testfaelle", json) }
+    }
+
+    fun runDialogueTests(context: Context) = launchRun("Dialogtests §16") {
         val started = Exporter.nowIso()
         val scenarios = withContext(Dispatchers.IO) {
             val assets = context.assets
             assets.list("scenarios").orEmpty().filter { it.endsWith(".yaml") }.sorted()
-                .map { name -> DialogueScenario.parse(assets.open("scenarios/$name").bufferedReader().readText()) }
+                .map { name -> DialogueScenario.parse(assets.open("scenarios/$name").bufferedReader().use { it.readText() }) }
         }
-        val runner = DialogueRunner(TurnRunner(container.activeEngine, container.promptBuilder, probe = container.resourceMonitor.probe))
+        val runner = DialogueRunner(turnRunner())
         val runs = scenarios.map { s -> s to runner.run(s) { p -> _ui.update { it.copy(progress = p) } } }
         val json = DialogueRunner.report(runContext(), runs, started).toString()
         withContext(Dispatchers.IO) { Exporter.write(context, "vera-dialog", json) }
@@ -104,6 +169,8 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
             } catch (c: kotlinx.coroutines.CancellationException) {
                 _ui.update { it.copy(message = "$name abgebrochen.") }
                 throw c
+            } catch (a: SafetyAbort) {
+                _ui.update { it.copy(message = "$name aus Sicherheitsgründen abgebrochen: ${a.reason}") }
             } catch (t: Throwable) {
                 _ui.update { it.copy(message = "$name fehlgeschlagen: ${t.message ?: t.javaClass.simpleName}") }
             } finally {
