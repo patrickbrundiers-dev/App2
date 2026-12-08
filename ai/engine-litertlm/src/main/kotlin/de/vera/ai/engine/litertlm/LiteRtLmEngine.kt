@@ -152,7 +152,7 @@ class LiteRtLmEngine(
                         timeToFirstTokenMillis = firstTokenNanos?.let { (it - start) / 1_000_000 },
                         totalMillis = (System.nanoTime() - start) / 1_000_000,
                         chunkCount = chunks,
-                        // Version 0.18 meldet keinen Abbruchgrund; "max_tokens" ist erst ab neueren Versionen sichtbar.
+                        // Version 0.20 meldet keinen Abbruchgrund; "max_tokens" ist erst ab neueren Versionen sichtbar.
                         finishReason = if (cancelled) "cancelled" else null,
                     ),
                 ),
@@ -203,6 +203,6 @@ class LiteRtLmEngine(
 
     companion object {
         /** Muss zu `litertlm` in gradle/libs.versions.toml passen. */
-        const val RUNTIME_VERSION = "0.18.1"
+        const val RUNTIME_VERSION = "0.20.0"
     }
 }
