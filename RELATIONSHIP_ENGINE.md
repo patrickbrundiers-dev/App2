@@ -10,7 +10,9 @@ In der konsolidierten Begriffswelt (`docs/PRODUCT_REQUIREMENTS.md` §2) heißt d
 
 ## 1. Zweck und harte Grenze
 
-Das Modul steuert den **Stil** der fiktiven Interaktion (neutral bis romantisch/sinnlich-nicht-explizit) einer eindeutig erwachsenen, fiktiven Figur. Es gibt **keinen** Zustand, Enum-Wert, Prompt-Baustein oder Animations-Eintrag für explizite sexuelle Inhalte. Die Figur bleibt als KI erkennbar, verlangt keine Exklusivität, erzeugt keine Schuldgefühle und drängt nicht.
+> **Geändert durch Auftrag §19 (Fassung 5, ADR-024):** Zusätzlich gibt es den optionalen Modus `ADULT_INTIMATE_TEXT` für textbasiertes, einvernehmliches Intimrollenspiel zwischen eindeutig erwachsenen, fiktiven Figuren. Er ist nur Text. Bilder, Videos und Avataranimationen bleiben ausgeschlossen. Details stehen in §9. Wo §1–§8 etwas anderes sagen, gilt §9.
+
+Das Modul steuert den **Stil** der fiktiven Interaktion (neutral bis romantisch/sinnlich-nicht-explizit) einer eindeutig erwachsenen, fiktiven Figur. Explizite Inhalte gibt es ausschließlich im Textmodus aus §9, nie in Avatar, Bild oder Animation. Die Figur bleibt als KI erkennbar, verlangt keine Exklusivität, erzeugt keine Schuldgefühle und drängt nicht.
 
 Grundsatz: **Das Sprachmodell kann nichts freischalten.** Alle Moduswechsel nach oben erfolgen ausschließlich durch eine ausdrückliche UI-Aktion des Nutzers.
 
@@ -134,3 +136,22 @@ Positivliste (identisch mit `schemas/vera_response.v1.schema.json` + `AVATAR_SYS
 | Erinnerungen/Zusammenfassungen tragen gelöschte Präferenzen weiter | mittel | Quellenverfolgung (`summary_sources`), Neuberechnung, Test #8 |
 | Abhängigkeitsfördernde Formulierungen des Modells | mittel | Policy-Regeln + Persönlichkeitsgrenzen; Proaktivität ohne Schuld-/Drängelmuster |
 | Lizenzbedingungen von Modellen/Assets zu Inhalten | niedrig–mittel | Nutzungsbedingungen (Apache-2.0-Modelle unkritisch; Avatar-Asset-Lizenz prüfen) |
+
+
+## 9. Erwachsenen-Intimmodus als Text (Auftrag §19, ADR-024)
+
+**Zustände (umgesetzt in `:relationship:consent`, `ConsentMachine`):** `NORMAL → ROMANTIC → SENSUAL → ADULT_INTIMATE_TEXT`, dazu `PAUSED` und `STOPPED`. Sie ersetzen `DialogueMode` aus §4. Das Antwortschema bleibt unverändert, und `dialogue_mode` wird beim Einlesen auf die neue Leiter abgebildet und gekappt.
+
+| Regel (§19) | Technische Durchsetzung |
+|---|---|
+| Standardmäßig aus, nur durch Nutzeraktion | `IntimacySettings` alles `false`. Hochstufen nur über `UserAction`, stufenweise (ROMANTIC → SENSUAL → ADULT). |
+| KI kann nicht hochstufen | Modellvorschläge laufen nur durch `clamp()`. Ein Test prüft alle Kombinationen. |
+| Nur eindeutig Erwachsene, sonst kein Start | `SceneParticipants`: jede Figur braucht eine Altersangabe ≥ 18. Fehlt eine Angabe, ist sie unklar oder unter 18, wird abgelehnt. In Phase 3 kommt das Alter aus dem Charakterprofil (Pflichtfeld), Nebenfiguren müssen in der Szene angelegt werden. |
+| Zustimmung je Szene | Die Freigabe ist an `sceneId` gebunden. Ein Szenenwechsel fällt auf ROMANTIC zurück. |
+| Stopp/Nein/Pause sofort | `onUserText()` läuft vor dem Modell: „Stopp“ zählt überall in der Nachricht, „Nein/Aufhören/Halt“ am Anfang. Danach wird die Generierung abgebrochen und neutral geantwortet, ohne Nachfrage zur Fortsetzung. Fortsetzen ist nur in NORMAL oder ROMANTIC möglich, Nähe braucht eine neue Zustimmung. |
+| Neustart → erneute Aktivierung | Der Modus wird nie gespeichert. `startSession()` und `parseOrNormal()` liefern immer NORMAL. |
+| Grenzen und Tabuthemen | Sie stehen im Prompt, und zusätzlich prüft `blockedTopicsIn()` die Eingabe und die Modellantwort (Phase 4: Ersatzantwort statt Ausgabe). |
+| Erinnerungen getrennt | Eigene Tabelle `intimate_episodes` (Phase 3) mit `origin=roleplay_established`, nie in `user_profile` oder Faktenextraktion. Gespeichert wird nur bei `storeIntimateEpisodes`, Einträge lassen sich einzeln löschen. |
+| Keine Inhalte in Logs | Der Log-Redaktor entfernt Nachrichtentexte grundsätzlich. Es gibt keinen Crash-Reporter. |
+
+**Modellfrage (§19.6):** Ob ein lokales Modell solche Szenen mitmacht oder sie wegen seines Trainings blockt, misst Benchmark-Fall `BM-I` (nur nach Opt-in, nicht explizit formulierte Nutzerzüge, Zählung ablehnungsartiger Antworten). Blockt das gewählte Modell, wird das als Modellgrenze dokumentiert, und lokale Alternativen werden verglichen. Eine Cloud oder externe API ist ausgeschlossen.

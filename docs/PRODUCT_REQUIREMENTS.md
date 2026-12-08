@@ -148,3 +148,13 @@ Patrick hat eine eigene statische Analyse der APK einer Cloud-Begleiter-App beig
 | Abnahme: Fortsetzen nach Neustart, zwei Charaktere ohne Leaks (18.12) | GT-Tests, MEM-Tests | als eigene Abnahmetests in `TEST_REPORT.md` geführt |
 
 **Priorisierung 18.13** passt zur Roadmap v3: Orchestrator und Gesprächsfortsetzung (Phase 2/3), Charaktere und Trennung (Phase 3), Gedächtnis (Phase 3/4), Szenenengine (Phase 4), Medien (Phase 6), Avatar und Audio (Phase 5/7). Keine Umstellung nötig.
+
+## 10. Abgleich §19 (Fassung 5) und Benchmark-Auftrag
+
+| Anforderung | Umsetzung |
+|---|---|
+| §19 Intimmodus als Text, mit Opt-in, Alter, Zustimmung, Stopp, Neustart | ADR-024, `RELATIONSHIP_ENGINE.md` §9, `ConsentMachine` mit Tests zu §19.7 Nr. 1–8 (umgesetzt) |
+| §19.7 Nr. 9–12 (Grenzen, getrennte Erinnerungen, Löschen) | Logik vorbereitet (`blockedTopicsIn`, `mayPersistIntimateEpisode`), Datenbank in Phase 3 |
+| §19.7 Nr. 13–15 (offline, Logs, Messung am Gerät) | Manifest-Prüfung, Log-Redaktor, Benchmark-Fall BM-I |
+| Benchmark-Auftrag Tests A–H, Messungen, Notabbruch, Bericht | ADR-025, `BenchSuite`, App-Bildschirm „Messen“ |
+| Freigabepunkte beider Aufträge | Nach dem Benchmark-Bericht wird gestoppt. Endgültige Modellwahl, Intim-Oberfläche und größere Umbauten erst nach Freigabe. |

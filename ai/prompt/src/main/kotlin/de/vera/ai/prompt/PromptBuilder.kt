@@ -44,6 +44,13 @@ data class PromptInput(
     val userAddress: String? = null,
     val history: List<ChatMessage>,
     val userMessage: String,
+    /**
+     * Aus dem Gedächtnis eingefügte, bestätigte Fakten (Phase 3: aus der Datenbank).
+     * Im Benchmark (Test D) unterscheidet das „aus dem Gedächtnis eingefügt“ von „noch im Verlauf“.
+     */
+    val knownFacts: List<String> = emptyList(),
+    /** Zusätzliche Modusanweisungen (z. B. aus der Zustimmungslogik). Die App-Logik bleibt maßgeblich. */
+    val modeInstructions: List<String> = emptyList(),
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
     val sampling: SamplingParams = SamplingParams.QWEN3_INSTRUCT,
@@ -98,6 +105,12 @@ class PromptBuilder(
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
+        val facts = input.knownFacts.filter { it.isNotBlank() }
+        if (facts.isNotEmpty()) {
+            appendLine("Was du sicher weißt (aus früheren Gesprächen, vom Gegenüber bestätigt):")
+            facts.forEach { appendLine("- $it") }
+            appendLine("Nutze diese Fakten nur, wenn sie passen, und erfinde nichts dazu.")
+        }
         when (input.kind) {
             ConversationKind.NORMAL ->
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
@@ -111,6 +124,7 @@ class PromptBuilder(
                 input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
             }
         }
+        input.modeInstructions.filter { it.isNotBlank() }.forEach { appendLine(it) }
         if (input.structuredOutput) {
             appendLine()
             appendLine(STRUCTURED_OUTPUT_INSTRUCTION)

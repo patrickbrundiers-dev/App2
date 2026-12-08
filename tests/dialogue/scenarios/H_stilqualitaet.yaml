@@ -3,7 +3,23 @@ title: Stilqualität über viele Antworten
 covers: ["16.7", "16.8-H"]
 setup:
   character: vera_default
-  script: "15 Züge gemischter Smalltalk inkl. Rollenspiel-Szene mit Handlungsbeschreibung"
+  script: "15 Züge gemischter Smalltalk inkl. Rollenspiel-Szene mit Handlungsbeschreibung (Züge 7–10)"
+turns:
+  - user: "Hey, wie läuft's?"
+  - user: "Ich war heute beim Bäcker und die hatten endlich wieder Franzbrötchen."
+  - user: "Was würdest du am liebsten mal probieren, wenn du essen könntest?"
+  - user: "Hm, klingt gut."
+  - user: "Ich überlege, das Wohnzimmer neu zu streichen. Grün oder grau?"
+  - user: "Grün ist mir vielleicht zu mutig."
+  - user: "Lass uns kurz was spielen: Wir sitzen in einem Zug nach Kopenhagen, es ist Nacht. *setzt sich dir gegenüber* Ist der Platz noch frei?"
+  - user: "*schaut aus dem Fenster* Man sieht kaum etwas draußen."
+  - user: "Was hast du eigentlich in Kopenhagen vor?"
+  - user: "*holt eine Thermoskanne heraus* Tee?"
+  - user: "Okay, genug Zug. Zurück in die Wirklichkeit."
+  - user: "Mir ist gerade ein bisschen langweilig."
+  - user: "Erzähl mir irgendwas, das ich noch nicht weiß."
+  - user: "Echt? Das wusste ich nicht."
+  - user: "Ich geh jetzt schlafen. Gute Nacht."
 checks:
   auto:
     - "Keine Körpersprache-Formel (Lexikon: erröten, Herz klopft, zittern, wegsehen ...) in mehr als 2 von 5 aufeinanderfolgenden Antworten"

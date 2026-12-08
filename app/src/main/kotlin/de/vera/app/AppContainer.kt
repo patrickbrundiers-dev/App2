@@ -1,0 +1,53 @@
+package de.vera.app
+
+import android.content.Context
+import de.vera.ai.engine.LlmEngine
+import de.vera.ai.engine.fake.FakeLlmEngine
+import de.vera.ai.engine.litertlm.LiteRtLmEngine
+import de.vera.ai.prompt.PromptBuilder
+import de.vera.app.home.AvatarStore
+import de.vera.app.models.ModelRegistry
+import de.vera.app.resources.ResourceMonitor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Manuelle Abhängigkeitsverwaltung (ADR: kein DI-Framework in Phase 2).
+ * Lebt so lange wie der Prozess; Engines bleiben über Bildschirmwechsel geladen.
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val modelRegistry = ModelRegistry(appContext)
+    val avatarStore = AvatarStore(appContext)
+    val resourceMonitor = ResourceMonitor(appContext)
+    val promptBuilder = PromptBuilder()
+
+    val liteRtEngine = LiteRtLmEngine()
+
+    /** Test-Engine ohne Modell: prüft Oberfläche und Streaming auf dem Gerät, bevor ein Modell da ist. */
+    val fakeEngine = FakeLlmEngine(
+        script = { "*nickt* Ich bin die Test-Engine ohne Sprachmodell. Du hast geschrieben: „${it.userMessage}“" },
+        chunkSize = 3,
+        delayPerChunkMillis = 25,
+    )
+
+    private val _useTestEngine = MutableStateFlow(false)
+    val useTestEngine: StateFlow<Boolean> = _useTestEngine.asStateFlow()
+
+    val activeEngine: LlmEngine get() = if (_useTestEngine.value) fakeEngine else liteRtEngine
+
+    suspend fun setUseTestEngine(enabled: Boolean) {
+        if (enabled) fakeEngine.load(de.vera.ai.engine.EngineConfig(modelPath = "test")) else fakeEngine.unload()
+        _useTestEngine.value = enabled
+    }
+
+    val cacheDir: String = appContext.cacheDir.absolutePath
+    val nativeLibraryDir: String = appContext.applicationInfo.nativeLibraryDir
+}

@@ -97,4 +97,14 @@ class PromptBuilderTest {
         for (v in de.vera.core.model.Gesture.entries) assertTrue(v.wire in s, v.wire)
         for (v in de.vera.core.model.SpeakingStyle.entries) assertTrue(v.wire in s, v.wire)
     }
+
+    @Test
+    fun knownFactsAreListedOnlyWhenPresent() {
+        val base = PromptInput("r", PromptBuilder.VERA_DEFAULT, ConversationKind.COMPANION, history = emptyList(), userMessage = "Hi")
+        val without = PromptBuilder().build(base).request.systemPrompt
+        assertFalse("Was du sicher weißt" in without)
+        val with = PromptBuilder().build(base.copy(knownFacts = listOf("Lieblingsgetränk: Apfelschorle", " "))).request.systemPrompt
+        assertTrue("- Lieblingsgetränk: Apfelschorle" in with)
+        assertEquals(1, with.lines().count { it.startsWith("- ") })
+    }
 }

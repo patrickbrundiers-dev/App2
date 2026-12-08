@@ -119,3 +119,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Entscheidung:** Im Feld `text` gilt eine schlanke Auszeichnung: `*Handlung/Mimik*`, `((innerer Monolog))`, alles andere ist direkte Rede. `RoleplaySegmenter` (`:ai:response-parser`) zerlegt den Text, die Oberfläche stellt die Teile unterschiedlich dar, und Sprachausgabe sowie späterer Lip-Sync verwenden nur die Rede. `**Fettdruck**` bleibt normaler Text. Unvollständige Markierungen gelten als Rede, damit beim Streaming nichts verloren geht.
 - **Begründung:** Eine Markierung im Text statt eigener JSON-Felder hält das Antwortschema v1 stabil und funktioniert auch, wenn das Modell ohne JSON antwortet. Sachantworten bleiben reine Rede (§18.9: keine künstliche Rollenspielprosa).
 - **Folge:** Im Rollenspiel bekommt das Modell zusätzlich die Regel, keine Handlungen, Worte oder Gefühle des Nutzers zu erfinden (§18.11 C). Ein Prüfschritt in der Nachbereitung erkennt Verstöße heuristisch (Phase 3).
+
+## ADR-024 Textbasierter Erwachsenen-Intimmodus (§19, Fassung 5)
+- **Status:** angenommen (Patrick, 2026-12-08, Auftrag Fassung 5 und Intimmodus-Auftrag)
+- **Entscheidung:** Neuer Modus `ADULT_INTIMATE_TEXT` in einer reinen Logik-Zustandsmaschine (`:relationship:consent`). Alle Sicherheitsregeln (Alter, Opt-in, Szenenbindung, Stopp, Neustart, keine KI-Hochstufung) setzt die App durch, nicht der Prompt. Er gilt nur für Text, Bild/Video/Avatar sind ausgeschlossen.
+- **Ersetzt:** die „harte Grenze“ in RELATIONSHIP_ENGINE.md §1 für den Textmodus.
+- **Offen:** Modellverhalten (BM-I), Oberfläche und Datenbank folgen nach dem Benchmark (Freigaberegel des Auftrags).
+
+## ADR-025 Smartphone-Benchmark in der App (Benchmark-Auftrag)
+- **Status:** angenommen
+- **Entscheidung:** Die Testfälle A–H des Benchmark-Auftrags sind feste Skripte in `:bench` (`BenchSuite`, IDs `BM-…`). Jeder Fall läuft mit drei Seeds und Test G mit 2048/4096/8192 Token Kontext, der Bericht enthält Median und Streuung. Ein Notabbruch greift bei knappem RAM oder starker Hitze. Patrick führt die Tests auf dem OPPO aus und lädt den JSON-Bericht hoch, Claude erstellt daraus `VERA_SMARTPHONE_KI_BENCHMARK.md`. Danach wird gestoppt, bis Patrick freigibt.
+- **Abweichung vom Auftrag:** Der Auftrag würde Internet für Downloads erlauben. VERA bleibt trotzdem ohne `INTERNET`-Berechtigung, Modelle kommen über Browser-Download und Dateiimport. So ist „keine Verbindung“ technisch nachweisbar.

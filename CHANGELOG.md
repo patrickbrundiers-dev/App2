@@ -5,6 +5,8 @@
 ### 2026-12-08 – Phase 2 (laufend)
 - Gradle-Gerüst und Kernmodule mit Unit-Tests (`:core:model`, `:ai:engine-api`, `:ai:engine-fake`, `:ai:response-parser`, `:ai:prompt`)
 - Auftrag Fassung 4 (§18 APK-Befunde) eingearbeitet: ADR-023, `RoleplaySegmenter`, PRODUCT_REQUIREMENTS §9, Tests APK-1..4
+- Benchmark-Auftrag: `:bench` mit Testsatz (40 Prompts), Testfällen BM-A…H, Seeds, Median/Streuung, Notabbruch, JSON-Bericht (ADR-025)
+- Auftrag Fassung 5 (§19 Intimmodus als Text): `:relationship:consent` mit Zustandsmaschine und Tests, ADR-024, Opt-in-Fall BM-I
 
 ### 2026-12-08 – Phase 1, Aktualisierung 3 (Auftrag §16)
 - Neu: `CHARACTER_REASONING.md`, Dialog-Testsuite `tests/dialogue/` (A–H)

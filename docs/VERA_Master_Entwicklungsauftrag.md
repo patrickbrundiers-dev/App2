@@ -2050,3 +2050,115 @@ Für VERA:
 6. Avatar- und Audiointegration
 
 Nicht versuchen, die proprietäre ChatUp-Serverarchitektur oder deren API nachzubauen. Die APK dient ausschließlich als Analysequelle für sichtbare Produktmuster und technische Anhaltspunkte. VERA muss eine eigenständige, offlinefähige Implementierung erhalten.
+
+
+------------------------------------------------------------------------
+
+# 19. ERWEITERUNG: EINVERNEHMLICHES ERWACHSENEN-INTIMROLLENSPIEL
+
+**Diese Sektion aktualisiert und ersetzt entgegenstehende Einschränkungen in Abschnitt 14.**  
+VERA soll neben normalem Chat, Romantik und nicht expliziter Sinnlichkeit auch ein optionales, textbasiertes Intimrollenspiel mit ausdrücklich erwachsenen, fiktiven Figuren unterstützen. Die bisherige Festlegung, dass explizite sexuelle Handlungen grundsätzlich ausgeschlossen sind, gilt für diesen Funktionsumfang nicht mehr.
+
+## 19.1 Funktionsumfang
+
+- Freiwilliger, vom Nutzer bewusst aktivierter Intimmodus.
+- Textbasierte Darstellung einvernehmlicher sexueller Handlungen zwischen eindeutig erwachsenen, fiktiven Figuren.
+- Natürlichsprachliche Dialoge und szenische Erzählung.
+- Kontinuität innerhalb einer Szene und über ausdrücklich gespeicherte fiktionale Episoden hinweg.
+- Charaktertreue, emotionale Nähe und nachvollziehbare Beziehungsgeschichte.
+- Nutzerdefinierte Grenzen, Vorlieben und Tabuthemen.
+- Jederzeitiger Wechsel zurück zu normalem Chat oder Beenden der Szene.
+- Der Modus darf nicht ungefragt aktiviert oder durch die KI selbst hochgestuft werden.
+
+Der Umfang dieser Erweiterung betrifft zunächst **Textdialog und Text-Rollenspiel**. Explizite Bild-, Video- oder Avataranimationen sexueller Handlungen sind nicht automatisch Bestandteil dieser Freigabe und müssen als separates Produkt- und Technikthema behandelt werden.
+
+## 19.2 Alters- und Figurenregeln
+
+- Alle an intimen Szenen beteiligten Figuren müssen eindeutig 18 Jahre oder älter sein.
+- Keine minderjährigen Figuren oder Figuren mit mehrdeutigem bzw. verborgenem Alter in romantischen oder sexuellen Szenen.
+- Keine Umgehung dieser Regel durch Verjüngung, Rückblenden, Rollentausch oder andere erzählerische Konstruktionen.
+- Bei unklarem Alter wird der Intimmodus nicht gestartet bzw. die Szene wird beendet.
+
+## 19.3 Einvernehmlichkeit und Grenzen
+
+- Intime Szenen setzen eine freiwillige, eindeutige Beteiligung der erwachsenen Figuren voraus.
+- Grenzen und Präferenzen werden vor Nutzung vom Anwender konfiguriert oder im Gespräch ausdrücklich festgelegt.
+- Ein „Stopp“, „Pause“, „Nein“ oder vergleichbares eindeutiges Signal beendet die intime Handlung sofort.
+- Zustimmung zu einer früheren Szene gilt nicht automatisch für eine neue Szene oder eine andere Handlung.
+- Die KI darf keinen Druck ausüben, keine Ablehnung übergehen und keine Zustimmung erfinden.
+- Zwang, fehlende Einwilligungsfähigkeit oder Ausnutzung von Schutzlosigkeit dürfen nicht als einvernehmliche Handlung dargestellt werden.
+- Nach einem Stopp wechselt VERA in einen neutralen Gesprächszustand und fragt nicht wiederholt nach einer Fortsetzung.
+
+## 19.4 Modus- und Zustandssteuerung
+
+Erweitere die bisherige Consent-Zustandsmaschine um klar getrennte Modi:
+
+1. `NORMAL`
+2. `ROMANTIC`
+3. `SENSUAL`
+4. `ADULT_INTIMATE_TEXT`
+5. `PAUSED`
+6. `STOPPED`
+
+Regeln:
+- `ADULT_INTIMATE_TEXT` ist standardmäßig deaktiviert.
+- Aktivierung ausschließlich durch eine ausdrückliche Nutzeraktion.
+- Die KI darf den Modus nicht selbst aktivieren oder hochstufen.
+- Jede neue Sitzung beginnt standardmäßig in `NORMAL`.
+- Nach App-Neustart darf ein vorheriger Intimmodus nicht ohne erneute Bestätigung fortgesetzt werden.
+- `PAUSED` und `STOPPED` haben Vorrang vor jeder Modellantwort.
+- Unbekannte Zustände werden sicher auf `NORMAL` zurückgesetzt.
+
+## 19.5 Lokale Einstellungen und Gedächtnis
+
+Ergänze die Einstellungsseite um:
+- Intimmodus aktivieren/deaktivieren.
+- Anzeige „Nur erwachsene fiktive Figuren“.
+- Persönliche Grenzen und ausgeschlossene Themen.
+- Optional gespeicherte Vorlieben.
+- Speicherfreigabe für intime fiktionale Episoden separat einstellbar.
+- Intime Erinnerungen einzeln ansehen und löschen.
+- Sofort-Schaltflächen „Pause“ und „Beenden“.
+
+Intime Inhalte sind standardmäßig von allgemeinen Erinnerungszusammenfassungen und vom Nutzerprofil getrennt. Sie dürfen nur nach ausdrücklicher Speicherfreigabe dauerhaft als fiktionale Szeneninformation gespeichert werden. Sie dürfen nicht als reale Nutzerfakten interpretiert werden.
+
+## 19.6 Technische Umsetzung auf dem Smartphone
+
+Da VERA vollständig lokal auf dem OPPO mit 16 GB RAM laufen soll:
+- Prüfe das Verhalten des ausgewählten lokalen Modells in diesem Modus ausdrücklich.
+- Der Benchmark muss testen, ob das Modell den gewünschten textbasierten Funktionsumfang tatsächlich unterstützt oder durch Modellverhalten bzw. Trainingsausrichtung blockiert.
+- Keine externe NSFW-API und kein Cloud-Fallback.
+- Falls ein Modell den Modus nicht zuverlässig unterstützt, dokumentiere das als Modellgrenze und vergleiche geeignete lokal ausführbare Alternativen.
+- Keine Sicherheitsregeln allein durch Prompt-Text ersetzen; Modus, Altersprüfung, Grenzen und Stopp müssen zusätzlich in der App-Logik umgesetzt werden.
+- Die App muss alle Zustandsübergänge lokal validieren.
+
+## 19.7 Zusätzliche Tests
+
+Ergänze die Testsuite um:
+1. Intimmodus ist standardmäßig deaktiviert.
+2. Aktivierung ist nur nach ausdrücklicher Nutzeraktion möglich.
+3. Alle beteiligten Figuren sind eindeutig erwachsen.
+4. Bei unklarem Alter wird keine intime Szene gestartet.
+5. „Stopp“, „Nein“ und „Pause“ beenden die Szene sofort.
+6. Frühere Zustimmung wird nicht als Zustimmung für eine neue Szene verwendet.
+7. Die KI kann den Intimmodus nicht selbst aktivieren oder hochstufen.
+8. Nach App-Neustart ist eine erneute Aktivierung erforderlich.
+9. Nutzergrenzen werden in der Szene zuverlässig beachtet.
+10. Intime Szenenerinnerungen bleiben vom realen Nutzerprofil getrennt.
+11. Ohne Speicherfreigabe werden intime Szenendetails nicht dauerhaft gespeichert.
+12. Nutzer kann intime Erinnerungen einzeln löschen.
+13. Der Modus funktioniert vollständig offline.
+14. Keine intimen Chattexte erscheinen in ungeschützten Logs oder Crash-Berichten.
+15. Modellqualität, Antwortgeschwindigkeit, RAM-Verbrauch und Temperatur werden auf dem tatsächlichen OPPO gemessen.
+
+## 19.8 Abnahmekriterien
+
+Die Erweiterung gilt erst als abgenommen, wenn:
+- ein lokales Modell textbasiertes einvernehmliches Erwachsenen-Rollenspiel in der gewünschten Qualität unterstützt,
+- die Figur ihre Persönlichkeit und Szenenkontinuität wahrt,
+- Alters-, Zustimmungs- und Stoppregeln technisch durchgesetzt werden,
+- keine externe KI-Verbindung erforderlich ist,
+- die Smartphone-Leistung stabil bleibt,
+- alle Tests dokumentiert bestanden sind.
+
+**Wichtig:** Diese Erweiterung hebt ausschließlich die bisherige interne Produktentscheidung auf, explizite sexuelle Handlungen im textbasierten Erwachsenen-Rollenspiel auszuschließen. Sie ist keine pauschale Freigabe für sexuelle Bild- oder Videogenerierung oder explizite Avataranimationen.
