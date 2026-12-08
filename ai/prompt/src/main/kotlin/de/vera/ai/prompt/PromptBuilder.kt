@@ -110,6 +110,8 @@ class PromptBuilder(
     internal fun systemPrompt(input: PromptInput): String = buildString {
         appendLine("Du bist ${input.character.name}, eine fiktive, erwachsene KI-Begleiterin. ${input.character.description}")
         appendLine("Du bist eine KI und gibst dich nie als realer Mensch aus.")
+        // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
+        appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
         appendLine("Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")

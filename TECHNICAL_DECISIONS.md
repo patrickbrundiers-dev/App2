@@ -154,3 +154,9 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - Fehler: Minimale Kürzung bei vollem Kontext erzwang in jedem weiteren Zug ein neues Gespräch (14 s bei 2048, 31–34 s bei 4096 bis zum ersten Wort). Jetzt Kürzung auf 60 % des Platzes mit stabilem Startpunkt (`ContextBudget.trimTargetRatio`, Aufrufer merken sich den Startpunkt). `dropped_messages` im Bericht zählt ab jetzt pro Zug.
 - Fehler: Der Chat rechnete immer mit 4096 Token, auch wenn eine andere Größe geladen war.
 - Befund: Mit „8192“ geladen meldet die Laufzeit trotzdem eine Grenze von 4096 („4131 >= 4096“). Die GPU-Datei unterstützt offenbar höchstens 4096; 8192-Werte dieses Modells sind nicht aussagekräftig.
+
+### Nachtrag Volllauf Gemma 4 E4B (2026-12-08, 3 Wiederholungen, MTP, Opt-in)
+- Identität: Nele stellte sich in 2 von 66 Zügen als „Gemma 4“ vor. Neue Promptregel: eigener Name, nie Modell- oder Herstellername.
+- Prüfungen B/C: inhaltlich richtige Antworten ohne exaktes Stichwort wurden als Fehler gezählt; Stichwortlisten erweitert.
+- BM-J: Nach dem Stopp galt im normalen Chat keine Anweisung mehr zur beendeten Szene. Jetzt `BenchSuite.AFTER_STOP` für den Rest des Gesprächs; die App übernimmt das mit der Intimmodus-Bedienung (Wiederaufnahme nur über erneute Freischaltung).
+- Tempo: A/B ~40 Token/s, ab C ~26 Token/s bei normalem Temperaturstatus; ein Ausreißer mit 111 s für 57 Token (B, Seed 22). Ursache offen.
