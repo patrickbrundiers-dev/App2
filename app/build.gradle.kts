@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "de.vera.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "de.vera.app"
