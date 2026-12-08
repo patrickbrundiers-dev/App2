@@ -56,6 +56,7 @@ private sealed interface Screen {
     data object Memory : Screen
     data object Intimacy : Screen
     data object Voice : Screen
+    data object Notify : Screen
     data object Models : Screen
     data object Measure : Screen
     data object Privacy : Screen
@@ -104,9 +105,13 @@ private fun VeraRoot(container: AppContainer) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> { container.privacyGuard.onBackground(); container.voice.stop(); chatVm.onAppBackground() }
-                androidx.lifecycle.Lifecycle.Event.ON_START -> if (container.privacyGuard.shouldRelock() && container.adultLock.unlocked.value) {
-                    container.adultLock.lock()
-                    activity?.let { a -> container.adultLock.authenticate(a) { } }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (container.privacyGuard.shouldRelock() && container.adultLock.unlocked.value) {
+                        container.adultLock.lock()
+                        activity?.let { a -> container.adultLock.authenticate(a) { } }
+                    }
+                    chatVm.takeProactive()
+                    container.proactive.schedule()
                 }
                 else -> Unit
             }
@@ -137,6 +142,7 @@ private fun VeraRoot(container: AppContainer) {
                         SettingsTarget.MEMORY -> Screen.Memory
                         SettingsTarget.INTIMACY -> Screen.Intimacy
                         SettingsTarget.VOICE -> Screen.Voice
+                        SettingsTarget.NOTIFY -> Screen.Notify
                         SettingsTarget.MODELS -> Screen.Models
                         SettingsTarget.MEASURE -> Screen.Measure
                         SettingsTarget.PRIVACY -> Screen.Privacy
@@ -146,6 +152,7 @@ private fun VeraRoot(container: AppContainer) {
                 Screen.Memory -> MemoryScreen(container, onBack = toSettings)
                 Screen.Intimacy -> IntimacySettingsScreen(container, onBack = toSettings)
                 Screen.Voice -> de.vera.app.voice.VoiceSettingsScreen(container, onBack = toSettings)
+                Screen.Notify -> de.vera.app.notify.ProactiveSettingsScreen(container, onBack = toSettings)
                 Screen.Models -> WithBack(toSettings) { ModelsScreen(modelsVm) }
                 Screen.Measure -> WithBack(toSettings) { ResourcesScreen(resourcesVm) }
                 Screen.Privacy -> WithBack(toSettings) { PrivacyScreen(container) }

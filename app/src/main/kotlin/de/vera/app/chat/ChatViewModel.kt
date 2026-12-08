@@ -351,7 +351,68 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     @Volatile private var diaryRequestId: String? = null
 
     /** App geht in den Hintergrund: offene Gesprächsteile ins Tagebuch schreiben (nur wenn das Modell bereit ist). */
-    fun onAppBackground() = writeDiary(_state.value, minNew = 8)
+    fun onAppBackground() {
+        writeDiary(_state.value, minNew = 8)
+        val before = diaryJob
+        container.appScope.launch {
+            before?.join()
+            prepareProactive()
+        }
+    }
+
+    /**
+     * Bereitet die nächste eigene Nachricht vor (Vorschlag 2), solange das Modell geladen ist. Nur aus normalen
+     * Gesprächen; in Rollenspiel oder nach intimen Szenen bleibt es bei der neutralen Vorlage.
+     */
+    private suspend fun prepareProactive() {
+        val p = container.proactive
+        val (_, slot) = p.nextSlot() ?: return
+        p.schedule()
+        val s = _state.value
+        val characterId = s.characterId ?: return
+        if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
+        val recent = s.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() }.takeLast(12)
+        if (recent.any { it.intimacy != IntimacyMode.NORMAL }) return
+        val character = container.characters.list.value.firstOrNull { it.id == characterId }
+        val requestId = "proactive-" + UUID.randomUUID()
+        diaryRequestId = requestId
+        runCatching {
+            val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+            val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+                PromptInput(
+                    requestId = requestId,
+                    character = character?.let { CharacterBrief(it.name, it.description) } ?: PromptBuilder.VERA_DEFAULT,
+                    kind = ConversationKind.COMPANION,
+                    userAddress = character?.userAddress,
+                    history = recent.map { ChatMessage(it.role, it.text) },
+                    userMessage = de.vera.app.notify.Proactive.instruction(slot),
+                ),
+            )
+            val out = StringBuilder()
+            container.activeEngine.generate(built.request).collect { e ->
+                when (e) {
+                    is GenerationEvent.Token -> out.append(e.text)
+                    is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                    else -> Unit
+                }
+            }
+            val text = de.vera.ai.parser.RoleplaySegmenter.speechOnly(HumanStyle.polish(out.toString())).trim()
+            if (text.length in 8..400) p.prepare(characterId.value, s.characterName, text, slot)
+        }
+        diaryRequestId = null
+    }
+
+    /** Geöffnet über ihre Benachrichtigung: die Nachricht steht dann auch im Chat. */
+    fun takeProactive() {
+        val s = _state.value
+        val characterId = s.characterId ?: return
+        val conv = s.conversationId ?: return
+        val (charId, text) = container.proactive.takePending() ?: return
+        if (charId != null && charId != characterId.value) return
+        val id = UUID.randomUUID().toString()
+        _state.update { it.copy(messages = it.messages + UiMessage(id, ChatRole.VERA, text)) }
+        viewModelScope.launch { database.use { it.chat.appendMessage(conv, "ASSISTANT", text, id, IntimacyMode.NORMAL.name) } }
+    }
 
     /**
      * Fasst die noch nicht erfassten Nachrichten dieses Gesprächs zusammen. Nur normale Gespräche, nie Rollenspiel
@@ -424,6 +485,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
 
         cancelDiary()
+        container.proactive.noteUserMessage()
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
         val interrupted = modeBefore.isEscalated && consent.onUserText(trimmed) is InputDecision.Interrupted
