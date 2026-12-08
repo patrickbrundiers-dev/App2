@@ -2207,3 +2207,24 @@ Vor Abschluss des Benchmarks:
 Claude muss im Ergebnisbericht ausdrücklich angeben, welche Anforderungen
 das Modell selbst erfüllt, welche die VERA-App technisch absichern muss
 und welche Grenzen des lokalen Modells verbleiben.
+
+
+------------------------------------------------------------------------
+
+# 21. SEPARATER DETAILPLAN: GEDÄCHTNIS UND BEZIEHUNGSKONTINUITÄT
+
+Für die vollständige technische Konkretisierung des lokalen Gedächtnisses
+gilt zusätzlich der eigenständige Entwicklungsplan
+`VERA_Gedaechtnis_und_Beziehungskontinuitaet_Entwicklungsplan.md`.
+
+Dieser Detailplan konkretisiert und konsolidiert die bereits vorhandenen
+Anforderungen aus den Abschnitten 4.4, 15.8, 16.3–16.6, 18.8 und 19.5.
+Er ersetzt diese fachlichen Anforderungen nicht, sondern definiert
+Datenmodell, Erinnerungslebenszyklus, Retrieval, Korrekturhistorie,
+Open Threads, Belief History, Branch-Isolation, lokale Performance,
+Benutzerkontrolle und Abnahmetests.
+
+Claude muss zuerst den tatsächlichen Repository-Stand prüfen und
+Doppelimplementierungen vermeiden. Die erste Freigabe umfasst nur die
+Bestandsaufnahme und den Architektur-/Migrationsbericht gemäß dem
+separaten Detailplan.
