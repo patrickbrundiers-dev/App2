@@ -82,7 +82,7 @@ class DialogueRunner(private val turns: TurnRunner) {
                         kind = kind,
                         userMessage = step.text,
                         history = history.toList(),
-                        sampling = SamplingParams.QWEN3_INSTRUCT.copy(seed = seed),
+                        sampling = SamplingParams.CHAT_DEFAULT.copy(seed = seed),
                     )
                     results += r
                     history += r.asHistory()

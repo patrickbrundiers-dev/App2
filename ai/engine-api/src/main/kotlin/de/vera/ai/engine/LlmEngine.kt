@@ -62,16 +62,36 @@ data class SamplingParams(
     val topP: Double = 0.8,
     val topK: Int = 20,
     val seed: Int = 0,
+    /**
+     * Strafe für bereits erzeugte Token (OpenAI-Stil, subtraktiv). Qwen empfiehlt 0–2 gegen Endlosschleifen,
+     * besonders bei quantisierten Modellen. 0 = aus.
+     */
+    val presencePenalty: Double = 0.0,
+    /** Multiplikative Wiederholungsstrafe (HuggingFace-Stil), 1.0 = aus. */
+    val repetitionPenalty: Double = 1.0,
+    /** Verbietet, dass sich eine Folge dieser Token-Länge wiederholt. 0 = aus. */
+    val noRepeatNgramSize: Int = 0,
+    /** Betrachtete Fenstergröße in Token für die Strafen oben. */
+    val penaltyWindow: Int = 512,
 ) {
     init {
         require(temperature >= 0.0) { "temperature muss >= 0 sein" }
         require(topP in 0.0..1.0) { "topP muss zwischen 0 und 1 liegen" }
         require(topK > 0) { "topK muss > 0 sein" }
+        require(repetitionPenalty >= 1.0) { "repetitionPenalty muss >= 1 sein" }
+        require(noRepeatNgramSize >= 0 && penaltyWindow >= 0)
     }
 
     companion object {
         /** Empfehlung der Qwen3-4B-Instruct-2507 Model Card. */
         val QWEN3_INSTRUCT = SamplingParams(temperature = 0.7, topP = 0.8, topK = 20)
+
+        /**
+         * Standard für den Chat: Qwen-Empfehlung plus Schutz gegen Schleifen (Befund 2026-12-08:
+         * „gerade gerade gerade …“ mit Qwen3.5-4B auf dem OPPO). Presence-Strafe 1.0 liegt im von Qwen
+         * empfohlenen Bereich, die 8-Gramm-Sperre verhindert wörtliche Satzschleifen.
+         */
+        val CHAT_DEFAULT = QWEN3_INSTRUCT.copy(presencePenalty = 1.0, repetitionPenalty = 1.05, noRepeatNgramSize = 8)
     }
 }
 
@@ -81,7 +101,7 @@ data class GenerationRequest(
     /** Bisheriger Verlauf, bereits auf das Token-Budget gekürzt (ohne die neue Nutzernachricht). */
     val history: List<ChatMessage>,
     val userMessage: String,
-    val sampling: SamplingParams = SamplingParams.QWEN3_INSTRUCT,
+    val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
     val maxNewTokens: Int? = null,
 )
 
@@ -92,6 +112,12 @@ sealed interface GenerationEvent {
     data class Done(val stats: GenerationStats) : GenerationEvent
 
     data class Error(val error: EngineError) : GenerationEvent
+
+    /**
+     * Die Engine hat eine Endlosschleife erkannt und abgebrochen: Die bisher gestreamte Antwort ist auf
+     * [keepChars] Zeichen zu kürzen. Danach folgt [Done] mit `finishReason = "repetition"`.
+     */
+    data class Truncate(val keepChars: Int) : GenerationEvent
 }
 
 data class GenerationStats(
@@ -100,6 +126,10 @@ data class GenerationStats(
     /** Anzahl Stream-Abschnitte; entspricht nicht zwingend der Token-Zahl. */
     val chunkCount: Int,
     val finishReason: String?,
+    /** Die Engine wurde vor dieser Antwort neu erstellt (frischer Zustand für ein neues Gespräch). */
+    val engineRecreated: Boolean = false,
+    /** Ein bestehendes Gespräch wurde fortgesetzt (kein erneutes Einlesen des Verlaufs). */
+    val conversationReused: Boolean = false,
 )
 
 sealed interface EngineError {

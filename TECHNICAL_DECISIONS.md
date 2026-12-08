@@ -136,3 +136,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 ## ADR-026 Gedächtnis-Architektur (Detailplan, Phase A)
 - **Status:** angenommen (Patrick, 2026-12-08)
 - **Entscheidung:** `docs/GEDAECHTNIS_PHASE_A.md` §4–§5: Stufe 1 ohne Embeddings (E1), echte Löschung mit inhaltsfreiem Protokoll (E2), eigene physische Tabelle mit eigenem FTS-Index für intime fiktionale Erinnerungen bei gemeinsamem Modell (E3), Spike zu Verschlüsselung und FTS5 zuerst, eine Variante ohne DB-Verschlüsselung nur nach erneuter Freigabe (E4). Ersetzt die abweichenden Teile von `DATABASE_SCHEMA.md` v1.
+
+## ADR-027: Schutz gegen Endlosschleifen und frische Engine für Qwen3.5 (2026-12-08)
+
+**Befund:** Erster Gerätetest (OPPO, Qwen3.5-4B mixed int4 GPU v0200): Antwort kippt in „gerade gerade gerade …“ bis zum Tokenlimit.
+
+**Entscheidung:**
+1. Sampler-Strafen aus LiteRT-LM 0.20 nutzen (`SamplingParams.CHAT_DEFAULT`): Presence-Strafe 1.0 (Qwen-Empfehlung 0–2 gegen Schleifen), Wiederholungsstrafe 1.05, 8-Gramm-Sperre, Fenster 512 Token. Chat und Benchmark nutzen dieselben Werte.
+2. App-seitiger `RepetitionDetector` (engine-api, getestet): erkennt Wort-, Satz- und Zeichenschleifen am Textende, bricht ab, kürzt die Antwort (`GenerationEvent.Truncate`, `finish_reason = "repetition"`). Greift unabhängig vom Modell.
+3. Laufendes Gespräch wird fortgesetzt, wenn Systemprompt, Sampler und Verlauf exakt passen (kein erneutes Einlesen). Für Qwen3.5 (rekurrenter Zustand) wird laut Modellkarte vor jedem weiteren neuen Gespräch die Engine neu erstellt; im Bericht als `engine_recreated` markiert, weil es die Zeit bis zum ersten Token verlängert.
+
+**Offen:** Ob die Schleife durch Zustandsübernahme, GPU-Numerik oder fehlende Strafen entstand, ist ohne Gerätemessung nicht belegt. Vergleich GPU/CPU im Benchmark.

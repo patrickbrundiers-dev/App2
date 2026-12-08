@@ -53,7 +53,7 @@ data class PromptInput(
     val modeInstructions: List<String> = emptyList(),
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
-    val sampling: SamplingParams = SamplingParams.QWEN3_INSTRUCT,
+    val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
 )
 
 data class BuiltPrompt(

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import de.vera.ai.engine.EngineState
 import de.vera.ai.engine.GenerationEvent
 import de.vera.ai.engine.GenerationStats
+import de.vera.ai.engine.RepetitionDetector
 import de.vera.ai.prompt.PromptBuilder
 import de.vera.ai.prompt.PromptInput
 import de.vera.app.AppContainer
@@ -58,7 +59,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 if (s.messages.isNotEmpty()) s else s.copy(
                     kind = kind,
                     scene = stored.scene,
-                    messages = stored.messages.map { UiMessage(UUID.randomUUID().toString(), it.role, it.text) },
+                    // Alte Schleifen-Antworten (vor dem Schleifenschutz gespeichert) gekürzt laden, sonst lernt das Modell sie mit.
+                    messages = stored.messages.map { m ->
+                        val text = if (m.role == ChatRole.VERA) RepetitionDetector.loopCut(m.text)?.let { m.text.take(it) + " …" } ?: m.text else m.text
+                        UiMessage(UUID.randomUUID().toString(), m.role, text)
+                    },
                 )
             }
         }
@@ -116,6 +121,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         is GenerationEvent.Token -> updateAnswer(answerId) { it.copy(text = it.text + event.text) }
                         is GenerationEvent.Done -> updateAnswer(answerId) { it.copy(streaming = false, stats = event.stats) }
                         is GenerationEvent.Error -> updateAnswer(answerId) { it.copy(streaming = false, error = event.error.message) }
+                        is GenerationEvent.Truncate -> updateAnswer(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                     }
                 }
             } finally {

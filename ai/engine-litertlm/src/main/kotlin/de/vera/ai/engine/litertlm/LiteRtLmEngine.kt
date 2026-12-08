@@ -5,6 +5,8 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.NoRepeatNgramConfig
+import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import de.vera.ai.engine.Backend
 import de.vera.ai.engine.EngineConfig
@@ -16,6 +18,9 @@ import de.vera.ai.engine.GenerationRequest
 import de.vera.ai.engine.GenerationStats
 import de.vera.ai.engine.LlmEngine
 import de.vera.ai.engine.LoadResult
+import de.vera.ai.engine.RepetitionDetector
+import de.vera.ai.engine.SamplingParams
+import de.vera.core.model.ChatMessage
 import de.vera.core.model.ChatRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,8 +43,10 @@ import com.google.ai.edge.litertlm.EngineConfig as LrtEngineConfig
 /**
  * [LlmEngine] auf Basis von LiteRT-LM (Modelle im Format `.litertlm`).
  *
- * - Pro Anfrage eine neue `Conversation`: Systemprompt und (gekürzter) Verlauf kommen aus `ai:prompt`,
- *   damit Verlauf, Branches und Gedächtnis allein in VERAs Datenbank liegen.
+ * - Systemprompt und (gekürzter) Verlauf kommen aus `ai:prompt`, damit Verlauf, Branches und Gedächtnis
+ *   allein in VERAs Datenbank liegen. Passt der Verlauf exakt zum laufenden Gespräch, wird es fortgesetzt
+ *   (spart das erneute Einlesen); sonst entsteht ein neues Gespräch.
+ * - Sampler-Strafen gegen Wiederholungen plus App-seitiger Schleifenschutz ([RepetitionDetector]).
  * - GPU wird zuerst versucht; schlägt das fehl, fällt die Engine auf CPU zurück (ADR-004).
  * - Keine Netzwerkzugriffe: Das Modell kommt ausschließlich aus einer lokalen Datei.
  */
@@ -72,16 +80,16 @@ class LiteRtLmEngine(
             for (backend in order) {
                 val start = System.nanoTime()
                 try {
-                    val e = Engine(
-                        LrtEngineConfig(
-                            modelPath = config.modelPath,
-                            backend = backend.toLiteRt(config.nativeLibraryDir),
-                            maxNumTokens = config.maxContextTokens,
-                            cacheDir = config.cacheDir,
-                        ),
+                    val cfg = LrtEngineConfig(
+                        modelPath = config.modelPath,
+                        backend = backend.toLiteRt(config.nativeLibraryDir),
+                        maxNumTokens = config.maxContextTokens,
+                        cacheDir = config.cacheDir,
                     )
+                    val e = Engine(cfg)
                     e.initialize()
                     engine = e
+                    lrtConfig = cfg
                     val ready = EngineState.Ready(config.modelPath, backend)
                     loaded = ready
                     _state.value = ready
@@ -98,54 +106,60 @@ class LiteRtLmEngine(
     }
 
     override fun generate(request: GenerationRequest): Flow<GenerationEvent> = flow {
-        val e = engine
         val ready = loaded
-        if (e == null || ready == null) {
+        if (engine == null || ready == null) {
             emit(GenerationEvent.Error(EngineError.NotLoaded))
             return@flow
         }
-        val conversation = try {
-            e.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(request.systemPrompt),
-                    initialMessages = request.history.map {
-                        when (it.role) {
-                            ChatRole.USER -> Message.user(it.text)
-                            ChatRole.VERA -> Message.model(it.text)
-                        }
-                    },
-                    samplerConfig = SamplerConfig(
-                        topK = request.sampling.topK,
-                        topP = request.sampling.topP,
-                        temperature = request.sampling.temperature,
-                        seed = request.sampling.seed,
-                    ),
-                ),
-            )
+        val start = System.nanoTime()
+        val prepared = try {
+            lock.withLock { prepareConversation(request) }
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
-            emit(GenerationEvent.Error(EngineError.GenerationFailed("Gespräch konnte nicht angelegt werden: ${t.message}")))
+            val error = EngineError.GenerationFailed("Gespräch konnte nicht angelegt werden: ${t.message}")
+            if (engine == null) { loaded = null; _state.value = EngineState.Failed(error) }
+            emit(GenerationEvent.Error(error))
             return@flow
         }
+        val conversation = prepared.conversation
 
         running[request.requestId] = conversation
         _state.value = EngineState.Generating(request.requestId)
-        val start = System.nanoTime()
         var firstTokenNanos: Long? = null
         var chunks = 0
-        var cancelled = false
+        val answer = StringBuilder()
+        var loopCut: Int? = null
+        var completedCleanly = false
         try {
-            conversation.sendMessageAsync(request.userMessage, maxOutputToken = request.maxNewTokens)
+            val p = request.sampling
+            conversation.sendMessageAsync(
+                request.userMessage,
+                repetitionPenaltyConfig = RepetitionPenaltyConfig(
+                    repetitionPenalty = p.repetitionPenalty.toFloat(),
+                    presencePenalty = p.presencePenalty.toFloat(),
+                    windowSize = p.penaltyWindow,
+                ),
+                noRepeatNgramConfig = if (p.noRepeatNgramSize > 0) NoRepeatNgramConfig(p.noRepeatNgramSize, p.penaltyWindow) else null,
+                maxOutputToken = request.maxNewTokens,
+            ).takeWhile { loopCut == null }
                 .collect { message ->
                     val text = message.toString()
                     if (text.isNotEmpty()) {
                         if (firstTokenNanos == null) firstTokenNanos = System.nanoTime()
                         chunks++
+                        answer.append(text)
                         emit(GenerationEvent.Token(text))
+                        // Schutz unabhängig vom Sampler: Schleife erkennen, abbrechen, Antwort kürzen.
+                        RepetitionDetector.loopCut(answer.toString())?.let { cut ->
+                            loopCut = cut
+                            runCatching { conversation.cancelProcess() }
+                        }
                     }
                 }
-            cancelled = !running.containsKey(request.requestId)
+            val cancelled = !running.containsKey(request.requestId)
+            loopCut?.let { emit(GenerationEvent.Truncate(it)) }
+            completedCleanly = !cancelled && loopCut == null
             emit(
                 GenerationEvent.Done(
                     GenerationStats(
@@ -153,7 +167,13 @@ class LiteRtLmEngine(
                         totalMillis = (System.nanoTime() - start) / 1_000_000,
                         chunkCount = chunks,
                         // Version 0.20 meldet keinen Abbruchgrund; "max_tokens" ist erst ab neueren Versionen sichtbar.
-                        finishReason = if (cancelled) "cancelled" else null,
+                        finishReason = when {
+                            loopCut != null -> "repetition"
+                            cancelled -> "cancelled"
+                            else -> null
+                        },
+                        engineRecreated = prepared.engineRecreated,
+                        conversationReused = prepared.reused,
                     ),
                 ),
             )
@@ -161,17 +181,99 @@ class LiteRtLmEngine(
             runCatching { conversation.cancelProcess() }
             throw c
         } catch (t: Throwable) {
-            if (running.containsKey(request.requestId)) {
-                emit(GenerationEvent.Error(EngineError.GenerationFailed(t.message ?: t.javaClass.simpleName)))
-            } else {
-                emit(GenerationEvent.Done(GenerationStats(null, (System.nanoTime() - start) / 1_000_000, chunks, "cancelled")))
+            val elapsed = (System.nanoTime() - start) / 1_000_000
+            val ttft = firstTokenNanos?.let { (it - start) / 1_000_000 }
+            val cut = loopCut
+            when {
+                // cancelProcess() nach erkannter Schleife beendet den Stream ggf. mit Fehler: kein echter Fehler.
+                cut != null -> {
+                    emit(GenerationEvent.Truncate(cut))
+                    emit(GenerationEvent.Done(GenerationStats(ttft, elapsed, chunks, "repetition", prepared.engineRecreated, prepared.reused)))
+                }
+                running.containsKey(request.requestId) ->
+                    emit(GenerationEvent.Error(EngineError.GenerationFailed(t.message ?: t.javaClass.simpleName)))
+                else -> emit(GenerationEvent.Done(GenerationStats(ttft, elapsed, chunks, "cancelled", prepared.engineRecreated, prepared.reused)))
             }
         } finally {
             running.remove(request.requestId)
-            runCatching { conversation.close() }
+            if (completedCleanly) {
+                // Gespräch offen lassen: Die nächste Anfrage mit genau diesem Verlauf setzt es fort.
+                active?.transcript = request.history + ChatMessage(ChatRole.USER, request.userMessage) +
+                    ChatMessage(ChatRole.VERA, answer.toString())
+            } else {
+                // Abgebrochene oder gekürzte Antworten weichen vom Zustand im Modell ab: Gespräch verwerfen.
+                closeActiveConversation()
+            }
             if (_state.value is EngineState.Generating) _state.value = ready
         }
     }.flowOn(dispatcher)
+
+    private class ActiveConversation(
+        val conversation: Conversation,
+        val systemPrompt: String,
+        val sampling: SamplingParams,
+        @Volatile var transcript: List<ChatMessage>?,
+    )
+
+    private class Prepared(val conversation: Conversation, val reused: Boolean, val engineRecreated: Boolean)
+
+    @Volatile private var active: ActiveConversation? = null
+    @Volatile private var lrtConfig: LrtEngineConfig? = null
+    @Volatile private var conversationsOnEngine = 0
+
+    /**
+     * Setzt das laufende Gespräch fort, wenn Systemprompt, Sampler und Verlauf exakt passen; sonst neues Gespräch.
+     *
+     * Hybride Modelle mit rekurrentem Zustand (Qwen3.5) setzen diesen Zustand beim neuen Gespräch auf derselben
+     * Engine nicht sicher zurück (Hinweis der litert-community-Modellkarte: „Create a new Engine per conversation").
+     * Für sie wird die Engine vor jedem weiteren neuen Gespräch neu erstellt.
+     */
+    private fun prepareConversation(request: GenerationRequest): Prepared {
+        val current = active
+        if (current != null && current.conversation.isAlive && current.systemPrompt == request.systemPrompt &&
+            current.sampling == request.sampling && current.transcript == request.history
+        ) {
+            return Prepared(current.conversation, reused = true, engineRecreated = false)
+        }
+        closeActiveConversation()
+        var recreated = false
+        val config = lrtConfig
+        if (config != null && conversationsOnEngine > 0 && needsFreshEngine(config.modelPath)) {
+            engine?.let { runCatching { it.close() } }
+            engine = null
+            val e = Engine(config)
+            e.initialize()
+            engine = e
+            conversationsOnEngine = 0
+            recreated = true
+        }
+        val e = engine ?: error("Kein Modell geladen")
+        val conversation = e.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(request.systemPrompt),
+                initialMessages = request.history.map {
+                    when (it.role) {
+                        ChatRole.USER -> Message.user(it.text)
+                        ChatRole.VERA -> Message.model(it.text)
+                    }
+                },
+                samplerConfig = SamplerConfig(
+                    topK = request.sampling.topK,
+                    topP = request.sampling.topP,
+                    temperature = request.sampling.temperature,
+                    seed = request.sampling.seed,
+                ),
+            ),
+        )
+        conversationsOnEngine++
+        active = ActiveConversation(conversation, request.systemPrompt, request.sampling, transcript = null)
+        return Prepared(conversation, reused = false, engineRecreated = recreated)
+    }
+
+    private fun closeActiveConversation() {
+        active?.let { runCatching { it.conversation.close() } }
+        active = null
+    }
 
     override suspend fun cancel(requestId: String) {
         running.remove(requestId)?.let { runCatching { it.cancelProcess() } }
@@ -185,6 +287,9 @@ class LiteRtLmEngine(
     private fun closeEngine() {
         running.values.forEach { runCatching { it.cancelProcess() } }
         running.clear()
+        closeActiveConversation()
+        conversationsOnEngine = 0
+        lrtConfig = null
         engine?.let { runCatching { it.close() } }
         engine = null
         loaded = null
@@ -202,6 +307,10 @@ class LiteRtLmEngine(
     }
 
     companion object {
+        /** Modelle mit rekurrentem Zustand (Gated DeltaNet), die pro neuem Gespräch eine frische Engine brauchen. */
+        fun needsFreshEngine(modelPath: String): Boolean =
+            File(modelPath).name.lowercase().let { it.contains("qwen3.5") || it.contains("qwen3_5") || it.contains("qwen3-5") }
+
         /** Muss zu `litertlm` in gradle/libs.versions.toml passen. */
         const val RUNTIME_VERSION = "0.20.0"
     }

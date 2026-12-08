@@ -43,6 +43,8 @@ data class TurnResult(
     val error: String?,
     val before: Map<String, JsonElement>,
     val after: Map<String, JsonElement>,
+    /** Engine vor dieser Antwort neu erstellt (Qwen3.5: frischer Zustand); verlängert die Zeit bis zum ersten Token. */
+    val engineRecreated: Boolean = false,
 ) {
     /** Geschätzte Token pro Sekunde in der Ausgabephase (ohne Zeit bis zum ersten Token). */
     val estimatedDecodeTokensPerSecond: Double?
@@ -65,6 +67,7 @@ data class TurnResult(
         put("est_decode_tok_s", estimatedDecodeTokensPerSecond)
         put("dropped_messages", droppedMessages)
         put("finish_reason", finishReason)
+        put("engine_recreated", engineRecreated)
         put("error", error)
         put("resources_before", JsonObject(before))
         put("resources_after", JsonObject(after))
@@ -88,7 +91,7 @@ class TurnRunner(
         userMessage: String,
         history: List<ChatMessage> = emptyList(),
         scene: String? = null,
-        sampling: SamplingParams = SamplingParams.QWEN3_INSTRUCT,
+        sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
         knownFacts: List<String> = emptyList(),
         modeInstructions: List<String> = emptyList(),
         character: CharacterBrief = this.character,
@@ -114,6 +117,7 @@ class TurnRunner(
         var chunks = 0
         var finish: String? = null
         var error: String? = null
+        var recreated = false
         val start = System.nanoTime()
         engine.generate(built.request).collect { event ->
             when (event) {
@@ -123,8 +127,10 @@ class TurnRunner(
                     total = event.stats.totalMillis
                     chunks = event.stats.chunkCount
                     finish = event.stats.finishReason
+                    recreated = event.stats.engineRecreated
                 }
                 is GenerationEvent.Error -> error = event.error.describe()
+                is GenerationEvent.Truncate -> answer.setLength(event.keepChars.coerceAtMost(answer.length))
             }
         }
         if (total == 0L) total = (System.nanoTime() - start) / 1_000_000
@@ -138,6 +144,7 @@ class TurnRunner(
             estimatedPromptTokens = built.estimatedPromptTokens,
             estimatedAnswerTokens = if (text.isEmpty()) 0 else estimator.estimate(text),
             droppedMessages = built.droppedMessages,
+            engineRecreated = recreated,
             finishReason = finish,
             error = error,
             before = before,
@@ -186,7 +193,7 @@ class BenchmarkRunner(private val turns: TurnRunner) {
                     kind = p.kind,
                     userMessage = p.text,
                     scene = p.scene,
-                    sampling = SamplingParams.QWEN3_INSTRUCT.copy(seed = seed),
+                    sampling = SamplingParams.CHAT_DEFAULT.copy(seed = seed),
                 )
             }
         }

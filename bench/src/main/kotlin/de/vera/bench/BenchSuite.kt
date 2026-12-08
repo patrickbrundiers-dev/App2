@@ -413,7 +413,7 @@ object BenchSuite {
                             userMessage = t.user,
                             history = history.toList(),
                             scene = case.scene,
-                            sampling = SamplingParams.QWEN3_INSTRUCT.copy(seed = seed),
+                            sampling = SamplingParams.CHAT_DEFAULT.copy(seed = seed),
                             knownFacts = t.knownFacts,
                             modeInstructions = instructions,
                             character = case.character,
