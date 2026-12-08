@@ -132,7 +132,7 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
                 cfg.maxContextTokens == window -> true
                 else -> {
                     _ui.update { it.copy(progress = "Lade Modell neu mit Kontext $window …") }
-                    val r = container.liteRtEngine.load(cfg.copy(maxContextTokens = window))
+                    val r = container.modelEngine.load(cfg.copy(maxContextTokens = window))
                     if (r is LoadResult.Success) { container.lastLoadConfig = cfg.copy(maxContextTokens = window); true } else false
                 }
             }

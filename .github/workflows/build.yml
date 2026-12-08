@@ -46,6 +46,9 @@ jobs:
       - name: Sprachbibliothek sherpa-onnx holen (Prüfsumme fest)
         run: ./scripts/fetch-sherpa.sh
 
+      - name: llama.cpp für Android holen (Prüfsummen fest)
+        run: ./scripts/fetch-llama.sh
+
       - name: Unit-Tests (JVM-Module)
         run: ./gradlew --console=plain test --continue
 

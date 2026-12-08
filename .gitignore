@@ -12,3 +12,5 @@ captures/
 *.onnx
 *.task
 app/libs/*.aar
+ai/engine-llamacpp/third_party/
+ai/engine-llamacpp/src/main/jniLibs/

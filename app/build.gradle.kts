@@ -80,6 +80,7 @@ dependencies {
     implementation(files(sherpaAar))
     implementation(project(":ai:voice"))
     implementation(project(":ai:engine-litertlm"))
+    implementation(project(":ai:engine-llamacpp"))
     implementation(project(":ai:engine-fake"))
     implementation(project(":core:storage"))
     implementation(project(":core:memory"))

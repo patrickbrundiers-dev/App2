@@ -51,7 +51,24 @@ class AppContainer(context: Context) {
     private val _useTestEngine = MutableStateFlow(false)
     val useTestEngine: StateFlow<Boolean> = _useTestEngine.asStateFlow()
 
-    val activeEngine: LlmEngine get() = if (_useTestEngine.value) fakeEngine else liteRtEngine
+    /** Zweite Laufzeit für GGUF-Modelle (Vorschlag 7, ADR-034). */
+    val llamaEngine = de.vera.ai.engine.llamacpp.LlamaCppEngine()
+
+    private val _useLlama = MutableStateFlow(false)
+    /** true, wenn das zuletzt geladene Modell ein GGUF ist (llama.cpp), sonst LiteRT-LM. */
+    val useLlama: StateFlow<Boolean> = _useLlama.asStateFlow()
+
+    /** Die Laufzeit, die zum Modellformat passt. Lädt man in die andere, wird die bisherige entladen (Speicher). */
+    suspend fun engineForFormat(gguf: Boolean): LlmEngine {
+        val other: LlmEngine = if (gguf) liteRtEngine else llamaEngine
+        if (other.state.value !is de.vera.ai.engine.EngineState.NotLoaded) other.unload()
+        _useLlama.value = gguf
+        return if (gguf) llamaEngine else liteRtEngine
+    }
+
+    val modelEngine: LlmEngine get() = if (_useLlama.value) llamaEngine else liteRtEngine
+
+    val activeEngine: LlmEngine get() = if (_useTestEngine.value) fakeEngine else modelEngine
 
     suspend fun setUseTestEngine(enabled: Boolean) {
         if (enabled) fakeEngine.load(de.vera.ai.engine.EngineConfig(modelPath = "test")) else fakeEngine.unload()

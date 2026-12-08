@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
 data class ModelsUiState(
@@ -31,7 +34,10 @@ data class ModelsUiState(
 
 class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     val models = container.modelRegistry.models
-    val engineState: StateFlow<EngineState> = container.liteRtEngine.state
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val engineState: StateFlow<EngineState> = container.useLlama
+        .flatMapLatest { if (it) container.llamaEngine.state else container.liteRtEngine.state }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, container.modelEngine.state.value)
     val useTestEngine = container.useTestEngine
 
     private val _ui = MutableStateFlow(ModelsUiState())
@@ -51,7 +57,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
         val lastId = prefs.getString("modelId", null)
-        if (lastId != null && container.liteRtEngine.state.value is EngineState.NotLoaded) {
+        if (lastId != null && container.modelEngine.state.value is EngineState.NotLoaded) {
             models.value.firstOrNull { it.id == lastId }?.let { load(it) }
         }
     }
@@ -95,10 +101,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun load(entry: ModelEntry) {
-        if (entry.format != ModelEntry.Format.LITERTLM) {
-            _ui.update { it.copy(message = "GGUF-Modelle laufen erst mit der llama.cpp-Laufzeit (in Arbeit).") }
-            return
-        }
+        val gguf = entry.format == ModelEntry.Format.GGUF
         val ui = _ui.value
         _ui.update { it.copy(loadingId = entry.id, message = null) }
         viewModelScope.launch {
@@ -112,7 +115,8 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                 speculativeDecoding = ui.speculative,
             )
             val before = container.resourceMonitor.snapshot()
-            val result = container.liteRtEngine.load(config)
+            val engine = container.engineForFormat(gguf)
+            val result = engine.load(if (gguf) config.copy(backend = Backend.CPU, speculativeDecoding = false) else config)
             val after = container.resourceMonitor.snapshot()
             if (result is LoadResult.Success) {
                 prefs.edit().putString("modelId", entry.id).putString("backend", ui.backend.name)
@@ -121,7 +125,9 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                 container.loadsSinceProcessStart++
                 container.lastLoadInfo = mapOf(
                     "load_ms" to result.loadMillis.toString(),
-                    "backend_requested" to ui.backend.name,
+                    "runtime" to engine.info.runtimeName + " " + engine.info.runtimeVersion,
+                    "llama_cpu_variant" to (if (gguf) container.llamaEngine.cpuVariant ?: "?" else "-"),
+                    "backend_requested" to (if (gguf) "CPU" else ui.backend.name),
                     "backend_used" to result.backend.name,
                     "context_tokens" to ui.contextTokens.toString(),
                     "mtp_requested" to ui.speculative.toString(),
@@ -139,7 +145,8 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                         loadingId = null,
                         loadedId = entry.id,
                         lastLoad = "Geladen in ${result.loadMillis} ms mit ${result.backend}" +
-                            (if (result.backend != ui.backend) " (Ausweichpfad, ${ui.backend} nicht verfügbar)" else "") +
+                            (if (gguf) " über llama.cpp (${container.llamaEngine.cpuVariant ?: "?"})" else "") +
+                            (if (!gguf && result.backend != ui.backend) " (Ausweichpfad, ${ui.backend} nicht verfügbar)" else "") +
                             when {
                                 result.speculativeDecoding -> " · Vorausraten (MTP) aktiv"
                                 ui.speculative -> " · MTP vom Modell nicht unterstützt, ohne geladen"
@@ -155,7 +162,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
     fun unload() {
         prefs.edit().remove("modelId").apply()
         viewModelScope.launch {
-            container.liteRtEngine.unload()
+            container.modelEngine.unload()
             _ui.update { it.copy(loadedId = null, lastLoad = null) }
         }
     }
@@ -164,7 +171,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
         if (prefs.getString("modelId", null) == entry.id) prefs.edit().remove("modelId").apply()
         viewModelScope.launch {
             if (_ui.value.loadedId == entry.id) {
-                container.liteRtEngine.unload()
+                container.modelEngine.unload()
                 _ui.update { it.copy(loadedId = null, lastLoad = null) }
             }
             container.modelRegistry.delete(entry)

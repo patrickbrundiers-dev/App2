@@ -54,7 +54,7 @@ val androidSdkAvailable = file("local.properties").exists() ||
     System.getenv("ANDROID_SDK_ROOT") != null
 
 if (androidSdkAvailable) {
-    include(":ai:engine-litertlm", ":app")
+    include(":ai:engine-litertlm", ":ai:engine-llamacpp", ":app")
 } else {
     logger.lifecycle("VERA: Kein Android-SDK gefunden – baue nur die JVM-Module.")
 }

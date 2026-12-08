@@ -213,3 +213,11 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **6 Mehr Schutz:** kein Vorschaubild in „Letzte Apps“ (`setRecentsScreenshotEnabled(false)`), `FLAG_SECURE` im entsperrten 18+-Bereich (optional immer), Neu-Sperre nach 5 min im Hintergrund. Einstellbar unter Datenschutz.
 - **Sicherung:** Modelle, Stimmen, Spracherkennung und Aussprachedaten werden nicht gesichert (neu importierbar, sonst zu groß).
 - **1 Signatur:** Schlüssel erzeugt (EC P-256, 100 Jahre), Werte in den Projektdateien; Patrick trägt die vier Secrets bei GitHub ein. Danach ein letztes Mal deinstallieren, ab dann Updates ohne Datenverlust.
+
+## ADR-034 – llama.cpp als zweite Laufzeit für größere GGUF-Modelle (Vorschlag 7)
+- **Ziel:** 8–12B-Modelle (Q4) für noch einfühlsameres Deutsch, neben Gemma 4 E4B (LiteRT-LM, GPU).
+- **Umsetzung:** vorgebaute Android-Bibliotheken aus dem offiziellen llama.cpp-Release **b12939** (CPU-Build mit sieben ARM-Varianten, Header aus dem Snapdragon-Build desselben Release; Prüfsummen fest in `scripts/fetch-llama.sh`, die CI lädt sie). Eigene kleine JNI-Brücke `vera_llama` (`:ai:engine-llamacpp`). Beim Start wird die beste CPU-Variante per `ggml_backend_score` gewählt. Alle Bibliotheken 16-KB-ausgerichtet (geprüft).
+- **Chatvorlage** aus dem GGUF (`llama_chat_apply_template`). **KV-Cache wird wiederverwendet:** nur der geänderte Teil des Prompts wird neu berechnet, sonst wäre jede Antwort auf der CPU sehr langsam. Texte gehen als UTF-8-Bytes über JNI (Emojis).
+- **Auswahl:** Ein `.gguf` lädt automatisch llama.cpp, ein `.litertlm` LiteRT-LM; die jeweils andere Laufzeit wird vorher entladen (Speicher).
+- **Bewusst noch nicht:** Adreno-GPU (OpenCL) und Hexagon-NPU aus dem Snapdragon-Build. Sie hängen an Herstellerbibliotheken (`libOpenCL.so`, FastRPC); wenn die nicht ladbar sind, startet die ganze Bibliothek nicht. Erst messen, ob CPU reicht.
+- **Offen (Gerät):** Tempo und Speicher eines 8B-Modells (z. B. Q4_K_M) auf dem OPPO, Benchmark-Vergleich mit Gemma 4 E4B, Wahl der CPU-Variante.
