@@ -5,7 +5,8 @@ import de.vera.ai.engine.LlmEngine
 import de.vera.ai.engine.fake.FakeLlmEngine
 import de.vera.ai.engine.litertlm.LiteRtLmEngine
 import de.vera.ai.prompt.PromptBuilder
-import de.vera.app.home.AvatarStore
+import de.vera.app.data.Characters
+import de.vera.app.data.VeraDatabase
 import de.vera.app.models.ModelRegistry
 import de.vera.app.resources.ResourceMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -25,8 +26,9 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val modelRegistry = ModelRegistry(appContext)
-    val avatarStore = AvatarStore(appContext)
-    val chatStore = de.vera.app.chat.ChatStore(appContext)
+    /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
+    val database = VeraDatabase(appContext)
+    val characters = Characters(appContext, database)
     val resourceMonitor = ResourceMonitor(appContext)
     val promptBuilder = PromptBuilder()
 

@@ -7,16 +7,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -25,13 +27,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.vera.app.chat.ChatScreen
 import de.vera.app.chat.ChatViewModel
-import de.vera.app.home.HomeScreen
 import de.vera.app.models.ModelsScreen
 import de.vera.app.models.ModelsViewModel
 import de.vera.app.privacy.PrivacyScreen
 import de.vera.app.resources.ResourcesScreen
 import de.vera.app.resources.ResourcesViewModel
+import de.vera.app.settings.CharacterEditScreen
+import de.vera.app.settings.MemoryScreen
+import de.vera.app.settings.SettingsScreen
+import de.vera.app.settings.SettingsTarget
 import de.vera.app.ui.VeraTheme
+import de.vera.core.model.CharacterId
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,8 +48,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val symbol: String) {
-    HOME("VERA", "♡"), CHAT("Chat", "✎"), MODELS("Modelle", "◆"), MEASURE("Messen", "≋"), PRIVACY("Datenschutz", "⚿")
+private sealed interface Screen {
+    data object Main : Screen
+    data object Settings : Screen
+    data class EditCharacter(val id: CharacterId?) : Screen
+    data object Memory : Screen
+    data object Models : Screen
+    data object Measure : Screen
+    data object Privacy : Screen
 }
 
 private class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
@@ -56,9 +68,13 @@ private class Factory(private val container: AppContainer) : ViewModelProvider.F
     } as T
 }
 
+/**
+ * Oberfläche nach der Modellfreigabe: Hauptbildschirm mit Avatar und Chat, alles Technische hinter
+ * dem Zahnrad. Navigation ohne Bibliothek, Zurück-Taste führt eine Ebene zurück.
+ */
 @Composable
 private fun VeraRoot(container: AppContainer) {
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Main) }
     val factory = Factory(container)
     val chatVm: ChatViewModel = viewModel(factory = factory)
     val modelsVm: ModelsViewModel = viewModel(factory = factory)
@@ -66,29 +82,48 @@ private fun VeraRoot(container: AppContainer) {
     val measuring = resourcesVm.ui.collectAsState().value.running != null
     KeepAwakeWhileMeasuring(measuring)
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Text(t.symbol) },
-                        label = { Text(t.label) },
-                    )
-                }
-            }
-        },
-    ) { padding ->
+    val toSettings = { screen = Screen.Settings }
+    BackHandler(enabled = screen != Screen.Main) {
+        screen = when (screen) {
+            Screen.Settings -> Screen.Main
+            is Screen.EditCharacter -> Screen.Main
+            else -> Screen.Settings
+        }
+    }
+
+    Scaffold { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                Tab.HOME -> HomeScreen(container, onOpenChat = { tab = Tab.CHAT }, onOpenModels = { tab = Tab.MODELS })
-                Tab.CHAT -> ChatScreen(chatVm, container)
-                Tab.MODELS -> ModelsScreen(modelsVm)
-                Tab.MEASURE -> ResourcesScreen(resourcesVm)
-                Tab.PRIVACY -> PrivacyScreen()
+            when (val s = screen) {
+                Screen.Main -> ChatScreen(
+                    chatVm, container,
+                    onOpenSettings = toSettings,
+                    onEditCharacter = { id -> screen = Screen.EditCharacter(id) },
+                )
+                Screen.Settings -> SettingsScreen(container, onBack = { screen = Screen.Main }) { target ->
+                    screen = when (target) {
+                        SettingsTarget.PROFILE -> Screen.EditCharacter(container.characters.activeId.value)
+                        SettingsTarget.NEW_CHARACTER -> Screen.EditCharacter(null)
+                        SettingsTarget.MEMORY -> Screen.Memory
+                        SettingsTarget.MODELS -> Screen.Models
+                        SettingsTarget.MEASURE -> Screen.Measure
+                        SettingsTarget.PRIVACY -> Screen.Privacy
+                    }
+                }
+                is Screen.EditCharacter -> CharacterEditScreen(container, s.id, onDone = { screen = Screen.Main })
+                Screen.Memory -> MemoryScreen(container, onBack = toSettings)
+                Screen.Models -> WithBack(toSettings) { ModelsScreen(modelsVm) }
+                Screen.Measure -> WithBack(toSettings) { ResourcesScreen(resourcesVm) }
+                Screen.Privacy -> WithBack(toSettings) { PrivacyScreen(container) }
             }
         }
+    }
+}
+
+@Composable
+private fun WithBack(onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) { Text("← Einstellungen") }
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 

@@ -36,7 +36,7 @@ import de.vera.app.backup.BackupManager
 import kotlinx.coroutines.launch
 
 @Composable
-fun PrivacyScreen() {
+fun PrivacyScreen(container: de.vera.app.AppContainer) {
     val context = LocalContext.current
     // Selbstprüfung zur Laufzeit: welche Berechtigungen hat die installierte App tatsächlich?
     val permissions = remember {
@@ -53,12 +53,12 @@ fun PrivacyScreen() {
             color = if (hasInternet) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
         )
         Text("• Die KI läuft vollständig auf diesem Gerät. Es gibt keine Cloud, kein Konto und keine Telemetrie.")
-        Text("• Modelle, Avatarbild und Chatverlauf liegen im privaten App-Speicher. Android-Cloud-Backup ist abgeschaltet.")
+        Text("• Modelle und Bilder liegen im privaten App-Speicher. Android-Cloud-Backup ist abgeschaltet.")
+        Text("• Charaktere, Chatverläufe und Gedächtnis liegen in einer verschlüsselten Datenbank (SQLCipher, AES-256). Der Schlüssel ist durch den Schlüsselspeicher des Geräts geschützt.")
         Text("• Messberichte und Sicherungen verlassen die App nur, wenn du sie selbst speicherst oder teilst.")
-        Text("• Der Chatverlauf liegt bis zur verschlüsselten Datenbank (Gedächtnis Phase B) als einfache Datei im App-Speicher.")
 
         HorizontalDivider()
-        BackupSection()
+        BackupSection(container)
         HorizontalDivider()
 
         Text("Angeforderte Berechtigungen:", style = MaterialTheme.typography.titleSmall)
@@ -67,9 +67,9 @@ fun PrivacyScreen() {
 }
 
 @Composable
-private fun BackupSection() {
+private fun BackupSection(container: de.vera.app.AppContainer) {
     val context = LocalContext.current
-    val manager = remember { BackupManager(context) }
+    val manager = remember { BackupManager(context, container.database) }
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -94,7 +94,7 @@ private fun BackupSection() {
 
     Text("Sicherung", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Speichert Avatarbild, Chatverlauf und Einstellungen in eine Datei, die du nach einer Neuinstallation wieder einspielst. " +
+        "Speichert Charaktere mit Bildern, Chatverläufe, Gedächtnis und Einstellungen in eine Datei, die du nach einer Neuinstallation wieder einspielst. " +
             "Modelle sind nicht enthalten (mehrere GB), die importierst du danach neu. " +
             "Speichere die Datei außerhalb der App, zum Beispiel in „Downloads“ oder auf dem PC.",
         style = MaterialTheme.typography.bodyMedium,
@@ -109,7 +109,7 @@ private fun BackupSection() {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        if (password.isEmpty()) "Ohne Passwort kann jeder mit Zugriff auf die Datei deine Chats lesen."
+        if (password.isEmpty()) "Ohne Passwort kann jeder mit Zugriff auf die Datei deine Chats und das Gedächtnis lesen, denn der Datenbankschlüssel liegt dann ungeschützt in der Datei."
         else "Ohne dieses Passwort lässt sich die Sicherung nicht wiederherstellen. Es wird nirgends gespeichert.",
         style = MaterialTheme.typography.labelSmall,
         color = if (password.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +126,7 @@ private fun BackupSection() {
             title = { Text("Sicherung einspielen?") },
             text = {
                 Text(
-                    "Avatar, Chatverlauf und Einstellungen auf diesem Gerät werden durch die Sicherung ersetzt. " +
+                    "Charaktere, Chatverläufe, Gedächtnis und Einstellungen auf diesem Gerät werden durch die Sicherung ersetzt. " +
                         "Importierte Modelle bleiben erhalten. Ist die Sicherung verschlüsselt, muss oben das Passwort stehen.",
                 )
             },

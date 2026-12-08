@@ -40,6 +40,15 @@ class DbKeyManager(
         return Unwrapped(raw, created = true, strongBox = wrapKey.second)
     }
 
+    /** Übernimmt einen Schlüssel aus einer Sicherung und verpackt ihn mit dem Keystore dieses Geräts. */
+    fun import(raw: ByteArray) {
+        require(raw.size == 32) { "DB-Schlüssel muss 32 Byte haben" }
+        val wrapKey = wrappingKey()
+        val tmp = File(keyFile.parentFile, "$fileName.tmp")
+        tmp.writeBytes(wrap(wrapKey.first, raw))
+        if (!tmp.renameTo(keyFile)) { tmp.copyTo(keyFile, overwrite = true); tmp.delete() }
+    }
+
     /** Entfernt Verpackungsschlüssel und Schlüsseldatei (nur für den Spike bzw. „alles löschen“). */
     fun destroy() {
         keyFile.delete()

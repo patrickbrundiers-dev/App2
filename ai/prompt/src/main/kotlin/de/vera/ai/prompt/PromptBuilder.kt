@@ -124,9 +124,13 @@ class PromptBuilder(
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
         val facts = input.knownFacts.filter { it.isNotBlank() }
         if (facts.isNotEmpty()) {
-            appendLine("Was du sicher weißt (aus früheren Gesprächen, vom Gegenüber bestätigt):")
+            appendLine("Was du sicher weißt (aus früheren Gesprächen):")
             facts.forEach { appendLine("- $it") }
             appendLine("Nutze diese Fakten nur, wenn sie passen, und erfinde nichts dazu.")
+            if (facts.any { it.startsWith("[") }) {
+                appendLine("[BESTÄTIGT] hat dein Gegenüber selbst gesagt. [KORRIGIERT] ist die neueste Korrektur und gilt vor allem Älteren. " +
+                    "[UNBESTÄTIGT] und [VERMUTUNG] sind nicht sicher: nicht als Tatsache behaupten. [FIKTION] gilt nur in der gemeinsamen Geschichte.")
+            }
         }
         when (input.kind) {
             ConversationKind.NORMAL ->
