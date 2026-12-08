@@ -334,6 +334,8 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
     // Die Beziehung legt fest, was angeboten wird (docs/BEZIEHUNGSSYSTEM.md §3).
     val max = de.vera.relationship.state.RelationshipRules.maxNearness(state.relationship)
     fun allowed(m: IntimacyMode) = IntimacyMode.LADDER.indexOf(m) <= IntimacyMode.LADDER.indexOf(max)
+    // ADR-031: entsperrt und alles erlaubt → keine Stufen-Knöpfe, nur Stopp/Pause und ggf. „wieder erlauben“.
+    val initiative = unlocked && vm.initiativeAllowedNow()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -350,6 +352,16 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
             },
             style = MaterialTheme.typography.labelMedium,
         )
+        if (initiative && mode != IntimacyMode.PAUSED && mode != IntimacyMode.STOPPED) {
+            Text("· entsperrt bis „${max.let { m -> when (m) { IntimacyMode.ROMANTIC -> "romantisch"; IntimacyMode.SENSUAL -> "sinnlich"; IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"; else -> "normal" } }}“", style = MaterialTheme.typography.labelSmall)
+            if (mode.isEscalated) {
+                Button(onClick = vm::stopScene) { Text("Stopp") }
+                AssistChip(onClick = vm::pause, label = { Text("Pause") })
+            }
+        } else {
+        if (unlocked && state.adultEnabled && vm.initiativePaused() && mode == IntimacyMode.NORMAL && (state.characterAge ?: 0) >= 18) {
+            AssistChip(onClick = vm::allowInitiativeAgain, label = { Text("Nähe wieder erlauben") })
+        }
         when (mode) {
             IntimacyMode.NORMAL -> if (allowed(IntimacyMode.ROMANTIC)) AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
                 else Text("(Romantik ab „Enge Freunde“)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -372,6 +384,7 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                 AssistChip(onClick = vm::backToNormal, label = { Text("Normal weiter") })
                 AssistChip(onClick = vm::resumeRomance, label = { Text("Romantisch weiter") })
             }
+        }
         }
     }
     if (askIntimate) {

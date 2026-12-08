@@ -188,3 +188,10 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - Stopp-Knopf und Stoppwörter vor dem Modell (`ConsentMachine.onUserText`); danach normales Gespräch mit `AFTER_STOP` (dieselben Texte wie im Benchmark, jetzt `ModeInstructions` im Modul `relationship:consent`).
 - Jede Nachricht speichert ihre Nähe-Stufe (Schema v2). Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet (AFTER_STOP).
 - In gesteigerten Stufen keine Erinnerungs-Erkennung; intime Episoden werden nicht gespeichert (`storeIntimateEpisodes` bleibt aus, bis es eine Zusammenfassung gibt). Ausgeschlossene Themen werden vor (Nachricht nicht senden) und nach dem Modell (Antwort ausblenden) geprüft.
+
+## ADR-031 – 18+ per Fingerabdruck, Charakter darf selbst anfangen
+- **Entscheidung (Patrick 2026-12-08 23:28):** Der Erwachsenenmodus wird bei jedem App-Start per Fingerabdruck (oder Geräte-PIN) entsperrt. Danach entfällt die Freigabe je Szene: Der Charakter darf Nähe bis zur Grenze der Beziehungsstufe (BEZIEHUNGSSYSTEM §3) selbst anstoßen.
+- **Bedingungen in App-Logik:** Romantik und Intimmodus in den Einstellungen erlaubt, „nur Erwachsene“ bestätigt, Sperre aktiv und in dieser Sitzung entsperrt, Alter im Profil ≥ 18. Fehlt eine davon, gilt die bisherige Bedienung je Szene (ADR-030).
+- **Ablauf:** Vor jeder Antwort hebt die App den Modus über die normale Kette (EnableRomance → GrantSensual → GrantAdultIntimate) bis zur Stufengrenze an; der Fingerabdruck zählt als Nutzerhandlung. Der Prompt erhält statt „Steigere die Nähe nicht von dir aus“ die Initiative-Regel (`ModeInstructions.INITIATIVE`). Ausgeschlossene Themen werden auch beim automatischen Anheben geprüft.
+- **Stopp:** „Stopp“, „Nein“, „Pause“ (Text oder Knopf) und „Normal“ wirken sofort und halten die Initiative für die laufende Sitzung an. Erst der Knopf „Nähe wieder erlauben“ hebt das auf. Nach App-Neustart ist wieder alles gesperrt.
+- **Offen:** Verhalten auf dem Gerät prüfen (Biometrie-Dialog, Stopp-Wirkung); kein Benchmark-Fall für Initiative bisher.

@@ -8,6 +8,7 @@
 - Beziehungssystem (docs/BEZIEHUNGSSYSTEM.md, freigegeben 23:25): Stufen von Fremde bis Partnerschaft je Charakter, wachsen über Gesprächstage, Persönliches, 👍 und gemeinsame Erlebnisse; Stufenwechsel nur nach Bestätigung; Stufe begrenzt die angebotene Nähe; Startstufe im Profil. Modul `:relationship:state` (7 Tests), Schema v3.
 - Menschlicher Ton (ADR-029): neuer Prompt, Floskel-Filter, 👍/👎 mit Grund, aus dem der Charakter seinen Stil lernt; Benchmark misst Maschinen-Floskeln.
 - Nähe-Bedienung (ADR-030): Einstellungen, Nähe-Leiste im Chat, Stopp, Szenenbindung, AFTER_STOP auch nach Neustart. Schema v2.
+- 18+ per Fingerabdruck bei jedem Start (ADR-031): danach darf der Charakter Nähe bis zur Beziehungsstufe selbst anstoßen; Stopp hält das für die Sitzung an, „Nähe wieder erlauben“ hebt es auf.
 - App: verschlüsselte Datenbank statt JSON, mehrere Charaktere, Gedächtnis-Ansicht, neue Oberfläche (Avatar Mitte, Technik hinter ⚙), Sicherung mit Datenbankschlüssel.
 
 ### 2026-12-08 – Phase 2 (abgeschlossen)

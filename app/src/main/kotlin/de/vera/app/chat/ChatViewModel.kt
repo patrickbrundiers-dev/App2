@@ -99,6 +99,46 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Im Verlauf gab es eine gesteigerte Szene, die beendet ist: AFTER_STOP gilt (Benchmark BM-J). */
     private var stoppedEarlier = false
 
+    /** Nach einem Stopp beginnt sie in dieser Sitzung nicht wieder von selbst (ADR-031), bis der Nutzer es erlaubt. */
+    private var initiativePausedByStop = false
+
+    /**
+     * ADR-031 (Entscheidung Patrick 2026-12-08): Nach Entsperren per Fingerabdruck ist Nähe bis zur Grenze der
+     * Beziehungsstufe freigegeben und der Charakter darf selbst anfangen. Voraussetzungen bleiben App-Logik:
+     * Intimmodus erlaubt, „nur Erwachsene“ bestätigt, Sperre entsperrt, Alter im Profil ≥ 18, kein Stopp in dieser Sitzung.
+     */
+    private fun initiativeActive(): Boolean {
+        val st = container.intimacy.settings.value
+        val age = _state.value.characterAge
+        return st.romanceEnabled && st.adultIntimateEnabled && st.adultOnlyAcknowledged &&
+            container.adultLock.enabled.value && container.adultLock.unlocked.value &&
+            age != null && age >= 18 && !initiativePausedByStop
+    }
+
+    /** Hebt den Modus per Bedienkette bis zur Beziehungsgrenze an; der Fingerabdruck gilt als Zustimmung. */
+    private fun escalateToCeiling() {
+        val ceiling = RelationshipRules.maxNearness(_state.value.relationship)
+        val target = IntimacyMode.LADDER.indexOf(ceiling)
+        if (IntimacyMode.LADDER.indexOf(consent.mode).let { it < 0 || it >= target }) return
+        val s = _state.value
+        if (consent.mode == IntimacyMode.NORMAL && target >= 1) consent.onUserAction(UserAction.EnableRomance)
+        if (target >= 2) consent.onUserAction(UserAction.GrantSensual(sceneId()))
+        if (target >= 3) consent.onUserAction(UserAction.GrantAdultIntimate(sceneId(), SceneParticipants(mapOf(s.characterName to s.characterAge))))
+        stoppedEarlier = false
+    }
+
+    /** Nach einem Stopp: eigene Initiative in dieser Sitzung wieder erlauben. */
+    fun allowInitiativeAgain() {
+        initiativePausedByStop = false
+        stoppedEarlier = false
+        _state.update { it.copy(notice = "Sie darf wieder selbst anfangen.") }
+    }
+
+    fun initiativeAllowedNow(): Boolean = initiativeActive()
+
+    /** Wurde die eigene Initiative in dieser Sitzung durch einen Stopp angehalten? */
+    fun initiativePaused(): Boolean = initiativePausedByStop
+
     init {
         viewModelScope.launch {
             container.intimacy.settings.collect { st ->
@@ -209,7 +249,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         act(UserAction.GrantAdultIntimate(sceneId(), participants))
     }
 
-    fun pause() { stop(); act(UserAction.Pause, "Pausiert. Du entscheidest, ob und wie es weitergeht.") }
+    fun pause() { stop(); initiativePausedByStop = true; act(UserAction.Pause, "Pausiert. Du entscheidest, ob und wie es weitergeht.") }
 
     /** „Stopp“-Knopf: bricht sofort ab, beendet die Szene, zurück ins normale Gespräch. */
     fun stopScene() {
@@ -217,6 +257,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(UserAction.Stop)
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
+        initiativePausedByStop = true
         _state.update {
             it.copy(
                 intimacyMode = consent.mode,
@@ -226,7 +267,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun backToNormal() { act(UserAction.BackToNormal); if (stoppedEarlierCandidate()) stoppedEarlier = true }
+    fun backToNormal() { initiativePausedByStop = true; act(UserAction.BackToNormal); if (stoppedEarlierCandidate()) stoppedEarlier = true }
     fun resumeRomance() = act(UserAction.Resume(IntimacyMode.ROMANTIC))
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
@@ -321,8 +362,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 return
             }
         }
+        if (interrupted) initiativePausedByStop = true
+        val initiative = !interrupted && initiativeActive()
+        if (initiative) {
+            escalateToCeiling()
+            if (!modeBefore.isEscalated && consent.mode.isEscalated) {
+                val blocked = consent.blockedTopicsIn(trimmed)
+                if (blocked.isNotEmpty()) {
+                    _state.update { it.copy(intimacyMode = consent.mode, notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
+                    return
+                }
+            }
+        }
         val mode = consent.mode
-        val modeInstructions = ModeInstructions.forTurn(mode, stoppedEarlier)
+        val modeInstructions = ModeInstructions.forTurn(mode, stoppedEarlier, initiativeAllowed = initiative)
         _state.update { it.copy(intimacyMode = mode) }
 
         val fullHistory = s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
