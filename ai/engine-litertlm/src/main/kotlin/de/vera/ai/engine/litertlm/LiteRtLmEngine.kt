@@ -8,6 +8,8 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.NoRepeatNgramConfig
 import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import de.vera.ai.engine.Backend
 import de.vera.ai.engine.EngineConfig
 import de.vera.ai.engine.EngineError
@@ -78,29 +80,34 @@ class LiteRtLmEngine(
             }
             val errors = mutableListOf<String>()
             for (backend in order) {
-                val start = System.nanoTime()
-                try {
-                    val cfg = LrtEngineConfig(
-                        modelPath = config.modelPath,
-                        backend = backend.toLiteRt(config.nativeLibraryDir),
-                        maxNumTokens = config.maxContextTokens,
-                        cacheDir = config.cacheDir,
-                    )
-                    val e = Engine(cfg)
-                    e.initialize()
-                    engine = e
-                    lrtConfig = cfg
-                    // Befund 2026-12-08: Die App speichert Modelle unter einer ID, daher den Originalnamen prüfen.
-                    freshEnginePerConversation = needsFreshEngine(config.modelName ?: config.modelPath)
-                    val ready = EngineState.Ready(config.modelPath, backend)
-                    loaded = ready
-                    _state.value = ready
-                    return@withLock LoadResult.Success(backend, (System.nanoTime() - start) / 1_000_000)
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (t: Throwable) {
-                    // Auch UnsatisfiedLinkError (fehlende OpenCL-Bibliothek) landet hier.
-                    errors += "$backend: ${t.message ?: t.javaClass.simpleName}"
+                // Mit MTP zuerst; lehnt das Modell oder Backend es ab, ohne MTP auf demselben Backend weiter.
+                val mtpOptions = if (config.speculativeDecoding) listOf(true, false) else listOf(false)
+                for (mtp in mtpOptions) {
+                    val start = System.nanoTime()
+                    try {
+                        val cfg = LrtEngineConfig(
+                            modelPath = config.modelPath,
+                            backend = backend.toLiteRt(config.nativeLibraryDir),
+                            maxNumTokens = config.maxContextTokens,
+                            cacheDir = config.cacheDir,
+                            speculativeDecodingConfig = if (mtp) SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.ADAPTIVE) else null,
+                        )
+                        val e = Engine(cfg)
+                        e.initialize()
+                        engine = e
+                        lrtConfig = cfg
+                        // Befund 2026-12-08: Die App speichert Modelle unter einer ID, daher den Originalnamen prüfen.
+                        freshEnginePerConversation = needsFreshEngine(config.modelName ?: config.modelPath)
+                        val ready = EngineState.Ready(config.modelPath, backend)
+                        loaded = ready
+                        _state.value = ready
+                        return@withLock LoadResult.Success(backend, (System.nanoTime() - start) / 1_000_000, speculativeDecoding = mtp)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        // Auch UnsatisfiedLinkError (fehlende OpenCL-Bibliothek) landet hier.
+                        errors += "$backend${if (mtp) "+MTP" else ""}: ${t.message ?: t.javaClass.simpleName}"
+                    }
                 }
             }
             fail(EngineError.LoadFailed(errors.joinToString("; ")))

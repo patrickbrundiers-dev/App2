@@ -91,6 +91,14 @@ fun ModelsScreen(vm: ModelsViewModel) {
                 FilterChip(selected = ui.contextTokens == c, onClick = { vm.setContext(c) }, label = { Text("$c Token") })
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(checked = ui.speculative, onCheckedChange = vm::setSpeculative)
+            Column {
+                Text("Vorausraten (MTP)")
+                Text("Schneller, wenn das Modell es unterstützt (z. B. Gemma 4 auf GPU). Gilt ab dem nächsten Laden.",
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
         val engineText = when (val s = engine) {
             is EngineState.Ready -> "Geladen (${s.backend})"
             is EngineState.Generating -> "Antwortet …"

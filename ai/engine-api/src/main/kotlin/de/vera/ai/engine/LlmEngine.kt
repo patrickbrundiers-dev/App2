@@ -44,6 +44,11 @@ data class EngineConfig(
     val nativeLibraryDir: String? = null,
     /** Ursprünglicher Dateiname des Modells (die App speichert Modelle unter einer ID); für modellspezifisches Verhalten. */
     val modelName: String? = null,
+    /**
+     * Multi-Token-Prediction (spekulatives Dekodieren) anfordern, wenn das Modell einen Entwurfskopf mitbringt.
+     * Laut Google für Gemma 4 auf der GPU empfohlen. Schlägt das Laden damit fehl, lädt die Engine ohne.
+     */
+    val speculativeDecoding: Boolean = false,
 )
 
 sealed interface EngineState {
@@ -55,7 +60,7 @@ sealed interface EngineState {
 }
 
 sealed interface LoadResult {
-    data class Success(val backend: Backend, val loadMillis: Long) : LoadResult
+    data class Success(val backend: Backend, val loadMillis: Long, val speculativeDecoding: Boolean = false) : LoadResult
     data class Failure(val error: EngineError) : LoadResult
 }
 

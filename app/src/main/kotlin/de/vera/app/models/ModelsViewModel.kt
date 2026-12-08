@@ -24,6 +24,8 @@ data class ModelsUiState(
     val lastLoad: String? = null,
     val backend: Backend = Backend.GPU,
     val contextTokens: Int = 4096,
+    /** Multi-Token-Prediction (Vorausraten) beim nächsten Laden anfordern. */
+    val speculative: Boolean = false,
 )
 
 class ModelsViewModel(private val container: AppContainer) : ViewModel() {
@@ -38,6 +40,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setBackend(b: Backend) = _ui.update { it.copy(backend = b) }
     fun setContext(tokens: Int) = _ui.update { it.copy(contextTokens = tokens) }
+    fun setSpeculative(on: Boolean) = _ui.update { it.copy(speculative = on) }
     fun dismissMessage() = _ui.update { it.copy(message = null) }
 
     fun setTestEngine(enabled: Boolean) {
@@ -88,6 +91,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                 cacheDir = container.cacheDir,
                 nativeLibraryDir = container.nativeLibraryDir,
                 modelName = entry.displayName,
+                speculativeDecoding = ui.speculative,
             )
             val before = container.resourceMonitor.snapshot()
             val result = container.liteRtEngine.load(config)
@@ -100,6 +104,8 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                     "backend_requested" to ui.backend.name,
                     "backend_used" to result.backend.name,
                     "context_tokens" to ui.contextTokens.toString(),
+                    "mtp_requested" to ui.speculative.toString(),
+                    "mtp_active" to result.speculativeDecoding.toString(),
                     "first_load_since_process_start" to (container.loadsSinceProcessStart == 1).toString(),
                     "avail_mem_mb_before_load" to before.availMemMb.toString(),
                     "avail_mem_mb_after_load" to after.availMemMb.toString(),
@@ -113,7 +119,12 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                         loadingId = null,
                         loadedId = entry.id,
                         lastLoad = "Geladen in ${result.loadMillis} ms mit ${result.backend}" +
-                            if (result.backend != ui.backend) " (Ausweichpfad, ${ui.backend} nicht verfügbar)" else "",
+                            (if (result.backend != ui.backend) " (Ausweichpfad, ${ui.backend} nicht verfügbar)" else "") +
+                            when {
+                                result.speculativeDecoding -> " · Vorausraten (MTP) aktiv"
+                                ui.speculative -> " · MTP vom Modell nicht unterstützt, ohne geladen"
+                                else -> ""
+                            },
                     )
                     is LoadResult.Failure -> it.copy(loadingId = null, loadedId = null, message = "Laden fehlgeschlagen: ${result.error.message}")
                 }
