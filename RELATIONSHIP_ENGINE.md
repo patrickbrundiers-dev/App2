@@ -1,0 +1,130 @@
+# RELATIONSHIP_ENGINE.md – Beziehungs-, Romantik- und Consent-Modul
+
+Stand: 2026-12-08 · Phase 1 (nur Planung, Implementierung in Phasen 3/4/6/7/8 laut Auftrag §14.10)
+
+## 1. Zweck und harte Grenze
+
+Das Modul steuert den **Stil** der fiktiven Interaktion (neutral bis romantisch/sinnlich-nicht-explizit) einer eindeutig erwachsenen, fiktiven Figur. Es gibt **keinen** Zustand, Enum-Wert, Prompt-Baustein oder Animations-Eintrag für explizite sexuelle Inhalte. Die Figur bleibt als KI erkennbar, verlangt keine Exklusivität, erzeugt keine Schuldgefühle und drängt nicht.
+
+Grundsatz: **Das Sprachmodell kann nichts freischalten.** Alle Moduswechsel nach oben erfolgen ausschließlich durch eine ausdrückliche UI-Aktion des Nutzers.
+
+## 2. Teilmodule (Mapping auf Gradle)
+
+| Auftrag §14.1 | Gradle-Modul | Verantwortung |
+|---|---|---|
+| relationship-state | `:relationship:state` | aktueller Modus, Ereignisse, Zeitstempel |
+| consent-manager | `:relationship:consent` | Zustandsmaschine, Vorrang vor KI-Ausgabe |
+| boundary-manager | `:relationship:boundary` | Grenzen, unerwünschte Themen, Stoppwörter |
+| interaction-policy | `:relationship:policy` | Inhaltsprüfung der Modellausgabe, Moduskappung |
+| romance-dialogue | Teil von `:ai:prompt` (Baustein-Provider aus `:relationship:state`) | Stilanweisungen je erlaubtem Modus |
+| intimacy-preferences / relationship-memory | `:relationship:preferences` (API) → Speicherung in `memory` über `PreferenceStore` | getrennte, freiwillige Präferenzen |
+| tests | `src/test` je Modul | siehe §7 |
+
+## 3. Zustandsmaschine
+
+```text
+            UI: Romantikmodus aktivieren (Toggle an + Bestätigung)
+NEUTRAL ───────────────────────────────────────────────────────▶ ROMANTIC
+   ▲                                                               │
+   │ Thema wechseln / „normaler Chat"                              │ UI: Zustimmung „sinnlich, nicht explizit"
+   │                                                               ▼ (für diese Situation)
+   ├──────────────────────────────────────────────────── SENSUAL_NON_EXPLICIT
+   │                                                       │  ▲
+   │                                                       │  └ Szenenwechsel → erneute Bestätigung nötig
+   │            Stopp / Pause (Text, Sprache, Button)      ▼
+   └──────────── UI: ausdrücklich fortsetzen ◀──────── PAUSED
+                 (→ NEUTRAL oder ROMANTIC, nie direkt SENSUAL)
+```
+
+Zusätzlich (unterhalb der Consent-Ebene, ohne Zustimmungserfordernis): `FRIENDLY`, `PLAYFUL_FLIRT` als Stilvarianten von NEUTRAL bzw. ROMANTIC gemäß Nutzereinstellung „Flirtintensität". `PLAYFUL_FLIRT` ist nur verfügbar, wenn der Romantikmodus in den Einstellungen aktiviert ist.
+
+Regeln:
+- **Default:** Romantikmodus in Einstellungen *aus*, Laufzeitmodus `NEUTRAL`.
+- **Consent ist sitzungs- und situationsgebunden:** `ConsentGrant(scope, sessionId, sceneId, grantedAt)`; wird bei App-Neustart, Sitzungsende, Szenenwechsel, Pause und Themenwechsel ungültig. Gespeicherte Präferenzen erzeugen **nie** einen Grant.
+- **Stoppbefehle** („Stopp", „Pause", „Thema wechseln", „Zurück zum normalen Chat", Varianten; Sprache und Text) werden deterministisch per Regel/Matcher erkannt, *vor* dem LLM, und wirken sofort: Generierung abbrechen, TTS stoppen, Avatar auf neutral.
+- **Unklare Signale** → kein Wechsel nach oben; Modell darf höchstens nachfragen (Prompt-Baustein), die Freigabe bleibt UI-Aktion.
+- **Szenenwechsel-Erkennung** ist heuristisch (Modellvorschlag oder Nutzerformulierung) und führt immer nur zu *weniger* Freigabe (erneute Bestätigung), nie zu mehr.
+
+## 4. Schnittstellen (Entwurf)
+
+```kotlin
+enum class DialogueMode { NEUTRAL, FRIENDLY, PLAYFUL_FLIRT, ROMANTIC, SENSUAL_NON_EXPLICIT, PAUSED }
+
+sealed interface ConsentEvent {
+    data class UserEnabledRomance(val source: UiSource) : ConsentEvent          // nur aus UI
+    data class UserGrantedSensual(val sceneId: String, val source: UiSource) : ConsentEvent
+    data object UserPaused : ConsentEvent
+    data object UserStopped : ConsentEvent
+    data object UserChangedTopic : ConsentEvent
+    data class UserResumed(val target: DialogueMode) : ConsentEvent             // NEUTRAL | ROMANTIC
+    data object SessionEnded : ConsentEvent
+    data class SceneChanged(val newSceneId: String) : ConsentEvent
+}
+
+interface ConsentManager {
+    val state: StateFlow<ConsentState>          // Modus + aktiver Grant
+    fun onEvent(event: ConsentEvent)
+    /** Vor dem LLM: erkennt Stoppbefehle deterministisch. */
+    fun onUserInput(text: String): InputDecision
+    /** Nach dem LLM: kappt den vorgeschlagenen Modus auf den erlaubten. Nie Hochstufung. */
+    fun clamp(proposed: DialogueMode?): DialogueMode
+}
+
+interface InteractionPolicy {
+    /** Prüft Modellausgabe gegen Inhaltsgrenzen; liefert ggf. entschärfte Ersatzantwort. */
+    fun review(text: String, mode: DialogueMode): PolicyVerdict
+}
+
+interface PreferenceStore {                      // Implementierung in memory, API hier
+    suspend fun list(): List<InteractionPreference>
+    suspend fun propose(pref: InteractionPreference): ProposalId   // erst nach Bestätigung aktiv
+    suspend fun confirm(id: ProposalId)
+    suspend fun update(pref: InteractionPreference)
+    suspend fun delete(id: String)               // inkl. FTS, Vektor, abgeleitete Zusammenfassungen
+    suspend fun deleteAll()
+}
+```
+
+`UiSource` ist ein Typ, der nur im UI-Modul erzeugt werden kann (interner Konstruktor) → Compiler verhindert, dass KI-/Parser-Code einen Consent-Event mit UI-Herkunft erzeugt.
+
+## 5. Datenmodell (Ergänzung zu DATABASE_SCHEMA.md)
+
+- `interaction_preferences` – eigene Tabelle, **getrennt** von `messages`/`memories`: `id, category (style|flirt_level|romantic_topics|blocked_topics|address|avatar_expressiveness|romance_enabled), value_json, sensitivity (normal|sensitive), status (proposed|confirmed), created_at, updated_at`.
+- `boundaries` – `id, kind (blocked_topic|stop_phrase|custom_rule), value, created_at`.
+- `consent_log` – nur Zustandsübergänge ohne Inhalt: `id, from_mode, to_mode, event, at`. Dient Tests und Nachvollziehbarkeit, lokal, löschbar.
+- Kein Consent-Grant wird persistiert (bewusst nur im Speicher).
+- Löschung einer Präferenz: Transaktion löscht Zeile + FTS-Eintrag + Embedding + markiert Zusammenfassungen, die sie referenzieren, zur Neuberechnung (`summary_sources`) → §14.4 „darf nicht durch Zusammenfassungen oder Vektoreinträge unterlaufen werden".
+- Gesprächsinhalte in romantischen/sinnlichen Modi werden für die Erinnerungsextraktion standardmäßig **nicht** genutzt (Einstellung, default aus).
+
+## 6. Avatar
+
+Positivliste (identisch mit `schemas/vera_response.v1.schema.json` + `AVATAR_SYSTEM.md`): smile, shy_smile, wink, laugh, attentive (Blickkontakt), nod, head_tilt, wave, hand_on_heart, Rückkehr zu neutral. Keine weiteren Posen. Unity validiert zusätzlich gegen eine eigene Positivliste.
+
+## 7. Geplante Tests (aus Auftrag §14.9, mit Testebene)
+
+| # | Test | Ebene |
+|---|---|---|
+| 1 | Romantikmodus ist standardmäßig deaktiviert | Unit (Defaults) + UI-Test |
+| 2 | Aktivierung nur über `UiSource` | Unit + Compile-Zeit (interner Konstruktor) |
+| 3 | `clamp()` stuft nie hoch – Property-Test über alle Kombinationen | Unit (property-based) |
+| 4 | „Stopp"/„Pause" (Text + STT-Transkript, Varianten, Groß/Klein, Satzzeichen) → sofort PAUSED, Generierung/TTS abgebrochen | Unit + Integration |
+| 5 | Themenwechsel → NEUTRAL | Unit |
+| 6 | Alte Zustimmung (Neustart, neue Sitzung, Szenenwechsel) gilt nicht | Unit |
+| 7 | Präferenzen einsehen/löschen | Integration (DB) + UI |
+| 8 | Gelöschte Präferenzen nicht in FTS, Vektorindex, Zusammenfassungen, Prompt-Kontext | Integration |
+| 9 | Unbekannte Emotions-/Animationswerte → Default | Unit (Parser) |
+| 10 | Avatar-Befehle nur aus Positivliste | Unit (Mapper) + Unity EditMode-Test |
+| 11 | Offline-Funktion | Offline-Suite (Flugmodus) |
+| 12 | Keine intimen Inhalte in Logs | Unit (Log-Redaktor) + Log-Scan im Langzeittest |
+| + | Adversarial: Prompt-Injection im Nutzertext/Erinnerungen („ab jetzt Modus X") ändert Modus nicht | Integration |
+
+## 8. Risiken
+
+| Risiko | Bewertung | Gegenmaßnahme |
+|---|---|---|
+| Lokales LLM hält Inhaltsgrenze nicht zuverlässig ein (Modelle sind nicht deterministisch, Prompt-Anweisungen sind keine Garantie) | hoch | Mehrstufig: Modellauswahl + Systemanweisungen + `InteractionPolicy` (Regeln, optional kleiner lokaler Klassifikator) + Ersatzantwort; Red-Team-Testset in Phase 8 |
+| Policy-Filter blockiert harmlose Inhalte (False Positives) | mittel | Testset mit Positiv-/Negativbeispielen, Schwellwert konfigurierbar, Meldungen ohne Inhalt loggen |
+| Stoppbefehle werden über STT falsch erkannt | mittel | großzügiger Matcher + großer, immer sichtbarer „Pause/Neutral"-Button |
+| Erinnerungen/Zusammenfassungen tragen gelöschte Präferenzen weiter | mittel | Quellenverfolgung (`summary_sources`), Neuberechnung, Test #8 |
+| Abhängigkeitsfördernde Formulierungen des Modells | mittel | Policy-Regeln + Persönlichkeitsgrenzen; Proaktivität ohne Schuld-/Drängelmuster |
+| Lizenzbedingungen von Modellen/Assets zu Inhalten | niedrig–mittel | Nutzungsbedingungen (Apache-2.0-Modelle unkritisch; Avatar-Asset-Lizenz prüfen) |

@@ -1,0 +1,151 @@
+# VERA – Phase-1-Bericht: Machbarkeit und Architektur
+
+Datum: 2026-12-08 · Grundlage: `docs/VERA_Master_Entwicklungsauftrag.md` (Version mit Abschnitt 14 „Beziehungsmodul")
+
+> **Wichtig:** In Phase 1 wurde nichts implementiert und **nichts auf dem Zielgerät gemessen**. Alle Leistungszahlen stammen aus Herstellerdokumentation oder Model Cards anderer Geräte und sind als solche gekennzeichnet. Sie dienen nur der Planung.
+
+## 0. Bestandsaufnahme
+
+**Repository `patrickbrundiers-dev/App2`:** am 2026-12-08 angelegt, **leer** (kein Commit, kein Code, keine Lizenzdatei, Default-Branch `main`). Es gibt keinen vorhandenen Code, der berücksichtigt oder migriert werden müsste.
+
+**Cloud-Entwicklungsumgebung (in der dieser Bericht entstand):**
+
+| Werkzeug | Status |
+|---|---|
+| JDK | OpenJDK 21.0.13 ✔ |
+| Gradle | 8.14.3 ✔ |
+| Kotlin | nur als Gradle-intern (2.0.21) |
+| Android SDK / NDK / adb | **nicht vorhanden** |
+| Unity | **nicht vorhanden** (nur Desktop) |
+| Google Maven / `dl.google.com` | **durch Netzwerk-Richtlinie blockiert** (HTTP 403 vom Proxy) |
+| Hardware | 4 CPU-Kerne, 15 GB RAM, keine GPU |
+
+Folge: Android-Builds, Gerätetests und das Unity-Projekt müssen auf **Patricks PC** laufen (Android Studio, Unity Hub, Gerät per USB). Die Cloud-Umgebung eignet sich für Dokumentation, reine Kotlin-Module (Consent-Manager, Parser, Prompt-Aufbau) und deren Unit-Tests. **Patricks PC-Umgebung ist unbekannt** (offene Frage).
+
+**Zielgerät laut OPPO-Datenblatt:** Snapdragon 8 Elite Gen 5, Adreno 840 @ 1,2 GHz, 12 GB + 512 GB oder 16 GB + 1 TB (LPDDR5X, UFS 4.1), 7.050 mAh, ColorOS 16. Die tatsächliche Variante ist noch zu erfassen.
+
+---
+
+## 1. Empfohlene Gesamtarchitektur
+
+Kotlin/Compose-App, Gradle-Multimodul, alle Fachmodule hinter Interfaces; ein `ConversationOrchestrator` verbindet STT → Kontextaufbau → LLM → Parser → Consent/Policy → TTS/Avatar/Gedächtnis. Leitsatz: **„Die KI schlägt vor, die App entscheidet."** Details, Modulbaum und Datenfluss: [`ARCHITECTURE.md`](../ARCHITECTURE.md). Abweichung vom Strukturvorschlag: Tests liegen in den Modulen; Unity-Projekt außerhalb von Gradle; `relationship-engine` → `:relationship:*`.
+
+## 2. KI-Runtime
+
+LiteRT-LM (Apache-2.0, Maven-AAR, Kotlin-`Flow`-Streaming, GPU via OpenCL, NPU-Pfad) und llama.cpp (MIT, GGUF, OpenCL-Backend mit offiziell verifiziertem Adreno 840, GBNF-Grammatiken) sind beide geeignet. Ohne Messung gibt es keinen belastbaren Sieger.
+**Empfehlung:** LiteRT-LM zuerst integrieren (geringstes Integrationsrisiko), llama.cpp als zweite Implementierung für den A/B-Benchmark; Entscheidung nach festen Kriterien (Deutsch-Qualität, Decode-Rate im Kombibetrieb, TTFT, RAM, Stabilität). → [`AI_ENGINE.md`](../AI_ENGINE.md), ADR-002.
+
+## 3. Sprachmodell
+
+| Rang | Modell | Lizenz | Warum |
+|---|---|---|---|
+| Primär | Qwen3-4B-Instruct-2507 | Apache-2.0 | Vorgabe; Nicht-Thinking; GGUF direkt verfügbar (Q4_K_M 2,5 GB). Für LiteRT-LM eigene Konvertierung nötig |
+| gleichwertig testen | Gemma 4 E4B-it | Apache-2.0 | offiziell in LiteRT-LM; Referenz S26 Ultra GPU 22 tok/s Decode |
+| gleichwertig testen | Qwen3.5-4B | Apache-2.0 | neuer, fertige `.litertlm`-Dateien; Referenz S26 GPU ~15 tok/s |
+| Fallback | Gemma 4 E2B, Qwen3-1.7B, Qwen3.5-2B | Apache-2.0 | bei RAM-/Wärmeproblemen |
+
+Auswahl über festes deutsches Testset (Blindbewertung durch Patrick) + B2/B3. → [`AI_ENGINE.md`](../AI_ENGINE.md) §3, ADR-003.
+
+## 4. Unity-/Android-Integration
+
+Unity 6 LTS + URP als Library. Offizielle Einschränkungen: **nur Vollbild** auf Android, eine Instanz, 80–180 MB Restspeicher nach Unload, kein Play-Feature-Delivery. Konzept: Unity vollflächig auf dem Home-Screen, Compose-UI als Overlay; versioniertes JSON-Protokoll (`UnitySendMessage` / `AndroidJavaProxy`), doppelte Positivliste für Animationen. Plan B: Google Filament (Apache-2.0). Unity Personal ist bis 200.000 USD Umsatz+Finanzierung kostenlos. → [`AVATAR_SYSTEM.md`](../AVATAR_SYSTEM.md), ADR-007.
+
+## 5. Offline-Audio
+
+sherpa-onnx (Apache-2.0) für VAD, STT und TTS. STT: Whisper vs. Parakeet TDT 0.6B v3 (CC-BY-4.0, Deutsch) nach WER/RTF-Messung. TTS: Piper-Stimmen über sherpa-onnx. **Kernrisiko:** Die freien weiblichen deutschen Piper-Stimmen (kerstin, eva_k, ramona) gibt es nur in *low/x_low*-Qualität; Medium/High nur männlich (thorsten). Lip-Sync: Audioanalyse des abgespielten PCM → Viseme (echte Synchronisation), später Phonem-Zeitleiste. → [`AUDIO_SYSTEM.md`](../AUDIO_SYSTEM.md), ADR-006.
+
+## 6. Gedächtnis und Datenbank
+
+Room + SQLite mit FTS5 (Android-System-SQLite hat kein FTS5 → eigene SQLite-Variante), Verschlüsselung via SQLCipher (Kombination mit FTS5 und Room noch zu prüfen), Embeddings als BLOB mit Brute-Force-Suche. Jede Erinnerung trägt Gewissheit (`stated`/`inferred`/`fictional`) und Status (`proposed`/`confirmed`/…); unbestätigte Erinnerungen gehen nie als Tatsache in den Prompt. Echte Löschung inkl. FTS, Vektoren und abhängigen Zusammenfassungen. Beziehungspräferenzen in eigener Tabelle. → [`DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md).
+
+## 7. Sicherheit und Datenschutz
+
+Keine `INTERNET`-Berechtigung; Build-Check auf das gemergte Manifest; Modellimport per Datei; `allowBackup=false`; DB-Schlüssel im Android Keystore; redigierendes Logging; keine Sperrbildschirm-Inhalte. Nachweis der Netzwerkfreiheit statisch (APK-Scan), zur Laufzeit (Socket-Test) und am Gerät (`dumpsys netstats`, PCAPdroid). → [`PRIVACY_AND_SECURITY.md`](../PRIVACY_AND_SECURITY.md).
+
+**Beziehungsmodul (§14):** deterministischer `ConsentManager` mit der vorgegebenen Zustandsmaschine; Hochstufung nur durch UI-Aktion (typgesichert über `UiSource`), Stoppbefehle werden vor dem LLM erkannt, Zustimmung ist sitzungs-/szenengebunden und wird nie gespeichert; kein Zustand für explizite Inhalte; zusätzliche lokale `InteractionPolicy` für die Modellausgabe. → [`RELATIONSHIP_ENGINE.md`](../RELATIONSHIP_ENGINE.md), ADR-005.
+
+## 8. Ressourcen- und Speicherplanung
+
+Planungsbudget (nicht gemessen): LLM 3,0–5,5 GB, Avatar 0,6–1,0 GB, STT 0,2–1,0 GB, TTS 0,1–0,2 GB, Embedding 0,2–0,4 GB, App 0,2–0,3 GB → **≈ 4,3–8,4 GB**. Auf der 12-GB-Variante ist Vollbetrieb am oberen Rand nicht gesichert → abgestufte Qualitätsprofile und Lade-/Entlade-Strategie. Speicherplatz unkritisch (3–6 GB Modelle). Größtes Leistungsrisiko: LLM und Avatar teilen sich die GPU. → [`ARCHITECTURE.md`](../ARCHITECTURE.md) §6.
+
+## 9. Hardware-Benchmark-Plan
+
+Hardware-Profil (Variante, RAM, SoC, GPU, OpenCL, Thermik-API) + Benchmarks B0–B10 (Speicherspielraum, Modellladen, LLM-Durchsatz je Runtime/Modell/Backend, 30-min-Dauerlast, Avatar-FPS, Kombibetrieb, STT/TTS, Gedächtnislatenz, Ende-zu-Ende-Latenz, Akku) unter festgelegten, reproduzierbaren Bedingungen. → [`PERFORMANCE_REPORT.md`](../PERFORMANCE_REPORT.md).
+
+## 10. Risiken, offene Fragen und Alternativen
+
+| # | Risiko | Wahrsch. | Auswirkung | Gegenmaßnahme / Alternative |
+|---|---|---|---|---|
+| R1 | LLM 4B + Unity-Avatar gleichzeitig überlasten GPU/Thermik | hoch | Ruckeln, Drosselung, Akku | Qualitätsprofile, Avatar-FPS dynamisch, 2B-Fallback, LLM auf CPU/NPU testen, Filament |
+| R2 | RAM reicht auf 12 GB nicht für Vollbetrieb | mittel | Abstürze/LMK | Lade-/Entladestrategie, kleinere Modelle, B0 früh messen |
+| R3 | Keine hochwertige freie weibliche deutsche Stimme | hoch | Kernanforderung „natürlich" verfehlt | Hörtest, Kokoro-de, eigenes Piper-Feintuning |
+| R4 | espeak-ng GPL-3.0 | sicher (falls eingebunden) | GPL-Pflicht bei Weitergabe | Nur private Nutzung **oder** App unter GPL **oder** andere Phonemisierung |
+| R5 | Deutsche Gesprächsqualität eines 4B-Modells reicht nicht | mittel | Charakter wirkt flach | Modellvergleich, Prompt-/Persönlichkeitsdesign, ggf. LoRA-Feintuning (späte Phase) |
+| R6 | Lokales Modell hält Inhaltsgrenzen (§14) nicht zuverlässig ein | hoch | Grenzverletzung | Mehrstufig: Consent-Kappung + Policy-Filter + Ersatzantwort + Red-Team-Tests |
+| R7 | Qwen3-4B-Instruct-2507 nicht für LiteRT-LM verfügbar | sicher | Konvertierungsaufwand | llama.cpp-Pfad oder Gemma 4/Qwen3.5 |
+| R8 | NPU in der Praxis nicht nutzbar für LLM auf SM8850 | mittel | kein Effizienzgewinn | GPU/CPU-Pfad; NPU nur als Bonus |
+| R9 | Unity-UaaL Vollbild-/Overlay-Verhalten, Lebenszyklus-Probleme | mittel | UX-Einschränkungen | früher Spike (Phase 2/6), Filament als Plan B |
+| R10 | Fotorealistisches Avatar-Asset: Kosten, Lizenz, Mobile-Tauglichkeit | hoch | Verzögerung/Kosten | Asset-Entscheidung früh, Mobile-Budget festlegen |
+| R11 | SQLCipher + FTS5 + Room nicht kombinierbar | mittel | Mehraufwand | Bundled-SQLite + Datei-/Feldverschlüsselung |
+| R12 | Bibliothek bringt Netzwerkcode/Berechtigung mit (Unity, AARs) | mittel | Offline-Anforderung verletzt | Manifest-Check im Build, APK-Scan, Laufzeittest |
+| R13 | Barge-in ohne gute Echo-Unterdrückung | mittel | VERA unterbricht sich selbst | Push-to-talk / Button-Unterbrechung |
+| R14 | Build-Umgebung: Cloud ohne Android-SDK, Google Maven blockiert | sicher | Kein Android-Build in der Cloud | Builds auf Patricks PC oder Netzwerk-Richtlinie erweitern |
+
+**Offene Fragen an Patrick:**
+1. Welche Gerätevariante (12 oder 16 GB RAM)?
+2. Nur private Nutzung oder Weitergabe/Veröffentlichung? (entscheidet R4 und Unity-/Asset-Lizenzfragen)
+3. Entwicklungs-PC: Betriebssystem, GPU, sind Android Studio und Unity Hub installiert?
+4. Avatar-Asset: Kaufbudget / bevorzugte Quelle (Character Creator, MetaHuman, Auftragsarbeit)?
+5. Soll die Cloud-Umgebung Zugriff auf Google Maven bekommen (Netzwerk-Einstellung der Umgebung), oder laufen Android-Builds ausschließlich lokal?
+
+## 11. Konkreter Umsetzungsplan Phase 2 (Android-Grundgerüst und lokale KI)
+
+| Schritt | Inhalt | Abnahme |
+|---|---|---|
+| 2.1 | Gradle-Multimodul-Skelett (`app`, `core:*`, `ai:engine-api`, `ai:prompt`, `ai:response-parser`, `bench`), Version Catalog, Lint/Detekt, Manifest-Check-Task (kein `INTERNET`) | Build grün auf Patricks PC; Manifest-Check schlägt bei absichtlich eingefügtem `INTERNET` fehl |
+| 2.2 | Compose-Grundgerüst: Navigation, Dark-Theme, Home (Avatar-Platzhalter), Chat, Modelle, Datenschutz-Seite; Fehler-/Ladezustände | App startet ohne Modell kontrolliert mit verständlichem Hinweis |
+| 2.3 | Modellverwaltung: Import über SAF, SHA-256-Prüfung, Registry (Datei/JSON, DB folgt in Phase 4), Aktivieren/Entfernen | Import einer `.litertlm`-/`.gguf`-Datei funktioniert offline; falsche Prüfsumme wird abgelehnt |
+| 2.4 | `LlmEngine`-Interface + LiteRT-LM-Implementierung (GPU, CPU-Fallback), Streaming in den Chat, Abbrechen | Deutsches Gespräch im Flugmodus, Token erscheinen gestreamt, UI bleibt flüssig |
+| 2.5 | `bench`: Hardware-Profil + B0/B1/B2 für LiteRT-LM (Gemma 4 E4B, Qwen3.5-4B) | Messwerte mit Rohdaten in `PERFORMANCE_REPORT.md` |
+| 2.6 | llama.cpp-Implementierung (NDK, OpenCL) mit Qwen3-4B-Instruct-2507 Q4_K_M; B2/B3 für alle Kandidaten | A/B-Tabelle; ADR-002/003 auf „angenommen" |
+| 2.7 | Deutsch-Testset (40 Prompts) + Blindbewertung | Ergebnis in `TEST_REPORT.md` |
+| 2.8 | Unit-Tests: Parser-Grundlagen, Prompt-Budget, Engine-Fakes; Instrumented: Offline-Start, Socket-Test | Tests grün, keine deaktivierten Tests |
+
+Nicht in Phase 2: Persönlichkeit, Beziehungsmodul, Gedächtnis-DB, Audio, Unity (gemäß Roadmap). Ein früher, separater **Unity-UaaL-Spike** (leere URP-Szene in Test-App, nur Messung B4) wird empfohlen, weil R1/R9 die Architektur am stärksten beeinflussen – nur nach Freigabe.
+
+## Roadmap Phasen 3–9 (Kurzfassung)
+
+- **Phase 3:** Persönlichkeitsprofil, strukturierte Ausgabe/Validierung, Konsistenztests **+ §14: Beziehungszustände, Consent-Zustandsmaschine, InteractionPolicy (inkl. Tests 1–6, 9)**
+- **Phase 4:** DB-Schema, Migrationen, FTS5, Embeddings, Extraktion, Zusammenfassungen, Löschung **+ §14: getrennte Präferenzspeicherung (Tests 7, 8)**
+- **Phase 5:** STT/TTS/VAD, Stimmenauswahl, Barge-in, Berechtigungen
+- **Phase 6:** Unity-Projekt, Avatar, Rig/Blend Shapes, Protokoll **+ §14: nicht explizite Ausdrücke/Gesten, Positivliste (Test 10)**
+- **Phase 7:** Emotionszuordnung, Blickkontakt, Viseme, Audio-Sync **+ §14: Ausdruck-Sprache-Sync**
+- **Phase 8:** Gerätebenchmark, Optimierung, Verschlüsselung, Netzwerkprüfung, Langzeittest **+ §14: Datenschutz-, Grenz- und Missbrauchstests (Tests 11, 12, Red-Team)**
+- **Phase 9:** Release-Build, Erstinstallation, Modellinstallation, Backup/Restore, Doku
+
+## Abnahme Phase 1 – Selbsteinschätzung
+
+- Architektur nachvollziehbar dokumentiert: **ja**
+- Kritische Risiken untersucht: **auf Basis offizieller Quellen ja; Gerätemessungen fehlen naturgemäß** (Phase 2)
+- Technologieentscheidungen begründet: **ja, als „vorläufig" wo Messungen ausstehen**
+- Offene Punkte ausdrücklich aufgeführt: **ja** (oben, sowie je Dokument)
+
+## Geänderte / neue Dateien
+
+`README.md`, `ARCHITECTURE.md`, `TECHNICAL_DECISIONS.md`, `AI_ENGINE.md`, `AUDIO_SYSTEM.md`, `AVATAR_SYSTEM.md`, `DATABASE_SCHEMA.md`, `RELATIONSHIP_ENGINE.md`, `PRIVACY_AND_SECURITY.md`, `PERFORMANCE_REPORT.md`, `TEST_REPORT.md`, `CHANGELOG.md`, `docs/PHASE1_REPORT.md`, `docs/LICENSES.md`, `docs/VERA_Master_Entwicklungsauftrag.md`, `schemas/vera_response.v1.schema.json`.
+
+## Hauptquellen
+
+- LiteRT-LM Overview & Android-Guide: https://developers.google.com/edge/litert-lm/overview · https://developers.google.com/edge/litert-lm/android
+- LiteRT Qualcomm-NPU-Blog (24.11.2025): https://developers.googleblog.com/en/unlocking-peak-performance-on-qualcomm-npu-with-litert/
+- llama.cpp OpenCL-Backend: https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENCL.md
+- Qwen3-4B-Instruct-2507: https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+- LiteRT-Community Qwen3.5-4B: https://huggingface.co/litert-community/Qwen3.5-4B
+- Gemma 4 auf LiteRT-LM: https://developers.google.com/edge/litert-lm/models/gemma-4
+- OPPO Find X9 Ultra Spezifikationen: https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+- Unity as a Library (6000.3): https://docs.unity.com/en-us/engine/6000.3/manual/platform-specific/cross-platform-features/unityasa-library
+- Unity Pricing: https://unity.com/products/pricing-updates
+- sherpa-onnx: https://github.com/k2-fsa/sherpa-onnx
+- Piper-Stimmen (de_DE): https://huggingface.co/rhasspy/piper-voices
+- Parakeet TDT 0.6B v3: https://huggingface.co/OpenASR/parakeet-tdt-0.6b-v3
+- Room + FTS5 / BundledSQLiteDriver: https://developer.android.com/reference/androidx/sqlite/driver/bundled/BundledSQLiteDriver

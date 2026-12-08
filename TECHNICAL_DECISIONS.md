@@ -1,0 +1,61 @@
+# TECHNICAL_DECISIONS.md – Architekturentscheidungen (ADR)
+
+Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angenommen** · **verworfen**
+
+---
+
+## ADR-001 Android-App in Kotlin + Jetpack Compose, MVVM/Clean, Gradle-Multimodul
+- **Status:** angenommen
+- **Kontext:** Auftrag §4.1; jede Komponente separat testbar.
+- **Entscheidung:** Kotlin, Compose, Coroutines/Flow, Multimodul-Gradle wie in `ARCHITECTURE.md` §4. DI: Hilt (Alternative: manuell, falls Build-Zeit stört).
+- **Alternativen:** Flutter/React Native (verworfen: native Bibliotheken für LLM/Audio/Unity sind Kotlin/JNI-nah).
+- **Auswirkungen:** Tests je Modul; Abweichung von der vorgeschlagenen Ordnerstruktur (Tests im Modul).
+
+## ADR-002 LLM-Runtime hinter `LlmEngine`; LiteRT-LM zuerst, llama.cpp als A/B-Kandidat
+- **Status:** vorläufig
+- **Kontext:** Auftrag §4.2 verlangt Vergleich und Entscheidung nach realer Leistung.
+- **Entscheidung:** Beide Runtimes werden als Implementierung angebunden. LiteRT-LM zuerst (Maven-AAR, Kotlin-Flow, GPU/NPU-Pfad, Apache-2.0). llama.cpp (MIT, GGUF, Grammatik-Erzwingung) als Zweitimplementierung. Endgültige Wahl nach B2/B3 anhand der Kriterien in `AI_ENGINE.md` §2.
+- **Alternativen:** Qualcomm GenieX/QAIRT (NPU, Qwen3-4B-Instruct-2507 in AI Hub gelistet, aber für Galaxy-Varianten und mit eigenen Nutzungsbedingungen; proprietäres SDK) – zurückgestellt. MLC-LLM – nicht vertieft.
+- **Auswirkungen:** Etwas Mehraufwand in Phase 2, dafür keine Fehlentscheidung auf Basis von Marketingangaben.
+
+## ADR-003 Modell: Qwen3-4B-Instruct-2507 als Primärkandidat, Gemma 4 E4B und Qwen3.5-4B als gleichwertige Testkandidaten
+- **Status:** vorläufig
+- **Kontext:** Auftrag nennt Qwen3 4B Instruct; seitdem sind Gemma 4 (April 2026, Apache-2.0, offiziell in LiteRT-LM) und Qwen3.5 (März 2026, Apache-2.0) erschienen.
+- **Entscheidung:** Alle drei werden im Deutsch-Testset und B2 verglichen; Fallbacks Gemma 4 E2B, Qwen3-1.7B/Qwen3.5-2B. Thinking-Varianten ausgeschlossen.
+- **Auswirkungen:** Modellwahl ist Konfiguration, nicht Code (Modellverwaltung).
+
+## ADR-004 Strukturierte Antwort als JSON mit Zuständen vor dem Text
+- **Status:** angenommen (Format), vorläufig (Erzwingungsmethode)
+- **Entscheidung:** `schemas/vera_response.v1.schema.json`; Zustandsfelder zuerst, `text` zuletzt → Streaming möglich. Validierung lokal, unbekannte Werte → Default. Grammatik-Erzwingung wo verfügbar.
+- **Alternativen:** Getrennter zweiter LLM-Aufruf zur Emotionsklassifikation (verworfen: doppelte Latenz/Last); Tag-Zeile vor Text (Reserve, falls JSON die Textqualität messbar senkt).
+
+## ADR-005 Consent-Manager deterministisch und vorrangig; Modell kann nie hochstufen
+- **Status:** angenommen
+- **Kontext:** Auftrag §14.3/§14.6.
+- **Entscheidung:** Zustandsmaschine in reinem Kotlin ohne LLM-Beteiligung; Hochstufung nur über `UiSource`-Ereignisse; Stoppbefehle vor dem LLM; Grants nur im Speicher. Details `RELATIONSHIP_ENGINE.md`.
+- **Auswirkungen:** Vollständig unit-testbar (Property-Tests).
+
+## ADR-006 Audio über sherpa-onnx (VAD + STT + TTS)
+- **Status:** vorläufig
+- **Entscheidung:** Ein Framework (Apache-2.0) für alles; STT-Modell nach B6 (Whisper vs. Parakeet v3); TTS-Stimme nach Hörtest.
+- **Alternativen:** whisper.cpp + separates Piper (zwei native Stacks); Android-System-TTS (verworfen als Primärlösung).
+- **Risiko:** espeak-ng GPL-3.0; keine hochwertige freie weibliche deutsche Piper-Stimme (siehe `AUDIO_SYSTEM.md`).
+
+## ADR-007 Avatar mit Unity 6 LTS + URP als Library, Vollbild mit Compose-Overlay
+- **Status:** vorläufig
+- **Entscheidung:** UaaL gemäß offizieller Einschränkung „nur Vollbild"; Compose-Overlay; versioniertes JSON-Protokoll über `UnitySendMessage`/`AndroidJavaProxy`.
+- **Alternativen:** Google Filament (Apache-2.0) als Plan B, falls Speicher/Thermik nicht reichen.
+
+## ADR-008 SQLite/Room mit FTS5, Vektoren als BLOB + Brute-Force
+- **Status:** vorläufig
+- **Entscheidung:** Room; FTS5 erfordert eigene SQLite-Variante (Bundled oder SQLCipher); Vektorsuche zuerst Brute-Force (256 Dim.), `sqlite-vec` nur bei Bedarf.
+- **Offen:** Kombination SQLCipher + FTS5 + Room-Driver-API (Spike Phase 4).
+
+## ADR-009 Kein In-App-Download; Modellimport über Datei
+- **Status:** angenommen
+- **Entscheidung:** Modelle/Stimmen per PC/USB kopieren, Import über SAF mit SHA-256-Prüfung. Dadurch keine `INTERNET`-Berechtigung nötig.
+
+## ADR-010 Entwicklungs- und Build-Umgebung
+- **Status:** vorläufig
+- **Kontext:** In der Cloud-Umgebung dieses Projekts fehlen Android-SDK/NDK/Unity, und `dl.google.com` (Google Maven, SDK-Downloads) ist durch die Netzwerk-Richtlinie blockiert.
+- **Entscheidung:** Android-Builds, Gerätetests und Unity laufen auf Patricks PC (Android Studio + Unity Hub). Die Cloud-Umgebung wird für Doku, reine Kotlin/JVM-Module und Unit-Tests genutzt; optional wird die Netzwerk-Richtlinie um Google Maven erweitert.

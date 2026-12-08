@@ -1,0 +1,43 @@
+# PRIVACY_AND_SECURITY.md – Offline- und Datenschutzkonzept
+
+Stand: 2026-12-08 · Phase 1 (Konzept, nicht implementiert, nichts geprüft am Gerät)
+
+## 1. Ziele
+
+Alle Kernfunktionen im Flugmodus; nachweislich keine Netzwerkkommunikation im Release; persönliche Daten nur verschlüsselt und nur lokal; keine Telemetrie, Werbung, Crash-Reporter oder Cloud-Backups.
+
+## 2. Maßnahmen
+
+| Bereich | Maßnahme |
+|---|---|
+| Manifest | Keine `INTERNET`-, `ACCESS_NETWORK_STATE`-, Standort-, Kontakt-Berechtigungen. `RECORD_AUDIO` nur zur Laufzeit beim ersten Aktivieren des Sprachmodus. Keine Kamera-Berechtigung in v1. |
+| Gemergtes Manifest | CI-/Gradle-Task prüft `build/intermediates/merged_manifests/release/**/AndroidManifest.xml`; Build schlägt fehl, wenn `INTERNET` o. ä. von einer Bibliothek (Unity, LiteRT-LM, sherpa-onnx …) eingebracht wird. Ggf. `tools:node="remove"` – nur mit dokumentierter Prüfung, dass die Bibliothek ohne Netzwerk funktioniert. |
+| Abhängigkeiten | Positivliste in `gradle/libs.versions.toml`; Lizenz- und Berechtigungsprüfung je Bibliothek (siehe `docs/LICENSES.md`); Gradle Dependency Verification (Checksummen). Keine Firebase/Play-Services-Analytics. |
+| Backup | `android:allowBackup="false"`, `dataExtractionRules` schließt alles von Cloud-Backup und Gerätetransfer aus. Eigene lokale, verschlüsselte Backup-Datei (Export via SAF an einen vom Nutzer gewählten Ort). |
+| Datenbank | SQLCipher (AES-256) oder gleichwertig; DB-Schlüssel zufällig, mit Android-Keystore-Schlüssel gewrappt; optional Gerätesperre als Voraussetzung. |
+| Dateien | Modelle in `filesDir/models` (nicht verschlüsselt, keine personenbezogenen Daten, SHA-256-geprüft); Nutzerdaten nur in DB / `noBackupFilesDir`. Keine Dateien im öffentlichen Speicher. |
+| Modell-Installation | Import per Storage Access Framework (Datei vom PC per USB kopiert), Prüfsumme gegen mitgeliefertes Manifest. Kein In-App-Download im Release (falls später gewünscht: separater, optionaler Build-Flavor). |
+| Logging | Eigene Logger-Fassade mit Redaktion: niemals Nachrichteninhalte, Erinnerungen, Präferenzen oder Transkripte loggen; Release: nur Fehlercodes, lokal, rotierend, löschbar. Kein Crash-Reporter. |
+| Benachrichtigungen | Keine Inhaltsvorschau auf dem Sperrbildschirm (`VISIBILITY_SECRET`), keine intimen Inhalte in Benachrichtigungen (§14.8). |
+| Bildschirm | Optional `FLAG_SECURE` (keine Screenshots/Recents-Vorschau) – Einstellung. |
+| Unity | „Internet Access" = Auto, Unity Analytics/Cloud Diagnostics aus, Manifest-Prüfung wie oben. |
+| WebViews | Keine. |
+
+## 3. Nachweis „keine Netzwerkkommunikation"
+
+Eine fehlende `INTERNET`-Berechtigung allein reicht laut Auftrag nicht. Geplante Prüfungen:
+
+1. **Statisch:** Manifest-Check (oben); Scan der APK (DEX + `.so`) nach Netzwerk-APIs/Symbolen (`java.net.*`, `okhttp`, `socket`, `connect`, `getaddrinfo`) mit Bericht pro Bibliothek – Treffer werden begründet oder entfernt.
+2. **Laufzeit (Instrumented Test):** Versuch, einen Socket zu öffnen, muss mit `SecurityException`/`EACCES` scheitern (beweist fehlende Berechtigung zur Laufzeit).
+3. **Gerätebeobachtung:** Ganzer Testlauf (Gesamttests 1–16) mit aktivem Netzwerk *und* Beobachtung: `adb shell dumpsys netstats detail` (UID-Traffic der App vor/nach = 0 Bytes) sowie optional PCAPdroid (lokales VPN, ohne Root) zur Paketaufzeichnung.
+4. **Flugmodus-Suite:** Gesamttests im Flugmodus.
+
+## 4. Datenkontrolle für Nutzer
+
+Einsehen, Korrigieren, Löschen einzelner Erinnerungen/Präferenzen; „Alles löschen" (DB + Schlüssel verwerfen = kryptografische Löschung); verschlüsseltes Backup/Restore mit Nutzer-Passphrase.
+
+## 5. Offene Punkte
+
+- [ ] Manifeste der AARs (LiteRT-LM, sherpa-onnx, Unity-Export) prüfen – aus der Cloud-Umgebung nicht möglich, da Google Maven blockiert ist
+- [ ] Hardware-Keystore (StrongBox?) auf dem Find X9 Ultra prüfen
+- [ ] Verhalten von ColorOS-eigenen Backup-/Cloud-Diensten gegenüber `allowBackup=false` prüfen
