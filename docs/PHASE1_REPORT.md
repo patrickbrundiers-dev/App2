@@ -12,6 +12,40 @@ Datum: 2026-12-08 · Grundlage: `docs/VERA_Master_Entwicklungsauftrag.md` (Versi
 
 Die Abschnitte 4, 8, 10 und 11 unten sind entsprechend angepasst.
 
+## Aktualisierung 2 (2026-12-08): Auftragsfassung mit §15 Produktanalyse
+
+Die neue Fassung ergänzt Charaktereditor, User Persona, Gesprächsarten und Chat-Verzweigung, Mood Control, proaktive Interaktion, Gedächtnis 2.0, Voice Notes, Media Studio, lokale Bild- und Videoerzeugung sowie eine Ressourcenanzeige. Patricks Entscheidungen (oben) gehen vor. Die genannten Fremdprodukte dienen nur als Kontext.
+
+**Ergebnisse der Konsolidierung** (Details: [`docs/PRODUCT_REQUIREMENTS.md`](PRODUCT_REQUIREMENTS.md)):
+- **15 Überschneidungen und Widersprüche aufgelöst (K1–K15).** Die wichtigsten: 3D-Avatar und „Avatar-Screenshots" werden durch Ausdrucks- und Szenenbilder ersetzt. „Modus" hatte vier Bedeutungen und ist jetzt auf sechs unabhängige Achsen verteilt (ADR-013). Es gibt jetzt eine Gedächtnis-Taxonomie statt drei und drei klar getrennte Präferenzspeicher.
+- **Datenmodell ab v1 zukunftsfest:** `character_id` überall sowie Branch-Baum für Verzweigungen (ADR-014); Gedächtnis 2.0 mit allen Pflichtfeldern aus §15.8, Konflikt- und Veraltungsstatus (`DATABASE_SCHEMA.md`).
+- **Neue Planungsdokumente:** [`CONVERSATION_AND_CHARACTERS.md`](../CONVERSATION_AND_CHARACTERS.md) (Editor, Persona, Arten, Branches, Mood, Proaktivität) und ein Media-Studio-Abschnitt in [`AVATAR_SYSTEM.md`](../AVATAR_SYSTEM.md).
+- **Bildgenerierung (P2):** SD1.5 quantisiert ist auf Snapdragon-Geräten grundsätzlich lauffähig (Qualcomm AI Hub, ca. 1 GB, OpenRAIL-M). Für das Find X9 Ultra fehlt aber jeder Nachweis. Die Bildgenerierung kommt deshalb erst nach Benchmark B11 und läuft nie gleichzeitig mit dem LLM (ADR-015).
+- **Bild-zu-Video (P3):** Es gibt nur Forschungsergebnisse auf anderer Hardware (iPhone 16 Pro), die Lizenzen sind unklar. Die Funktion ist nicht im Umfang (ADR-016).
+- **Abnahmetests:** §10, §14.9 und §15.14 sind zu einer Liste zusammengeführt (`TEST_REPORT.md`).
+
+### Konsolidierte Roadmap (ersetzt §9, §14.10 und §15.15 sowie die Kurzfassung unten)
+
+| Phase | Inhalt | Abnahme (Auszug) |
+|---|---|---|
+| 2 | Gradle-Gerüst, lokale KI (LiteRT-LM, dann llama.cpp A/B), Streaming, Modellimport, Gesprächsarten-Grundlage (NORMAL/COMPANION/ROLEPLAY als Kontextvarianten), Avatarbild, Ressourcen-Grundwerte, erste Benchmarks | GT-1 bis GT-4 offline, deutsches Gespräch |
+| 3 | Charakterprofil und Editor (Export/Import, Volljährigkeit), Persona, Mood Control, Persönlichkeitsentwicklung, strukturierte Ausgabe, **§14** Consent/Policy | PRD-1, 3, 4, REL-1 bis 6, 9 |
+| 4 | Gedächtnis 2.0 (DB, FTS5, Embeddings, Extraktion, Konflikte), getrennte Charaktergedächtnisse, Chat-Verzweigung mit Branch-Isolation, §14-Präferenzen | GT-7, 8, PRD-2, 7, 8, 14, REL-7, 8 |
+| 5 | STT/TTS, Voice Notes, Live Voice mit Unterbrechung, Stimme pro Charakter | GT-9, PRD-5, 6 |
+| 6 | Ausdrucksbilder je Zustand, Szenen-/Outfit-Presets, Mediengalerie (verschlüsselt), §14-Ausdrücke | GT-10 (angepasst), PRD-9, 10, REL-10 |
+| 7 | Mood-zu-Ausdruck, Visem-Daten (ohne Darstellung), proaktive Impulse (Opt-in, Ruhezeiten, Limits) | PRD-11, 12 |
+| 8 | Gerätebenchmark komplett, Optimierung, Sicherheit/Netzwerkprüfung, Langzeittest, optionale Bildgenerierung nach B11, §14-Missbrauchstests | GT-11 bis 16, REL-11, 12, PRD-15 |
+| 9 | Release-Build, Erstinstallation, Modellinstallation, getrennte Backups/Restore, Doku | PRD-13, Gesamtabnahme |
+| später | 3D- oder 2D-animierter Avatar mit Lip-Sync, mehrere Charaktere in der Oberfläche, Bild-zu-Video | neu entscheiden |
+
+### Aktualisierter Plan für Phase 2
+
+Wie im Abschnitt 11 unten, ergänzt um:
+- 2.1: Die Datentypen aus ADR-013 (Achsen) und ADR-014 (`CharacterId`, `BranchId`) werden von Anfang an in `core:model` angelegt.
+- 2.2: Im Chat lässt sich die Gesprächsart wählen (NORMAL/COMPANION/ROLEPLAY mit einfachem Szenenfeld). Die Wahl beeinflusst vorerst nur den Prompt.
+- 2.5: Ein Bildschirm „Modelle & Ressourcen" zeigt Modellgröße, Ladezeit, tok/s und den Thermal-Status.
+- Eine **Vorarbeit** ist bereits erstellt, aber noch nicht eingecheckt (Gradle-Gerüst, `core:model`, `LlmEngine`, Streaming-Parser). Sie wird nach der Freigabe an die neuen Typen angepasst.
+
 ## 0. Bestandsaufnahme
 
 **Repository `patrickbrundiers-dev/App2`:** am 2026-12-08 angelegt, **leer** (kein Commit, kein Code, keine Lizenzdatei, Default-Branch `main`). Es gibt keinen vorhandenen Code, der berücksichtigt oder migriert werden müsste.

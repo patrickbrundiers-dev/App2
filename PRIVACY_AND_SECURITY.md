@@ -20,6 +20,10 @@ Alle Kernfunktionen im Flugmodus; nachweislich keine Netzwerkkommunikation im Re
 | Logging | Eigene Logger-Fassade mit Redaktion: niemals Nachrichteninhalte, Erinnerungen, Präferenzen oder Transkripte loggen; Release: nur Fehlercodes, lokal, rotierend, löschbar. Kein Crash-Reporter. |
 | Benachrichtigungen | Keine Inhaltsvorschau auf dem Sperrbildschirm (`VISIBILITY_SECRET`), keine intimen Inhalte in Benachrichtigungen (§14.8). |
 | Bildschirm | Optional `FLAG_SECURE` (keine Screenshots/Recents-Vorschau) – Einstellung. |
+| Medien | Bilder und Voice Notes in `filesDir/media`, verschlüsselt mit Jetpack-Security-/Tink-Streaming-AEAD (Schlüssel im Keystore). Kein MediaStore, also keine Sichtbarkeit in der System-Galerie. |
+| Proaktivität | Standardmäßig aus, `POST_NOTIFICATIONS` erst beim Aktivieren, Benachrichtigungen mit `VISIBILITY_SECRET`, nur Vorlagentexte. |
+| Getrennte Kontrolle (§15.13) | Profile, Persona, Erinnerungen, Medien und Chatverläufe sind je einzeln exportierbar und löschbar. Eine Löschung entfernt DB-Zeilen, FTS- und Vektoreinträge, Dateien und Caches (PRD-14). |
+| Downloads | Keine stillen Modell- oder Asset-Downloads; die App hat keine Netzwerkberechtigung. |
 | WebViews | Keine. |
 
 ## 3. Nachweis „keine Netzwerkkommunikation"

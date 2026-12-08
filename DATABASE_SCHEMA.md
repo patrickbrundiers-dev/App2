@@ -15,110 +15,191 @@ Stand: 2026-12-08 · Phase 1 (Entwurf v1, nicht implementiert)
 
 ## 2. Gedächtnisbereiche → Tabellen
 
-| Bereich (Auftrag §4.4) | Speicherung |
-|---|---|
-| Kurzzeit | nicht persistiert; letzte N `messages` + laufende Zusammenfassung |
-| Episodisch | `memories(kind='episode')` mit Zeitbezug |
-| Faktenwissen | `memories(kind='fact')` |
-| Vorlieben | `memories(kind='preference')` (allgemein) · intime/Interaktions-Präferenzen **getrennt** in `interaction_preferences` (§14.4) |
-| Gemeinsame fiktive Erlebnisse | `memories(kind='fiction')` |
-| Zusammenfassungen | `summaries` + `summary_sources` |
-
-Jede Erinnerung hat eine **Gewissheit**: `stated` (ausdrücklich gesagt), `inferred` (vermutet), `fictional` (innerhalb der Rolle) und einen **Status**: `proposed` (unbestätigt, wird nie als Tatsache in den Prompt gegeben), `confirmed`, `corrected`, `superseded`.
+Taxonomie und Zuordnung zu §4.4/§14.4/§15.8 siehe `docs/PRODUCT_REQUIREMENTS.md` §3. Grundregeln:
+- **Jede** Nutzer- und Gedächtniszeile trägt `character_id` (getrennte Gedächtnisse, PRD-2), ab Schema v1.
+- Gespräche sind **Bäume** aus Branches (Chat-Verzweigung, §15.7), ab Schema v1.
+- Erinnerungen haben `origin` (stated/inferred/fictional), `confidence` (0..1), `is_user_confirmed`, `status` und `scope` (global/branch).
+- Unbestätigte oder unsichere Erinnerungen gehen nie als Tatsache in den Prompt, sondern ausdrücklich markiert.
 
 ## 3. DDL-Entwurf (v1)
 
 ```sql
 CREATE TABLE schema_info (version INTEGER NOT NULL, migrated_at INTEGER NOT NULL);
 
-CREATE TABLE conversations (
-  id TEXT PRIMARY KEY, started_at INTEGER NOT NULL, ended_at INTEGER,
-  title TEXT, mode_max TEXT NOT NULL DEFAULT 'neutral'   -- höchster Modus der Sitzung (nur Info)
+-- Profile -------------------------------------------------------------------
+CREATE TABLE characters (
+  id TEXT PRIMARY KEY,
+  profile_json TEXT NOT NULL,              -- CharacterProfile (versioniert, siehe CONVERSATION_AND_CHARACTERS.md)
+  profile_version INTEGER NOT NULL,
+  age INTEGER NOT NULL CHECK (age >= 18),  -- doppelte Absicherung zur App-Validierung
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE personas (                    -- User Persona, nur vom Nutzer geschrieben
+  id TEXT PRIMARY KEY, persona_json TEXT NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE personality_state (           -- begrenzte Entwicklung je Charakter
+  character_id TEXT PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+  state_json TEXT NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE personality_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  trait TEXT NOT NULL, old_value REAL, new_value REAL, reason_code TEXT, at INTEGER NOT NULL
+);
+CREATE TABLE mood_settings (
+  character_id TEXT PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+  mood_style TEXT NOT NULL, updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE messages (
+-- Gespräche & Verzweigung ----------------------------------------------------
+CREATE TABLE conversations (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  persona_id TEXT REFERENCES personas(id) ON DELETE SET NULL,
+  title TEXT, started_at INTEGER NOT NULL, ended_at INTEGER
+);
+CREATE TABLE branches (
   id TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  parent_branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,  -- NULL = Hauptverlauf
+  fork_message_id TEXT,                     -- letzte übernommene Nachricht des Eltern-Branches
+  kind TEXT NOT NULL CHECK (kind IN ('normal','companion','roleplay')),
+  scene_json TEXT,                          -- Szenenkontext bei roleplay
+  title TEXT, archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE messages (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,                     -- Reihenfolge innerhalb des Branches
   role TEXT NOT NULL CHECK (role IN ('user','vera','system')),
   text TEXT NOT NULL,
-  emotion TEXT, expression TEXT, gesture TEXT, dialogue_mode TEXT,
-  exclude_from_memory INTEGER NOT NULL DEFAULT 0,      -- z. B. romantische/sinnliche Modi
-  created_at INTEGER NOT NULL
+  emotion TEXT, expression TEXT, gesture TEXT, intimacy_level TEXT,
+  audio_media_id TEXT,                      -- Voice Note (optional)
+  exclude_from_memory INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  UNIQUE (branch_id, seq)
 );
-CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 CREATE VIRTUAL TABLE messages_fts USING fts5(text, content='messages', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
 
+-- Gedächtnis 2.0 (§15.8) ------------------------------------------------------
 CREATE TABLE memories (
-  id TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('episode','fact','preference','fiction')),
+  id TEXT PRIMARY KEY,                                   -- memory_id
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  persona_id TEXT REFERENCES personas(id) ON DELETE SET NULL,   -- user_id / lokale Profilkennung
+  memory_type TEXT NOT NULL CHECK (memory_type IN
+    ('user_fact','user_preference','event','project','conversation_ref','character_knowledge','story_event')),
   content TEXT NOT NULL,
-  certainty TEXT NOT NULL CHECK (certainty IN ('stated','inferred','fictional')),
-  status TEXT NOT NULL CHECK (status IN ('proposed','confirmed','corrected','superseded')),
-  importance REAL NOT NULL DEFAULT 0.5,                -- 0..1
-  event_time INTEGER,                                  -- worauf sich die Erinnerung bezieht
-  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('stated','inferred','fictional')),
+  confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+  sensitivity TEXT NOT NULL CHECK (sensitivity IN ('normal','sensitive')),
+  is_user_confirmed INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('active','corrected','outdated','contradicted')),
+  scope TEXT NOT NULL CHECK (scope IN ('global','branch')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,     -- Pflicht bei scope='branch'
+  source_conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+  source_message_from TEXT, source_message_to TEXT,             -- Quellenbereich
+  event_time INTEGER,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_confirmed_at INTEGER,
   last_used_at INTEGER, use_count INTEGER NOT NULL DEFAULT 0,
-  supersedes_id TEXT REFERENCES memories(id),
-  content_hash TEXT NOT NULL                           -- Dubletten-Vorprüfung
+  importance REAL NOT NULL DEFAULT 0.5,
+  supersedes_id TEXT REFERENCES memories(id) ON DELETE SET NULL,
+  content_hash TEXT NOT NULL,
+  CHECK (scope = 'global' OR branch_id IS NOT NULL),
+  CHECK (memory_type <> 'story_event' OR (scope = 'branch' AND origin = 'fictional'))
 );
+CREATE INDEX idx_memories_char ON memories(character_id, status, memory_type);
 CREATE VIRTUAL TABLE memories_fts USING fts5(content, content='memories', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
 
-CREATE TABLE memory_sources (                          -- Herkunft: aus welcher Nachricht
-  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
-  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-  PRIMARY KEY (memory_id, message_id)
+CREATE TABLE memory_conflicts (                          -- Widersprüche werden markiert, nie still gemerged
+  memory_a TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  memory_b TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  detected_at INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (memory_a, memory_b)
 );
 
 CREATE TABLE embeddings (
-  owner_type TEXT NOT NULL CHECK (owner_type IN ('memory','summary','preference')),
-  owner_id TEXT NOT NULL,
+  owner_type TEXT NOT NULL CHECK (owner_type IN ('memory','summary','preference','message','media')),
+  owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
   model_id TEXT NOT NULL, dim INTEGER NOT NULL, vector BLOB NOT NULL,
   PRIMARY KEY (owner_type, owner_id, model_id)
 );
 
 CREATE TABLE summaries (
-  id TEXT PRIMARY KEY, conversation_id TEXT REFERENCES conversations(id) ON DELETE CASCADE,
-  level INTEGER NOT NULL,                              -- 0=Sitzung, 1=Woche, 2=Monat
-  content TEXT NOT NULL, period_start INTEGER, period_end INTEGER,
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,
+  level INTEGER NOT NULL, content TEXT NOT NULL,
+  period_start INTEGER, period_end INTEGER,
   needs_rebuild INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
 );
-CREATE TABLE summary_sources (                         -- für saubere Löschung
+CREATE TABLE summary_sources (
   summary_id TEXT NOT NULL REFERENCES summaries(id) ON DELETE CASCADE,
   source_type TEXT NOT NULL CHECK (source_type IN ('message','memory','preference','summary')),
   source_id TEXT NOT NULL,
   PRIMARY KEY (summary_id, source_type, source_id)
 );
 
--- Persönlichkeit
-CREATE TABLE personality_profile (id INTEGER PRIMARY KEY CHECK (id=1), profile_json TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE personality_state  (id INTEGER PRIMARY KEY CHECK (id=1), state_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE personality_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, trait TEXT NOT NULL, old_value REAL, new_value REAL, reason TEXT, at INTEGER NOT NULL);
-
--- Beziehung (Auftrag §14, getrennt vom Chatverlauf)
+-- Beziehung (§14) – getrennt vom Chatverlauf ----------------------------------
 CREATE TABLE interaction_preferences (
   id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
   category TEXT NOT NULL CHECK (category IN ('style','flirt_level','romantic_topics','blocked_topics','address','avatar_expressiveness','romance_enabled')),
   value_json TEXT NOT NULL,
   sensitivity TEXT NOT NULL CHECK (sensitivity IN ('normal','sensitive')),
   status TEXT NOT NULL CHECK (status IN ('proposed','confirmed')),
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
-CREATE TABLE boundaries (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('blocked_topic','stop_phrase','custom_rule')), value TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE consent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, from_mode TEXT NOT NULL, to_mode TEXT NOT NULL, event TEXT NOT NULL, at INTEGER NOT NULL); -- ohne Inhalte
+CREATE TABLE boundaries (id TEXT PRIMARY KEY, character_id TEXT REFERENCES characters(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('blocked_topic','stop_phrase','custom_rule')), value TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE consent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, character_id TEXT NOT NULL, from_level TEXT NOT NULL, to_level TEXT NOT NULL, event TEXT NOT NULL, at INTEGER NOT NULL); -- ohne Inhalte
 
--- Verwaltung
-CREATE TABLE models (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('llm','stt','tts','embedding','vad')), name TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL, license TEXT NOT NULL, installed_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 0);
+-- Medien (§15.10, §15.11) ---------------------------------------------------------
+CREATE TABLE media (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('avatar_image','expression_image','scene_image','generated_image','voice_note','imported')),
+  file_path TEXT NOT NULL,                  -- app-intern, verschlüsselt (siehe PRIVACY_AND_SECURITY.md)
+  mime TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+  expression TEXT, preset_id TEXT,          -- Zuordnung zu Ausdruck/Szenen-Preset
+  generator_json TEXT,                      -- bei generated_image: Modell, Parameter (ohne Prompt-Inhalte im Log)
+  favorite INTEGER NOT NULL DEFAULT 0,
+  source_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE media_tags (media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE, tag TEXT NOT NULL, PRIMARY KEY (media_id, tag));
+CREATE TABLE scene_presets (id TEXT PRIMARY KEY, character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE, preset_json TEXT NOT NULL); -- Outfit, Umgebung, Licht, erlaubte Pose
+
+-- Proaktivität (§15.9) --------------------------------------------------------------
+CREATE TABLE proactive_rules (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('greeting','topic_reminder','scene_continuation')),
+  enabled INTEGER NOT NULL DEFAULT 0,
+  schedule_json TEXT NOT NULL, topic_memory_id TEXT REFERENCES memories(id) ON DELETE CASCADE
+);
+-- globale Grenzen (Ruhezeiten, Max./Tag) liegen in settings
+
+-- Verwaltung ----------------------------------------------------------------------
+CREATE TABLE models (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('llm','stt','tts','embedding','vad','imagegen')), name TEXT NOT NULL, file_path TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL, license TEXT NOT NULL, installed_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE resource_samples (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, value REAL NOT NULL, unit TEXT NOT NULL, model_id TEXT, at INTEGER NOT NULL); -- für Ressourcenanzeige §15.12
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 
+### Verlauf eines Branches lesen
+
+Rekursiv: Nachrichten des Eltern-Branches bis einschließlich `fork_message_id` (nach `seq`), danach die eigenen Nachrichten. Umgesetzt als rekursive CTE und mit Tests für drei Ebenen Tiefe abgesichert.
+
 ## 4. Abruf (Ranking)
 
-`score = 0,45·semantisch + 0,25·FTS(bm25 normiert) + 0,15·Wichtigkeit + 0,15·Aktualität(exp. Zerfall)` – Gewichte sind Startwerte und werden mit einem Abruf-Testset kalibriert. Nur `status IN ('confirmed','proposed')`; `proposed`/`inferred` werden im Prompt ausdrücklich als „unsicher" markiert, `fictional` als „im Rollenspiel".
+`score = 0,45·semantisch + 0,25·FTS(bm25 normiert) + 0,15·Wichtigkeit + 0,15·Aktualität(exp. Zerfall)` – Gewichte sind Startwerte und werden mit einem Abruf-Testset kalibriert. Filter: `character_id` = aktuelle Figur, `status='active'`, `scope='global'` oder `branch_id` ∈ Vorfahren des aktuellen Branches. Nicht bestätigte bzw. `inferred` Einträge werden im Prompt als „unsicher" markiert, `story_event` als „im Rollenspiel", und Einträge mit offenem Konflikt als „widersprüchlich, nachfragen".
 
 ## 5. Extraktion, Dubletten, Löschung
 
-- Extraktion nach jedem Zug asynchron per LLM-Prompt mit festem JSON-Ausgabeformat → immer `status='proposed'`. Bestätigung durch ausdrückliche Nutzeraussage oder UI.
-- Dubletten: `content_hash` (normalisiert) + Embedding-Ähnlichkeit > Schwellwert → Zusammenführen/`superseded`.
+- Extraktion nach jedem Zug asynchron per LLM-Prompt mit festem JSON-Ausgabeformat → immer `is_user_confirmed=0`. Bestätigung durch ausdrückliche Nutzeraussage oder UI (setzt `last_confirmed_at`). In ROLEPLAY-Branches nur `story_event`.
+- Korrektur: neue Erinnerung mit `supersedes_id`, alte → `status='corrected'`. Veraltung: zeitgebundene Einträge (`event_time`, `project`) → `outdated`.
+- Widerspruch: semantisch ähnlicher Eintrag mit gegensätzlicher Aussage → `memory_conflicts` + beide `contradicted`, Nutzer klärt.
+- Dubletten: `content_hash` (normalisiert) + Embedding-Ähnlichkeit > Schwellwert → Zusammenführen nur bei gleicher Aussage, sonst Konflikt.
+- Löschung einer Figur, eines Branches, eines Gesprächs oder eines Mediums entfernt per Kaskade alle abhängigen Zeilen inkl. `embeddings` (über `owner_id`-Bereinigung im selben Repository-Aufruf), Dateien und Caches (PRD-14).
 - **Löschung ist echt** (kein Soft-Delete für Nutzerinhalte): Zeile + FTS + Embeddings; `summaries` mit betroffenen `summary_sources` → `needs_rebuild=1` und werden vor der nächsten Nutzung neu erzeugt oder verworfen. Nach Löschung `PRAGMA secure_delete=ON` (SQLCipher) bzw. `VACUUM` im Wartungsjob.
 
 ## 6. Migrationen

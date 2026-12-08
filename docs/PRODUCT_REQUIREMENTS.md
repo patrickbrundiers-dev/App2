@@ -1,0 +1,94 @@
+# Konsolidierte Produktanforderungen (Auftrag §1–§15)
+
+Stand: 2026-12-08 · Grundlage: `docs/VERA_Master_Entwicklungsauftrag.md` (Fassung mit §14 und §15) plus Patricks Entscheidungen vom 2026-12-08.
+
+**Vorrangregel:** Patricks Entscheidungen gehen dem Auftragsdokument vor, wo es widerspricht:
+1. Unity verworfen; der Avatar ist vorerst ein **Bild** (ADR-011).
+2. Nur private Nutzung (ADR-012).
+3. Empfehlungen aus Phase 1 umsetzen.
+
+Die in §15 genannten Fremdprodukte dienen nur als Funktionskontext. Es wird nichts davon nachgebaut (weder Design noch Texte noch Inhalte), und ihre Marketingaussagen gelten nicht als technische Nachweise (§15.13).
+
+---
+
+## 1. Überschneidungen und Widersprüche
+
+| # | Thema | Fundstellen | Befund | Konsolidierung |
+|---|---|---|---|---|
+| K1 | 3D-Avatar | §4.5, §15.4 (P1), §15.10 („Screenshots des gerenderten Avatars"), §15.15 Phase 6/7 | Widerspricht Patricks Entscheidung | Avatar = Bild(er). „Avatar-Selfies" werden in der ersten Stufe zu **Ausdrucks- und Szenenbildern aus der lokalen Galerie**. 3D/Animation wird später neu entschieden. |
+| K2 | „Modi" in vier Bedeutungen | §4.3 Gesprächszustände, §14.2 Beziehungsmodi, §15.7 Chat-Modi, §15.9 Mood | Gleicher Begriff für verschiedene Dinge, und „Voice Mode" bzw. „Quiet Mode" sind gar keine Gesprächsmodi | Getrennt in **fünf voneinander unabhängige Achsen** (siehe §2) |
+| K3 | Gedächtnis-Taxonomie | §4.4 (6 Bereiche), §14.4 (Präferenzen), §15.8 (7 Typen + Pflichtfelder) | Überlappend, unterschiedliche Feldnamen | Eine Taxonomie, ein Feldsatz (siehe §3); `DATABASE_SCHEMA.md` v1 |
+| K4 | Präferenzen an drei Orten | §4.4 „Persönliche Vorlieben", §14.4 `preference_memory`, §15.3/15.5 User Persona | Unklar, was wo gespeichert ist und was löscht | Drei getrennte Speicher mit klaren Regeln (siehe §4) |
+| K5 | Persönlichkeit | §4.3 Profil, §15.6 Charaktereditor/Persönlichkeit, §15.9 Mood | Doppelte Definition | Ein `CharacterProfile` enthält die Persönlichkeit (Grundwerte). Davon getrennt: begrenzte Entwicklung (`PersonalityState`) und kurzfristige Stimmung (`MoodState`). Keine der beiden überschreibt das Profil. |
+| K6 | Gesprächsinitiative | §4.3 Persönlichkeitsmerkmal, §14.7 „keine voreingestellte intime Initiative", §15.9 proaktiv optional | Kein echter Widerspruch | *Im* Gespräch: Merkmal des Profils. *Außerhalb* (Benachrichtigungen): standardmäßig aus, nur mit Opt-in, niemals intime Inhalte |
+| K7 | Fiktive Inhalte | §4.4 „gemeinsame fiktive Erlebnisse", §15.7 Roleplay mit getrenntem Szenenkontext, §15.7 Branches | Wohin gehören Story-Erinnerungen? | `story_event` ist immer an Branch und Szene gebunden und wird nie als Tatsache verwendet |
+| K8 | Sprache | §4.7, §15.11 Voice 2.0, §15.3 Voice Notes/Live Voice | Doppelt | Ein Audio-Stack: Voice Notes und Live Voice teilen sich STT und TTS. Die Stimme gehört zum Charakterprofil (§15.11 „keine zufällige Stimme") |
+| K9 | Lip-Sync / Mimik | §4.8, §15.11, §15.15 Phase 7 | Mit Bild-Avatar nicht darstellbar | Visem-Daten werden erzeugt und getestet, die Darstellung folgt mit einem späteren animierten Avatar |
+| K10 | Ressourcen | §3/§7 Benchmark, §15.12 Ressourcenanzeige | Gleiche Messgrößen | Ein Messmodul (`:resources`) für den Benchmark und die In-App-Anzeige |
+| K11 | Roadmap | §9, §14.10, §15.15 | Drei Fassungen | Eine konsolidierte Roadmap (`docs/PHASE1_REPORT.md`) |
+| K12 | Mehrere Charaktere | §15.4 P3, aber §15.6 „Gedächtnis nicht vermischen" und Test §15.14-2 | Wenn `character_id` erst spät eingeführt wird, ist eine teure Migration nötig | `character_id` ist **ab Schema v1** Pflichtfeld. Die Oberfläche zeigt zunächst eine Figur. |
+| K13 | Chat-Verzweigung | §15.7 (P1) | Braucht ein Baum-Datenmodell | `branch_id` und `parent_branch_id` sind **ab Schema v1** enthalten. Die Verzweigungs-Oberfläche kommt später. |
+| K14 | Bildgenerierung vs. Avatarbild | §15.10 | Der Auftrag trennt beides selbst | Getrennte Module: `media` (Galerie, Import, Metadaten) und `imagegen` (optional, P2) |
+| K15 | Alter der Figuren | §4.5, §14, §15.6, §15.13 | Konsistent, braucht aber Durchsetzung | Pflichtfeld „volljährig" (Alter ≥ 18) im Editor. Ohne gültige Angabe sind Romantik- und Intimmodi technisch gesperrt. Eine Policy prüft zusätzlich Beschreibungstexte auf Minderjährigkeitsbezüge |
+
+## 2. Achsenmodell für „Modi" (ersetzt die uneinheitlichen Begriffe)
+
+| Achse | Werte | Wer setzt sie | Quelle |
+|---|---|---|---|
+| **ConversationKind** | `NORMAL` (Alltag, Fragen), `COMPANION` (Begleiterin-Stil), `ROLEPLAY` (Szene mit eigenem Szenenkontext) | Nutzer, pro Gespräch/Branch | §15.7 |
+| **IntimacyLevel** | `NEUTRAL`, `FRIENDLY`, `PLAYFUL_FLIRT`, `ROMANTIC`, `SENSUAL_NON_EXPLICIT`, `PAUSED` | nur ConsentManager (UI-Aktion), Modell schlägt höchstens vor | §14.2/§14.3 |
+| **MoodStyle** (langfristig, vom Nutzer gesetzt) | verspielt, ruhig, humorvoll, romantisch* … | Nutzer (Mood Control) | §15.9 Ebene 1 |
+| **MoodState** (kurzfristig) | entspricht `emotion` im Antwortschema | Modell (validiert) + Mood-Engine (geglättet) | §15.9 Ebene 2 |
+| **Channel** | `TEXT`, `VOICE_NOTE`, `LIVE_VOICE` | Nutzer | §15.7 „Voice Mode", §15.11 |
+| **ProactivityPolicy** | `OFF` (Standard, entspricht „Quiet Mode"), `SCHEDULED` mit Ruhezeiten und Limit | Nutzer | §15.7 „Quiet Mode", §15.9 |
+
+\* „romantisch" als MoodStyle ist nur wählbar, wenn der Romantikmodus (§14) aktiviert ist. Der MoodStyle erhöht nie das IntimacyLevel.
+
+## 3. Gedächtnis-Taxonomie (Gedächtnis 2.0)
+
+| Typ (`memory_type`) | entspricht | Herkunft (`origin`) | Bereich (`scope`) |
+|---|---|---|---|
+| `user_fact` | §4.4 Fakten, §15.8 bestätigte Nutzerfakten | stated / inferred | global (pro Charakter) |
+| `user_preference` | §4.4 Vorlieben, §15.8 Nutzerpräferenzen | stated / inferred | global |
+| `event` | §4.4 episodisch, §15.8 wichtige Ereignisse | stated | global |
+| `project` | §15.8 laufende Projekte/Vorhaben | stated | global |
+| `conversation_ref` | §15.8 Gesprächsreferenzen | – (Verweis) | global oder Branch |
+| `character_knowledge` | §15.8 Charakterwissen | Profil / Story | Charakter |
+| `story_event` | §4.4 fiktive Erlebnisse, §15.8 Story-Ereignisse | fictional | **immer Branch und Szene** |
+| (Zusammenfassungen) | §4.4 | abgeleitet | eigene Tabelle mit Quellenverfolgung |
+
+Pflichtfelder laut §15.8 sind vollständig abgebildet (`DATABASE_SCHEMA.md`). Zusätzlich gilt: `status` (`active`, `corrected`, `outdated`, `contradicted`), und Widersprüche werden als Paar markiert, nie still zusammengeführt.
+
+## 4. Präferenz- und Profilspeicher
+
+| Speicher | Inhalt | Wer schreibt | Löschen |
+|---|---|---|---|
+| **UserPersona** (`personas`) | Anrede, Interessen, Kommunikationsstil, freiwillige Angaben | nur Nutzer (Formular) | einzeln/gesamt, sofort wirksam |
+| **InteractionPreferences** (`interaction_preferences`, §14.4) | Flirtmaß, romantische und unerwünschte Themen, Ausdrucksweise | Nutzer; Vorschläge des Modells nur nach Bestätigung | einzeln/gesamt, inkl. abgeleiteter Daten |
+| **Gelernte Präferenzen** (`memories` mit Typ `user_preference`) | im Gespräch geäußerte Vorlieben | Extraktion → unbestätigt → Bestätigung | wie Erinnerungen |
+
+## 5. Priorisierte Funktionsliste (an Entscheidungen angepasst)
+
+| Prio | Funktion | Phase | Anmerkung |
+|---|---|---|---|
+| P0 | Lokaler Textdialog mit Streaming | 2 | |
+| P0 | Grundlegende Chat-Arten (NORMAL/COMPANION/ROLEPLAY) | 2 (Grundlage), 3 (Feinschliff) | §15.15 Phase 2 |
+| P0 | Charakterprofil + Editor, Export/Import | 3 | |
+| P0 | Mood Control (zwei Ebenen) | 3 | |
+| P0 | Langzeitgedächtnis 2.0 | 4 | |
+| P1 | User Persona | 3 | |
+| P1 | Chat-Verzweigung | 4 (Daten ab Phase 2) | |
+| P1 | Voice Notes, Live Voice | 5 | |
+| P1 | Avatarbild + Ausdrucksbilder | 2 (Bild), 6 (Ausdrücke) | statt 3D (K1) |
+| P1 | Lokale Mediengalerie | 6 | |
+| P1 | Ressourcenanzeige | 2 (Grundwerte), 8 (vollständig) | §15.12 |
+| P2 | Proaktive Impulse (Opt-in) | 7 | |
+| P2 | Lokale Bildgenerierung | 8, nur nach Gerätebenchmark | siehe `AVATAR_SYSTEM.md` §5 |
+| P2 | Outfit-/Umgebungs-Presets | 6 (als Bildvarianten) | |
+| P3 | Mehrere Charaktere (Oberfläche) | nach 9 | Datenmodell ab v1 |
+| P3 | Bild-zu-Video | nicht geplant | Forschungsergebnisse nur auf iPhone/Laborgeräten; erst nach Nachweis auf dem Find X9 Ultra |
+| – | 3D-Avatar, Lip-Sync-Darstellung | später neu entscheiden | Patricks Entscheidung |
+
+## 6. Abnahmetests (vereinigt)
+
+Gesamttests §10 (1–16), Beziehungsmodul §14.9 (1–12) und §15.14 (1–15) werden in `TEST_REPORT.md` als **eine** Liste mit IDs `GT-*`, `REL-*`, `PRD-*` geführt. Mit dem Bild-Avatar bedeutet GT-10 „Avatar synchronisiert animieren" vorerst: Das Ausdrucksbild wechselt passend zum validierten Zustand. PRD-9 „Avatar-Selfie" bedeutet vorerst, ein Ausdrucks- oder Szenenbild in der Galerie zu speichern und zu löschen.

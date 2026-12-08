@@ -68,3 +68,25 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 ## ADR-012 Nur private Nutzung
 - **Status:** angenommen (Patrick, 2026-12-08)
 - **Entscheidung:** Die App wird nicht weitergegeben. GPL-3.0-Komponenten (espeak-ng über sherpa-onnx) sind damit zulässig; bei späterer Weitergabe ist eine neue Lizenzbewertung nötig.
+
+## ADR-013 Modi als unabhängige Achsen
+- **Status:** angenommen
+- **Kontext:** Der Auftrag nutzt „Modus" in §4.3, §14, §15.7 und §15.9 für Verschiedenes.
+- **Entscheidung:** ConversationKind, IntimacyLevel, MoodStyle, MoodState, Channel und ProactivityPolicy sind getrennte Typen (`docs/PRODUCT_REQUIREMENTS.md` §2). Keine Achse kann eine andere hochstufen.
+
+## ADR-014 `character_id` und Branch-Modell ab Schema v1
+- **Status:** angenommen
+- **Kontext:** Mehrere Charaktere und die Chat-Verzweigung kommen erst später, ein Nachrüsten im Datenmodell wäre aber eine riskante Migration.
+- **Entscheidung:** Alle Daten tragen von Anfang an eine `character_id`, und Nachrichten gehören zu Branches. Die Oberfläche folgt später.
+
+## ADR-015 Lokale Bildgenerierung nur als optionales Modul nach Gerätebenchmark
+- **Status:** vorläufig (P2)
+- **Entscheidung:** Kandidat SD1.5 (quantisiert, NPU/GPU). LLM und Bildmodell werden nie gleichzeitig geladen. Die Freigabe erfolgt erst nach B11 auf dem Find X9 Ultra und nach der Lizenzprüfung (OpenRAIL-M, QNN).
+
+## ADR-016 Bild-zu-Video nicht im Umfang
+- **Status:** angenommen
+- **Begründung:** Es gibt keinen Nachweis auf dem Zielgerät. Die publizierten Ergebnisse stammen von anderer Hardware, und die Lizenzen sind unklar. Bei Bedarf wird zuerst eine Machbarkeitsstudie gemacht.
+
+## ADR-017 Medienverschlüsselung und kein MediaStore
+- **Status:** angenommen
+- **Entscheidung:** Alle Medien werden app-intern und verschlüsselt gespeichert und nur auf Wunsch exportiert.

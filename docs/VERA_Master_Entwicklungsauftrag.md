@@ -969,3 +969,507 @@ Persönlichkeit und Gedächtnis einzuplanen:
 In Phase 1 sind die Schnittstellen, Risiken, Datenmodelle und Tests für
 dieses Modul bereits mit zu planen. Die Implementierung erfolgt erst in
 den dafür vorgesehenen späteren Phasen.
+
+------------------------------------------------------------------------
+
+# 15. PRODUKTANALYSE UND PRODUKTVERBESSERUNG NACH CHATUP AI UND CANDY AI
+
+## 15.1 Ziel und Quellenlage
+
+Diese Ergänzung erweitert die bisherige VERA-Spezifikation um eine
+Produktanalyse der öffentlich sichtbaren Funktionen von:
+
+-   ChatUp AI -- AI-Girlfriend-Angebot unter `https://chatupe.com/`
+-   Candy AI -- Angebot unter `https://candy.ai/` und der öffentlich
+    zugänglichen Funktionsübersicht
+
+**Wichtige Namensklärung:** Unter „ChatUp" existieren mehrere
+unterschiedliche Produkte. Diese Analyse bezieht sich auf das
+AI-Girlfriend-Angebot `chatupe.com`, nicht auf die gleichnamige
+Produktivitäts-/Multi-Modell-Chat-App und nicht automatisch auf andere
+Apps mit ähnlichem Namen.
+
+Die Recherche basiert auf öffentlich verfügbaren Produkt- und
+Funktionsseiten. Marketingaussagen wie „merkt sich alles", „immer
+verfügbar", Nutzerzahlen, Bewertungen oder absolute
+Datenschutzversprechen sind nicht unabhängig verifiziert. Claude soll
+sie nicht als bewiesene technische Eigenschaften behandeln.
+
+Quellen: - ChatUp AI: https://chatupe.com/ - Candy AI:
+https://candy.ai/ - Candy AI Funktionsübersicht:
+https://www.candyaiweb.com/features/ - Candy AI Hilfezentrum:
+https://everai.zendesk.com/
+
+## 15.2 Erkenntnisse aus ChatUp AI
+
+Die öffentliche ChatUp-Seite bewirbt insbesondere:
+
+-   Auswahl aus einer Galerie erwachsener fiktiver Begleiterinnen
+-   unterschiedliche Charaktertypen und Gesprächsstile
+-   individuelle Anpassung von Name, Stil und Persönlichkeit
+-   Textgespräche
+-   Voice Notes
+-   persönliche, generierte Bilder beziehungsweise Selfies
+-   Langzeitgedächtnis
+-   Mood Control
+-   Gesprächsinitiative beziehungsweise die Möglichkeit, dass die Figur
+    ein Gespräch anstößt
+-   unterschiedliche kostenpflichtige Nutzungsstufen
+
+Die Seite bewirbt außerdem, dass die Begleiterin Details aus früheren
+Gesprächen aufgreift und ihren Stil anpasst. Die genaue interne
+Gedächtnisarchitektur und die tatsächliche Zuverlässigkeit dieser
+Funktion sind öffentlich nicht ausreichend dokumentiert.
+
+### Was VERA davon übernehmen soll
+
+1.  **Charaktergalerie:** Auch wenn VERA zunächst eine Hauptfigur hat,
+    soll eine spätere Galerie mit mehreren lokal installierbaren
+    Charakterprofilen möglich sein.
+2.  **Charaktereditor:** Name, Alter (nur eindeutig erwachsene Figuren),
+    Aussehen, Stimme, Persönlichkeit, Interessen, Gesprächsstil und
+    Begrüßung konfigurierbar machen.
+3.  **Voice Notes:** Kurze Audioantworten zusätzlich zum
+    Live-Sprachmodus anbieten.
+4.  **Persönliche Medien:** VERA soll optionale, lokal erzeugte
+    Avatar-Selfies beziehungsweise Szenenbilder bereitstellen können,
+    soweit das verwendete lokale Modell und die geltenden Grenzen dies
+    unterstützen.
+5.  **Mood Control:** Gesprächston und Ausdruck sollen direkt
+    einstellbar sein, ohne die grundlegende Persönlichkeit
+    unkontrolliert zu verändern.
+6.  **Gesprächsinitiative:** Freiwillig aktivierbare lokale Begrüßungen
+    und Erinnerungsimpulse ermöglichen. Keine häufigen oder
+    manipulativen Benachrichtigungen.
+7.  **Gedächtnisqualität:** Nicht nur Chatverläufe archivieren, sondern
+    strukturierte, nachvollziehbare Erinnerungen mit Quelle, Zeitpunkt
+    und Vertrauensstatus verwalten.
+
+## 15.3 Erkenntnisse aus Candy AI
+
+Die öffentlich beschriebenen Candy-AI-Funktionen umfassen:
+
+-   vorgefertigte und individuell erstellbare Charaktere
+-   unterschiedliche Chat- und Roleplay-Modi
+-   ein Benutzer-Persona-Profil mit Informationen über den Nutzer
+-   Klonen beziehungsweise Abzweigen eines Chats, um alternative
+    Gesprächsverläufe zu testen
+-   Textchat
+-   Voice Messages und Voice Calls (Calls laut Funktionsübersicht Beta)
+-   Bildgenerierung im Chat und in einem separaten Generator
+-   Bildsammlungen beziehungsweise Collections
+-   Bild-zu-Video-Workflows
+-   kurze, kuratierte Videoformate
+-   simulierte Live-Stream-Darstellung
+-   ausgewählte interaktive Video-/Live-Action-Funktionen
+-   Tokenverbrauch für bestimmte Medien- und Zusatzfunktionen
+
+Die Funktionsübersicht beschreibt ausdrücklich, dass Videos teilweise
+aus zuvor generierten Bildern abgeleitet werden. Voice Calls werden als
+Beta beschrieben. Medienfunktionen und bestimmte Charaktererstellungen
+können tokenpflichtig sein.
+
+### Was VERA davon übernehmen soll
+
+1.  **Multi-Mode-Chat:** Trennung zwischen normalem Alltagsgespräch und
+    freiem fiktionalem Story-/Roleplay-Modus.
+2.  **User Persona:** Ein vom Nutzer kontrolliertes Profil mit
+    bevorzugter Anrede, Interessen, Kommunikationsstil und freiwillig
+    hinterlegten Informationen.
+3.  **Chat-Verzweigung:** Eine Unterhaltung duplizieren und alternative
+    Storyverläufe ausprobieren, ohne den ursprünglichen Verlauf zu
+    verändern.
+4.  **Voice Messages:** Kurze lokal erzeugte Audioantworten.
+5.  **Live Voice:** Kontinuierlicher Sprachdialog mit Unterbrechung,
+    Sprecherwechsel und Avatarreaktionen.
+6.  **Media Collection:** Lokale Galerie für generierte und manuell
+    gespeicherte Bilder, Audio und Clips.
+7.  **Image-to-Video als spätere Option:** Zuerst Bildgenerierung und
+    statische Avatar-Szenen; Video erst nach einem eigenen Hardware- und
+    Modellbenchmark.
+8.  **Szenensteuerung:** Charakter, Outfit, Umgebung, Beleuchtung und
+    erlaubte Pose als strukturierte Presets verwalten.
+9.  **Modell- und Medienkontingent lokal:** Keine Tokenabrechnung.
+    Stattdessen Anzeige von Speicherbedarf, Rechenzeit, Akku- und
+    Temperaturbelastung.
+
+## 15.4 Produktentscheidung: Was VERA besser machen soll
+
+VERA soll nicht versuchen, jede cloudbasierte Candy-Funktion sofort auf
+einem Smartphone nachzubauen. Der entscheidende Vorteil ist lokale
+Datenkontrolle und die Abwesenheit laufender API- und Tokenkosten.
+
+Die Prioritäten lauten:
+
+  -----------------------------------------------------------------------
+  Priorität               Funktion                VERA-Ansatz
+  ----------------------- ----------------------- -----------------------
+  P0                      Lokaler Textdialog      Muss zuverlässig
+                                                  offline funktionieren
+
+  P0                      Charakterprofil         Vollständig
+                                                  konfigurierbar und
+                                                  exportierbar
+
+  P0                      Langzeitgedächtnis      Strukturiert, prüfbar,
+                                                  korrigierbar
+
+  P0                      Mood Control            Direkte Einstellung und
+                                                  begrenzte
+                                                  Zustandsmaschine
+
+  P1                      Voice Notes             Lokale TTS-Ausgabe als
+                                                  Audio speichern
+
+  P1                      Live Voice              Offline-STT/TTS mit
+                                                  Unterbrechung
+
+  P1                      3D-Avatar               Live gerendert, Mimik
+                                                  und Gestik
+
+  P1                      Chat-Verzweigung        Gespräche kopieren und
+                                                  alternative Verläufe
+                                                  erstellen
+
+  P1                      Persona-Profil          Nutzer kontrolliert
+                                                  alle gespeicherten
+                                                  Angaben
+
+  P1                      Lokale Mediengalerie    Bilder und Audio
+                                                  verwalten
+
+  P2                      Lokale Bildgenerierung  Optionales, separat
+                                                  ladbares Modell
+
+  P2                      Avatar-Outfits und      Asset-basierte
+                          Umgebungen              Varianten
+
+  P3                      Bild-zu-Video           Nur nach
+                                                  Machbarkeitsnachweis
+                                                  auf Zielhardware
+
+  P3                      Mehrere Charaktere      Mehrere unabhängige
+                                                  Profile und
+                                                  Gedächtnisse
+  -----------------------------------------------------------------------
+
+## 15.5 Neue Module und Änderungen an der Architektur
+
+Erweitere die bestehende Projektstruktur um:
+
+``` text
+VERA/
+├── companion-profile/
+│   ├── character-definition/
+│   ├── appearance-profile/
+│   ├── voice-profile/
+│   ├── personality-profile/
+│   └── profile-import-export/
+├── user-persona/
+│   ├── user-profile/
+│   ├── preference-settings/
+│   └── privacy-controls/
+├── conversation/
+│   ├── chat-modes/
+│   ├── roleplay-mode/
+│   ├── conversation-branching/
+│   ├── conversation-search/
+│   └── conversation-export/
+├── mood-engine/
+│   ├── mood-state/
+│   ├── mood-controls/
+│   └── expression-mapping/
+├── proactive-interaction/
+│   ├── local-scheduler/
+│   ├── notification-policy/
+│   └── user-consent/
+├── media-studio/
+│   ├── local-image-generation/
+│   ├── avatar-selfies/
+│   ├── media-collection/
+│   ├── scene-presets/
+│   └── optional-video/
+└── voice/
+    ├── voice-notes/
+    ├── live-conversation/
+    ├── interruption-manager/
+    └── audio-history/
+```
+
+Die Module sind Vorschläge. Claude muss sie mit der tatsächlichen
+Repository-Struktur und der gewählten Architektur abgleichen, bevor neue
+Verzeichnisse angelegt werden.
+
+## 15.6 Charaktereditor -- verbindliche Anforderungen
+
+Erstelle einen Charaktereditor, der folgende Felder unterstützt:
+
+### Identität
+
+-   Anzeigename
+-   Kurzbeschreibung
+-   Eindeutige Kennung
+-   Volljährigkeit beziehungsweise Altersfreigabe der fiktiven Figur
+-   Begrüßung
+-   Hintergrundgeschichte
+
+### Aussehen
+
+-   Gesichts-/Avatar-Asset
+-   Haarstil und Haarfarbe
+-   Augenfarbe
+-   Kleidungs-Presets
+-   Stil und visuelle Darstellung
+-   Stimme und Sprechtempo
+
+### Persönlichkeit
+
+-   Humor
+-   Verspieltheit
+-   Selbstbewusstsein
+-   Gesprächigkeit
+-   Empathischer Gesprächsstil
+-   Romantik
+-   Interessen und Hobbys
+-   bevorzugte Gesprächsthemen
+-   Gesprächsinitiative
+
+### Verhalten
+
+-   Standardmodus
+-   Mood-Control-Einstellungen
+-   Voice-Note-Verhalten
+-   Benachrichtigungsregeln
+-   Grenzen und unerwünschte Themen
+
+Profile müssen versioniert, lokal exportierbar und wieder importierbar
+sein. Ein Profilwechsel darf nicht versehentlich das Gedächtnis eines
+anderen Charakters vermischen.
+
+Alle Figuren müssen eindeutig erwachsen sein. Das System darf keine
+minderjährigen Figuren in romantischen oder intimen Modi zulassen.
+
+## 15.7 Gesprächsmodi und Chat-Verzweigung
+
+Implementiere mindestens:
+
+-   **Normal Chat:** Alltag, Fragen, Gespräche und persönliche Themen
+-   **Companion Mode:** Kontinuierlicher Gesprächsstil der gewählten
+    Begleiterin
+-   **Roleplay Mode:** Fiktionale Szenen und Erzählungen mit getrenntem
+    Szenenkontext
+-   **Voice Mode:** Sprachdialog mit Avatar
+-   **Quiet Mode:** Keine proaktiven Impulse oder Benachrichtigungen
+
+### Chat-Verzweigung
+
+Der Nutzer muss einen Gesprächsstand duplizieren und eine alternative
+Richtung ausprobieren können.
+
+Technische Anforderungen:
+
+-   eindeutige `conversation_id`
+-   eindeutige `branch_id`
+-   `parent_branch_id`
+-   definierter Startpunkt beziehungsweise Nachrichtenindex
+-   getrennte Nachrichten nach Verzweigung
+-   ursprünglichen Verlauf unverändert lassen
+-   Branches umbenennen, vergleichen, archivieren und löschen
+-   Gedächtnisübernahme pro Branch kontrollieren
+
+Alternative Storyverläufe dürfen nicht automatisch als reale Fakten in
+das globale Langzeitgedächtnis übernommen werden.
+
+## 15.8 Gedächtnis 2.0
+
+Erweitere das Gedächtnis um ein nachvollziehbares Retrieval- und
+Qualitätsmodell.
+
+Jede gespeicherte Erinnerung soll mindestens enthalten:
+
+-   `memory_id`
+-   `character_id`
+-   `user_id` beziehungsweise lokale Profilkennung
+-   `memory_type`
+-   `content`
+-   `source_conversation_id`
+-   `source_message_id` oder Quellenbereich
+-   `created_at`
+-   `last_confirmed_at`
+-   `confidence`
+-   `sensitivity`
+-   `is_user_confirmed`
+-   `branch_id`, falls die Erinnerung aus einer Verzweigung stammt
+
+Gedächtnistypen:
+
+-   bestätigte Nutzerfakten
+-   Nutzerpräferenzen
+-   wichtige Ereignisse
+-   laufende Projekte und Vorhaben
+-   Gesprächsreferenzen
+-   Charakterwissen
+-   fiktive Story-Ereignisse
+
+Das Retrieval muss relevante Erinnerungen priorisieren, darf aber keine
+widersprüchlichen oder unsicheren Informationen als Tatsachen
+darstellen.
+
+Führe Tests durch, bei denen VERA: - ein Detail aus einer früheren
+Sitzung findet - eine korrigierte Information verwendet - eine veraltete
+Information als veraltet erkennt - zwei widersprüchliche Angaben nicht
+unbemerkt zusammenführt - eine gelöschte Erinnerung nicht erneut aus
+einem Vektorindex abruft - alternative Story-Verzweigungen nicht mit dem
+Hauptverlauf vermischt
+
+## 15.9 Mood Control und proaktive Interaktion
+
+Mood Control muss aus zwei Ebenen bestehen:
+
+1.  **Vom Nutzer gesetzter Stil:** beispielsweise verspielt, ruhig,
+    humorvoll oder romantisch.
+2.  **Kurzfristiger Gesprächszustand:** beispielsweise aufmerksam,
+    nachdenklich oder fröhlich.
+
+Die kurzfristige Stimmung darf sich ändern, ohne das feste
+Charakterprofil zu überschreiben.
+
+Proaktive Interaktion muss vollständig optional sein:
+
+-   Begrüßung zu einem vom Nutzer festgelegten Zeitpunkt
+-   lokale Erinnerung an ein ausdrücklich gespeichertes Gesprächsthema
+-   freiwillige Fortsetzung eines begonnenen fiktionalen Szenarios
+-   konfigurierbare Ruhezeiten
+-   maximale Benachrichtigungsfrequenz
+-   sofortiges Abschalten
+
+Keine Benachrichtigungen mit Schuldgefühlen, Eifersucht, Druck oder
+künstlicher Verlustangst. Keine Behauptung, VERA habe während der
+Abwesenheit tatsächlich Gefühle oder ein eigenständiges Bewusstsein.
+
+## 15.10 Media Studio und Avatar-Selfies
+
+Entwickle ein separates Media Studio.
+
+Erste Ausbaustufe: - Screenshots beziehungsweise Standbilder des
+gerenderten Avatars - verschiedene Outfit- und Umgebungs-Presets -
+lokale Galerie - Favoriten und Tags - Metadaten und Zuordnung zum
+Charakter - Löschen und Exportieren
+
+Spätere Ausbaustufe: - lokale Bildgenerierung mit einem geeigneten
+Modell - Identitätskonsistenz des Charakters - kontrollierbare
+Bildparameter - lokales Modellmanagement - Speicher- und
+Temperaturkontrolle
+
+Wichtig: Ein 3D-Avatar-Render ist nicht dasselbe wie generative
+Bildsynthese. Diese Funktionen getrennt implementieren und testen.
+
+Bild-zu-Video ist kein MVP-Bestandteil. Vor einer Umsetzung sind
+Modellgröße, Android-Kompatibilität, Laufzeit, Speicherbedarf,
+Temperatur und Lizenz nachzuweisen. Wenn das Zielgerät es nicht sinnvoll
+schafft, muss die Funktion als optionaler PC-Workflow oder als nicht
+verfügbare Funktion dokumentiert werden. Keine Cloud-Verarbeitung als
+stillen Fallback einbauen.
+
+## 15.11 Voice Experience 2.0
+
+Erweitere das Audio-System um:
+
+-   kurze Voice Notes
+-   kontinuierlichen Live-Sprachdialog
+-   Unterbrechung durch den Nutzer
+-   Abbruch einer laufenden Sprachausgabe
+-   automatische Erkennung von Sprechpausen
+-   Audio-Wiedergabeverlauf
+-   wählbare Stimmen und Sprechtempo
+-   synchronisierte Mimik und Lippenbewegung
+-   lokale Speicherung optionaler Sprachnachrichten
+
+Die Stimme muss dieselbe Charakteridentität wie der Textdialog
+transportieren. Keine zufällige Stimme pro Sitzung.
+
+## 15.12 Lokale Kosten- und Ressourcenanzeige
+
+Da VERA ohne Tokenabrechnung funktionieren soll, braucht sie eine lokale
+Ressourcenübersicht:
+
+-   installierte Modellgröße
+-   zusätzlicher Speicherbedarf
+-   RAM-Spitzenwert
+-   durchschnittliche Antwortzeit
+-   Tokens pro Sekunde
+-   Dauer der Bildgenerierung
+-   Akkubelastung
+-   Temperaturstatus
+-   belegter Medien- und Gedächtnisspeicher
+
+Zeige dem Nutzer, welche Funktionen auf dem Smartphone laufen und welche
+optionalen Modelle oder Assets noch installiert werden müssen.
+
+## 15.13 Datenschutz- und Qualitätsregeln
+
+-   Keine Übernahme von Marketingversprechen fremder Anbieter als eigene
+    Sicherheitsnachweise.
+-   Keine externen APIs oder Cloud-Fallbacks.
+-   Keine Übertragung von Chat-, Audio-, Bild- oder Gedächtnisdaten.
+-   Alle Medien lokal verwalten.
+-   Nutzer kann Profile, Erinnerungen, Medien und Chatverläufe getrennt
+    löschen.
+-   Keine stillen Modell- oder Asset-Downloads.
+-   Keine proaktiven Benachrichtigungen ohne Opt-in.
+-   Alle Figuren im romantischen Modus müssen eindeutig erwachsen sein.
+-   Der Nutzer muss jederzeit zum neutralen Modus zurückkehren können.
+
+## 15.14 Neue Abnahmekriterien
+
+Ergänze die Testsuite um:
+
+1.  Charakterprofil anlegen, bearbeiten, exportieren und importieren.
+2.  Zwei Charaktere mit vollständig getrennten Gedächtnissen betreiben.
+3.  Persona-Einstellungen ändern und sofort wirksam sehen.
+4.  Mood Control ändern, ohne das Grundprofil zu überschreiben.
+5.  Voice Note offline erzeugen und wiedergeben.
+6.  Live-Sprachdialog unterbrechen und fortsetzen.
+7.  Gespräch verzweigen, ohne den Ursprungsverlauf zu verändern.
+8.  Branch-Erinnerungen vom globalen Gedächtnis isolieren.
+9.  Avatar-Selfie lokal speichern und löschen.
+10. Mediengalerie offline durchsuchen.
+11. Proaktive Impulse standardmäßig deaktiviert halten.
+12. Ruhezeiten und Benachrichtigungslimits testen.
+13. Alle Profile und Gedächtnisse getrennt exportieren und
+    wiederherstellen.
+14. Nach Löschung sämtliche zugehörigen Datenbank-, Cache- und
+    Vektoreinträge entfernen.
+15. Sämtliche Funktionen im Flugmodus testen.
+
+## 15.15 Aktualisierte Roadmap
+
+Die bisherige Roadmap wird wie folgt erweitert:
+
+-   **Phase 1:** Zusätzlich Produktanforderungen, Charaktereditor,
+    Chat-Verzweigung, Mood Control, Mediengalerie und proaktive
+    Interaktion architektonisch einplanen.
+-   **Phase 2:** Lokale KI und grundlegende Chat-Modi.
+-   **Phase 3:** Persönlichkeit, Charakterprofile, Persona und Mood
+    Control.
+-   **Phase 4:** Gedächtnis 2.0, getrennte Charaktergedächtnisse und
+    Branch-Isolation.
+-   **Phase 5:** Voice Notes und Live Voice.
+-   **Phase 6:** 3D-Avatar, Outfit- und Umgebungs-Presets.
+-   **Phase 7:** Mimik, Gestik, Lip-Sync und Avatar-Selfies.
+-   **Phase 8:** Media Studio, optionale lokale Bildgenerierung,
+    Ressourcenoptimierung und Datenschutzprüfung.
+-   **Phase 9:** Release, Backup, Wiederherstellung und vollständige
+    Abnahme.
+
+**Zusatzauftrag an Claude:** Prüfe den bisherigen Masterauftrag auf
+Überschneidungen und Widersprüche. Führe doppelte Anforderungen
+zusammen. Erstelle eine aktualisierte Architektur und einen
+konsolidierten Implementierungsplan. Bestehende Entscheidungen nicht
+ungeprüft übernehmen: Insbesondere lokale Bild- und Videoerzeugung,
+Voice-Modelle, Unity-Integration und Modellgröße müssen auf dem OPPO
+Find X9 Ultra praktisch validiert werden.
+
+Beginne weiterhin ausschließlich mit Phase 1. Liefere den aktualisierten
+Produkt- und Architekturbericht, bevor du mit der umfangreichen
+Implementierung beginnst.

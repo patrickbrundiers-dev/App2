@@ -26,3 +26,6 @@ Stand: 2026-12-08. „Geprüft" = Original-Quelle (LICENSE-Datei im Repo, offizi
 | Google Filament (Option für späteren 3D-Avatar) | Apache-2.0 | geprüft | github.com/google/filament (LICENSE) | – |
 | Avatar-Asset (CC4 / MetaHuman / eigen) | je nach Quelle | offen | – | Nutzung außerhalb der Herstellerengine, Weitergabe in APK |
 | uLipSync (Referenz für Visem-Analyse) | offen (vermutlich MIT) | offen | – | – |
+| Stable Diffusion 1.5 (Qualcomm AI Hub, quantisiert) | CreativeML OpenRAIL-M | geprüft (AI-Hub-Seite) | aihub.qualcomm.com/models/stable_diffusion_quantized | Nutzungsbeschränkungen der Lizenz und Qualcomm-Nutzungsbedingungen beachten; nur Stufe 2 |
+| local-dream (Referenz für SD auf Android) | offen | offen | github.com/xororz/local-dream | – |
+| Jetpack Security / Tink (Medienverschlüsselung) | Apache-2.0 | bekannt | – | – |

@@ -40,6 +40,7 @@ Werkzeug: Benchmark-Modul `:bench` schreibt `hardware_profile.json`.
 | B7 | TTS | Zeit bis erstes Audio, RTF, RAM | `:bench` |
 | B8 | Gedächtnis | Abfragelatenz FTS/Vektor/kombiniert bei 1k/10k/50k Einträgen | Instrumented Benchmark (Jetpack Microbenchmark) |
 | B9 | Ende-zu-Ende Sprachzug | Sprechende → erste hörbare Antwort | Zeitstempel-Log |
+| B11 | Bildgenerierung (nur Stufe 2) | Zeit/Bild, Peak-RAM, Temperatur, mit entladenem LLM | `:bench` |
 | B10 | Akku | mAh/10 min je Szenario (Leerlauf, Text-Chat, Sprachgespräch mit Avatar) | `BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER`, `dumpsys batterystats` |
 
 ## 4. Erste Zielwerte (aus Auftrag; Validierung ausstehend)
@@ -53,3 +54,7 @@ Werkzeug: Benchmark-Modul `:bench` schreibt `hardware_profile.json`.
 ## 5. Ergebnisse
 
 _Noch keine._
+
+## 6. In-App-Ressourcenanzeige (§15.12)
+
+Das Modul `:resources` erfasst dieselben Größen wie der Benchmark im Normalbetrieb leichtgewichtig: Modellgrößen, Speicherbelegung (Modelle, Medien, Gedächtnis), Peak-RAM der letzten Antwort, Antwortzeit, tok/s, Thermal-Status und Akku-Delta je Sitzung. Die Werte landen in `resource_samples` und werden auf dem Bildschirm „Modelle & Ressourcen" angezeigt, zusammen mit einer Liste, welche Funktionen auf dem Gerät laufen und welche Modelle oder Assets noch fehlen.

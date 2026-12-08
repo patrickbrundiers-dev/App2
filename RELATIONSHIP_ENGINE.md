@@ -2,6 +2,12 @@
 
 Stand: 2026-12-08 · Phase 1 (nur Planung, Implementierung in Phasen 3/4/6/7/8 laut Auftrag §14.10)
 
+## 0. Begriff
+
+In der konsolidierten Begriffswelt (`docs/PRODUCT_REQUIREMENTS.md` §2) heißt die hier beschriebene Achse **IntimacyLevel**. Im Antwortschema bleibt das Feld aus Kompatibilitätsgründen `dialogue_mode`. Sie ist unabhängig von der Gesprächsart (NORMAL/COMPANION/ROLEPLAY) und vom MoodStyle.
+
+**Altersbindung (§15.6/§15.13):** Ohne ein gültiges, volljähriges Charakterprofil lässt der ConsentManager keine Stufe oberhalb von `FRIENDLY` zu.
+
 ## 1. Zweck und harte Grenze
 
 Das Modul steuert den **Stil** der fiktiven Interaktion (neutral bis romantisch/sinnlich-nicht-explizit) einer eindeutig erwachsenen, fiktiven Figur. Es gibt **keinen** Zustand, Enum-Wert, Prompt-Baustein oder Animations-Eintrag für explizite sexuelle Inhalte. Die Figur bleibt als KI erkennbar, verlangt keine Exklusivität, erzeugt keine Schuldgefühle und drängt nicht.

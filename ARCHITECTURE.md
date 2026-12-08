@@ -11,77 +11,83 @@ Stand: 2026-12-08 · Phase 1 (Entwurf, noch nicht implementiert)
 5. **Kontrollierter Start ohne Modell/Avatar:** jeder Dienst hat einen expliziten Zustand (`NotInstalled`, `Loading`, `Ready`, `Failed(reason)`).
 6. **Messen statt annehmen:** Qualitätsprofile (Hoch/Mittel/Sparsam) werden nach Gerätemessungen festgelegt.
 
-## 2. Schichtenmodell
+## 2. Schichtenmodell (aktualisiert für §15)
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ UI (Jetpack Compose, MVVM)                                   │
-│ Home/Avatar · Chat · Sprachmodus · Gedächtnis · Persönlichkeit│
-│ Beziehung & Gesprächsstil · Stimme · Modelle · Datenschutz ·  │
-│ Backup                                                        │
-├──────────────────────────────────────────────────────────────┤
-│ Orchestrierung: ConversationOrchestrator (Use Cases)          │
-│  STT → Kontextaufbau → LLM → Parser → Consent/Policy →        │
-│  TTS + Avatar + Gedächtnis-Extraktion                         │
-├──────────┬──────────┬──────────┬──────────┬────────┬─────────┤
-│ ai       │personality│relationship│ memory │ audio  │ avatar  │
-│ engine-api│ profile  │ consent    │ repo   │ stt    │ bridge  │
-│ litertlm │ emotion  │ boundary   │ fts    │ tts    │ protocol│
-│ llamacpp │ style    │ policy     │ vectors│ visemes│ (Bild)  │
-│ prompt   │          │ prefs-api  │ summary│ manager│         │
-│ parser   │          │            │        │        │         │
-├──────────┴──────────┴──────────┴──────────┴────────┴─────────┤
-│ security: Verschlüsselung (Keystore + SQLCipher), Offline-    │
-│ Validierung, Log-Redaktion · core: Modelle, Dispatcher, Result│
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│ UI (Compose, MVVM): Home/Avatarbild · Chat (+Branches) · Live Voice ·      │
+│ Gedächtnis · Charaktereditor · Persona · Mood · Beziehung & Stil ·         │
+│ Medien · Stimmen · Modelle & Ressourcen · Proaktivität · Datenschutz/Backup│
+├──────────────────────────────────────────────────────────────────────────┤
+│ Orchestrierung: ConversationOrchestrator (ein Zug), VoiceSession,          │
+│ MediaWorkflows, ProactiveWorker                                            │
+├────────┬────────┬────────┬────────┬────────┬────────┬────────┬───────────┤
+│ ai     │character│conver- │ mood   │relation│ memory │ audio  │ media     │
+│ engine │ persona │ sation │        │ ship   │  2.0   │ stt/tts│ avatar    │
+│ prompt │ profile │ kinds  │        │ consent│ fts    │ voice  │ gallery   │
+│ parser │ editor  │ branch │        │ policy │ vectors│ notes  │ imagegen  │
+│        │ import/ │ search │        │ prefs  │ summary│ visemes│ (optional)│
+│        │ export  │ export │        │        │        │        │           │
+├────────┴────────┴────────┴────────┴────────┴────────┴────────┴───────────┤
+│ proactive (Scheduler, Policy) · resources (Messung/Anzeige)               │
+├──────────────────────────────────────────────────────────────────────────┤
+│ security: Keystore, SQLCipher, Medienverschlüsselung, Offline-Validierung, │
+│ Log-Redaktion · core: Modelle, Enums, Dispatcher, Result, Clock            │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
+
+Begriffe der Modi: `docs/PRODUCT_REQUIREMENTS.md` §2 (ADR-013).
 
 ## 3. Gesprächsablauf (ein Zug)
 
 1. **Eingabe:** Text oder Sprache (VAD → STT, siehe `AUDIO_SYSTEM.md`).
 2. **Steuerbefehle zuerst:** `ConsentManager.onUserInput()` prüft deterministisch auf „Stopp", „Pause", „Thema wechseln", „Zurück zum normalen Chat" – *bevor* das LLM läuft. Treffer → sofortiger Moduswechsel, laufende Generierung/TTS werden abgebrochen.
-3. **Kontextaufbau (`ai:prompt`):** Persönlichkeitsprofil (strukturiert → kompakte Anweisungen), aktueller *erlaubter* Gesprächsmodus, relevante Erinnerungen (FTS5 + Vektor, gefiltert nach Status/Löschung), Gesprächszusammenfassung, letzte N Nachrichten. Token-Budget fest.
+3. **Kontextaufbau (`ai:prompt`):** Charakterprofil (strukturiert → kompakte Anweisungen), Persona, MoodStyle, Gesprächsart und ggf. Szenenkontext, aktuelles *erlaubtes* IntimacyLevel, Verlauf des aktuellen Branches, relevante Erinnerungen (FTS5 + Vektor, gefiltert nach Status/Löschung), Gesprächszusammenfassung, letzte N Nachrichten. Token-Budget fest.
 4. **Inferenz (`LlmEngine.generate`)** → Token-Stream.
 5. **Parser:** extrahiert Zustandsfelder sobald vollständig, streamt `text`.
 6. **Policy:** `InteractionPolicy` prüft Text (lokal, regelbasiert + optional kleines lokales Klassifikationsmodell) gegen Inhaltsgrenzen; `ConsentManager` klemmt `dialogue_mode` auf den erlaubten Modus; `AvatarCommandMapper` mappt Zustände auf die Animations-Positivliste.
 7. **Ausgabe parallel:** UI-Text, TTS (satzweise), Avatar-Zustand, Visem-Stream.
 8. **Nachbereitung (asynchron):** Erinnerungskandidaten extrahieren (als *unbestätigt*), Zusammenfassung bei Bedarf, Persönlichkeitsentwicklung innerhalb Grenzen.
 
-## 4. Modul- / Gradle-Struktur (Abweichung vom Vorschlag im Auftrag)
+## 4. Modul- / Gradle-Struktur (konsolidiert, inkl. §14 und §15.5)
 
-Der Vorschlag im Auftrag (§8) wird in Gradle-Module übersetzt. Abweichungen und Begründung:
-
-- Tests liegen **im jeweiligen Modul** (`src/test`, `src/androidTest`) statt in einem zentralen `tests/`-Baum → Standard-Gradle, jedes Modul separat testbar. Übergreifende End-to-End- und Offline-Tests in `:app` (androidTest) und `:bench`.
-- Unity wurde am 2026-12-08 verworfen; der Avatar ist vorerst ein Bild (`AVATAR_SYSTEM.md`).
-- `relationship-engine` (Auftrag §14) wird zu `:relationship:*`.
+Die Vorschläge aus §8, §14.1 und §15.5 sind auf Gradle-Module abgebildet. Abweichungen:
+- Tests liegen **im jeweiligen Modul** (`src/test`, `src/androidTest`). Übergreifende Abnahmetests liegen in `:app` (androidTest) und `:bench`.
+- Unity entfällt (ADR-011); `avatar/` wird Teil von `:media`.
+- `voice/` aus §15.5 und `audio/` aus §8 werden zu **einem** Audio-Bereich zusammengelegt.
+- `companion-profile/` wird zu `:character`, `user-persona/` zu `:persona`, `mood-engine/` zu `:mood`, `proactive-interaction/` zu `:proactive` und `media-studio/` zu `:media` plus `:imagegen`.
+- `conversation-search` und `conversation-export` liegen in `:conversation`.
 
 ```text
 App2/
-├── app/                         # Compose-UI, Navigation, DI, Orchestrator
-├── core/model/                  # gemeinsame Datentypen, Enums des Antwortschemas
-├── core/common/                 # Dispatcher, Result-Typen, Logging (redigiert)
-├── ai/engine-api/               # LlmEngine-Interface
-├── ai/engine-litertlm/          # Implementierung LiteRT-LM
-├── ai/engine-llamacpp/          # Implementierung llama.cpp (JNI, NDK)
+├── app/                         # Compose-UI, Navigation, DI, Orchestrator, Abnahmetests
+├── core/model/                  # gemeinsame Typen, Enums des Antwortschemas, IDs
+├── core/common/                 # Dispatcher, Clock, Result, Logging (redigiert)
+├── ai/engine-api/               # LlmEngine
+├── ai/engine-litertlm/          # LiteRT-LM (Android)
+├── ai/engine-llamacpp/          # llama.cpp (Android, NDK)
+├── ai/engine-fake/              # Test-/Entwicklungs-Engine
 ├── ai/prompt/                   # Kontextaufbau, Token-Budget
-├── ai/response-parser/          # Streaming-JSON-Parser + Validierung
-├── personality/                 # Profil, Emotion-Engine, Stil, Verhaltenszustand
-├── relationship/state/          # Beziehungs-/Gesprächsmodi
-├── relationship/consent/        # ConsentManager (Zustandsmaschine)
-├── relationship/boundary/       # Grenzen, unerwünschte Themen
-├── relationship/policy/         # InteractionPolicy (Inhaltsgrenzen)
-├── relationship/preferences/    # Präferenz-API (Speicherung über memory)
-├── memory/data/                 # Room/SQLCipher, Migrationen, FTS5
-├── memory/domain/               # MemoryManager, Extraktion, Ranking, Vektorsuche
-├── audio/stt/  audio/tts/  audio/manager/   # sherpa-onnx-Anbindung
-├── avatar/                      # AvatarController, StaticImageAvatarController
-├── security/                    # Schlüsselverwaltung, Offline-Validierung
+├── ai/response-parser/          # Streaming-Parser + Validierung
+├── character/                   # CharacterProfile, Editor-Logik, Import/Export
+├── persona/                     # UserPersona
+├── conversation/                # Gesprächsarten, Branches, Suche, Export
+├── mood/                        # MoodEngine (Style + State)
+├── personality/                 # PersonalityState (begrenzte Entwicklung)
+├── relationship/{state,consent,boundary,policy,preferences}/
+├── memory/{data,domain}/        # Room/SQLCipher, Gedächtnis 2.0
+├── audio/{stt,tts,manager,voice-notes}/
+├── media/                       # Avatarbild, Ausdrucksbilder, Galerie, Presets
+├── imagegen/                    # optional (P2), separat ladbar
+├── proactive/                   # Scheduler, NotificationPolicy, Opt-in
+├── resources/                   # Ressourcenmessung und -anzeige
+├── security/                    # Schlüssel, Verschlüsselung, Offline-Validierung
 ├── bench/                       # Benchmark-App/Instrumentation
 ├── schemas/                     # versionierte JSON-Schemata
 └── docs/
 ```
 
-Abhängigkeitsregel: Feature-Module hängen nur von `core:*` und `*-api`-Modulen ab, nie voneinander direkt; Verdrahtung in `:app` (Hilt oder manuelles DI). `relationship` greift **nicht** auf `memory/data` zu, sondern nur über `PreferenceStore`-/`MemoryGateway`-Interfaces (Auftrag §14.1).
+Abhängigkeitsregel: Feature-Module hängen nur von `core:*` und `*-api`-Modulen ab, nie direkt voneinander. Die Verdrahtung erfolgt in `:app` per manuellem DI (zunächst kein Hilt, um die Build-Komplexität klein zu halten). `relationship` greift **nicht** auf `memory/data` zu, sondern nur über `PreferenceStore`/`MemoryGateway` (§14.1).
 
 ## 5. Zentrale Schnittstellen (Auszug)
 
@@ -92,6 +98,8 @@ interface SpeechSynthesizer    // siehe AUDIO_SYSTEM.md
 interface AvatarController     // siehe AVATAR_SYSTEM.md
 interface MemoryGateway        // siehe DATABASE_SCHEMA.md
 interface ConsentManager       // siehe RELATIONSHIP_ENGINE.md
+interface CharacterRepository, PersonaRepository, BranchManager, MoodEngine, ProactiveScheduler // siehe CONVERSATION_AND_CHARACTERS.md
+interface MediaRepository      // siehe AVATAR_SYSTEM.md
 interface PersonalityProvider {
     fun profile(): StateFlow<PersonalityProfile>   // Basisprofil (nur Nutzer ändert)
     fun dynamicState(): StateFlow<PersonalityState> // begrenzte Entwicklung
@@ -110,6 +118,8 @@ Basis ist die **12-GB-Variante** (kleinere Variante = sicherer Planungsfall). Wi
 | TTS (Piper/VITS) | 0,1–0,2 GB | 0,06–0,12 GB | Piper-Medium-Stimmen |
 | Embedding-Modell | 0,2–0,4 GB | ~0,2–0,3 GB | EmbeddingGemma-Klasse |
 | App, DB, UI | 0,2–0,3 GB | DB wächst | Schätzung |
+| Bildgenerierung (optional, nie gleichzeitig mit LLM) | ~1–2 GB | ~1 GB (SD1.5 quantisiert) | AI-Hub-Angabe; Stufe 2 |
+| Medien (Bilder, Voice Notes) | – | wächst, in Ressourcenanzeige sichtbar | – |
 | **Summe** | **≈ 3,8–7,5 GB** | **≈ 3–6 GB** | |
 
 Folgerungen:

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### 2026-12-08 – Phase 1, Aktualisierung 2 (Auftrag §15)
+- Konsolidierte Anforderungen mit Widerspruchsanalyse (`docs/PRODUCT_REQUIREMENTS.md`)
+- Neu: `CONVERSATION_AND_CHARACTERS.md`; Media Studio in `AVATAR_SYSTEM.md`
+- Datenbankschema v1 mit `character_id`, Branches und Gedächtnis 2.0
+- ADR-013 bis ADR-017, konsolidierte Roadmap und Abnahmeliste
+
+### 2026-12-08 – Entscheidungen Patrick
+- Unity verworfen, Avatar vorerst als Bild (ADR-011); nur private Nutzung (ADR-012)
+
 ### 2026-12-08 – Phase 1 (Machbarkeit und Architektur)
 - Phase-1-Bericht und Architektur-, Entscheidungs-, KI-, Audio-, Avatar-, Datenbank-, Datenschutz-, Benchmark- und Lizenzdokumente angelegt
 - Planung des Beziehungsmoduls (Auftrag §14) inkl. Consent-Zustandsmaschine und Tests

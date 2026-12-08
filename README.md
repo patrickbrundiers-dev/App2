@@ -15,10 +15,12 @@ Es gibt noch keinen App-Code. Es wurden noch keine Messungen auf dem Zielgerät 
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Gesamtarchitektur, Module, Ressourcenplanung |
 | [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) | Architekturentscheidungen (ADR) |
+| [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md) | Konsolidierte Anforderungen §1–§15, Widersprüche, Prioritäten |
+| [CONVERSATION_AND_CHARACTERS.md](CONVERSATION_AND_CHARACTERS.md) | Charaktereditor, Persona, Gesprächsarten, Verzweigung, Mood, Proaktivität |
 | [AI_ENGINE.md](AI_ENGINE.md) | LLM-Runtime- und Modellvergleich, Schnittstelle, Antwortformat |
 | [RELATIONSHIP_ENGINE.md](RELATIONSHIP_ENGINE.md) | Beziehungsmodul, Consent-Zustandsmaschine, Tests |
 | [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md) | Offline-STT/TTS, Lip-Sync-Daten |
-| [AVATAR_SYSTEM.md](AVATAR_SYSTEM.md) | Avatar (vorerst Bild), Schnittstelle für spätere Animation |
+| [AVATAR_SYSTEM.md](AVATAR_SYSTEM.md) | Avatar (vorerst Bild), Media Studio, Bildgenerierung |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Gedächtnis, SQLite-Schema-Entwurf |
 | [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md) | Offline- und Datenschutzkonzept |
 | [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) | Hardware-Profil, Benchmark-Plan (noch keine Werte) |
