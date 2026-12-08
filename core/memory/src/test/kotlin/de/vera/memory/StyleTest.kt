@@ -46,3 +46,25 @@ class StyleTest {
         assertEquals(0, s.count(vera))
     }
 }
+
+class RelationshipRepositoryTest {
+    @Test
+    fun persistsAndCascades() {
+        val db = JdbcDb()
+        Schema.migrate(db)
+        val chat = ChatRepository(db)
+        val id = CharacterId("vera")
+        chat.upsertCharacter(CharacterRecord(id, "VERA", "", null, null, 27, 0))
+        val repo = RelationshipRepository(db)
+        assertEquals(de.vera.relationship.state.Stage.STRANGERS, repo.get(id).stage)
+        val day = java.time.LocalDate.of(2026, 12, 9)
+        val s = repo.record(id, listOf(de.vera.relationship.state.RelationshipEvent.Message(day)), romanceAllowed = false)
+        assertEquals(s, repo.get(id))
+        assertEquals(day, repo.get(id).lastDay)
+        repo.update(id) { de.vera.relationship.state.RelationshipRules.startAt(de.vera.relationship.state.Stage.PARTNERS, true) }
+        // Romantik aus: Partnerschaft fällt beim nächsten Ereignis auf enge Freunde zurück.
+        assertEquals(de.vera.relationship.state.Stage.CLOSE_FRIENDS, repo.record(id, emptyList(), romanceAllowed = false).stage)
+        chat.deleteCharacter(id)
+        assertEquals(0L, db.longValue("SELECT count(*) FROM relationship_state"))
+    }
+}

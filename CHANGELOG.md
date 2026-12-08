@@ -5,6 +5,7 @@
 ### 2026-12-08 – Gedächtnis Phase B (laufend)
 - Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht (inkl. BM-L und Neustart).
 - Neues Modul `:core:memory` (Schema v1, Gedächtnis Stufe 1, Charaktere, Verläufe, regelbasierte Erkennung), 27 Tests gegen echtes SQLite. Bericht `docs/GEDAECHTNIS_PHASE_B.md`.
+- Beziehungssystem (docs/BEZIEHUNGSSYSTEM.md, freigegeben 23:25): Stufen von Fremde bis Partnerschaft je Charakter, wachsen über Gesprächstage, Persönliches, 👍 und gemeinsame Erlebnisse; Stufenwechsel nur nach Bestätigung; Stufe begrenzt die angebotene Nähe; Startstufe im Profil. Modul `:relationship:state` (7 Tests), Schema v3.
 - Menschlicher Ton (ADR-029): neuer Prompt, Floskel-Filter, 👍/👎 mit Grund, aus dem der Charakter seinen Stil lernt; Benchmark misst Maschinen-Floskeln.
 - Nähe-Bedienung (ADR-030): Einstellungen, Nähe-Leiste im Chat, Stopp, Szenenbindung, AFTER_STOP auch nach Neustart. Schema v2.
 - App: verschlüsselte Datenbank statt JSON, mehrere Charaktere, Gedächtnis-Ansicht, neue Oberfläche (Avatar Mitte, Technik hinter ⚙), Sicherung mit Datenbankschlüssel.

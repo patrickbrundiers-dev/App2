@@ -78,6 +78,7 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:memory"))
     implementation(project(":relationship:consent"))
+    implementation(project(":relationship:state"))
     implementation(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     implementation(project(":bench"))

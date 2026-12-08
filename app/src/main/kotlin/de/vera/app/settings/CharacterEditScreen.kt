@@ -111,6 +111,7 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
             "Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis. Ohne Altersangabe bleibt der Intimmodus gesperrt.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (saved) RelationshipSection(container, original.id)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(onClick = {
             val c = validated() ?: return@Button
@@ -139,5 +140,33 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
         )
+    }
+}
+
+/** Beziehung im Profil: Stand ansehen, Startstufe wählen, zurücksetzen (docs/BEZIEHUNGSSYSTEM.md §6). */
+@Composable
+private fun RelationshipSection(container: AppContainer, id: CharacterId) {
+    val scope = rememberCoroutineScope()
+    val romance = container.intimacy.settings.collectAsState().value.romanceEnabled
+    var rel by remember { mutableStateOf<de.vera.relationship.state.RelationshipState?>(null) }
+    androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.get(id) } }
+    fun set(stage: de.vera.relationship.state.Stage?) = scope.launch {
+        rel = container.database.use { h ->
+            if (stage == null) { h.relationship.reset(id); h.relationship.get(id) }
+            else h.relationship.update(id) { de.vera.relationship.state.RelationshipRules.startAt(stage, romance) }
+        }
+    }
+    Text("Beziehung", style = MaterialTheme.typography.titleMedium)
+    rel?.let { r ->
+        Text("${r.stage.label} · Vertrautheit ${r.familiarity} · Vertrauen ${r.trust} · Zuneigung ${r.affection} · ${r.conversationDays} Gesprächstage")
+    }
+    Text(
+        "Die Beziehung wächst mit der Zeit. Den nächsten Schritt spricht sie selbst an, du entscheidest. Hier kannst du direkt eine Stufe wählen.",
+        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.STRANGERS) }) { Text("Neu kennenlernen") }
+        OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.FRIENDS) }) { Text("Freunde") }
+        if (romance) OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.PARTNERS) }) { Text("Paar") }
     }
 }

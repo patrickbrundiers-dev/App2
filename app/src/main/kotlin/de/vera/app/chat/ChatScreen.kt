@@ -86,6 +86,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val ready = engineState is EngineState.Ready || engineState is EngineState.Generating
 
+    LaunchedEffect(Unit) { vm.refreshRelationship() }
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.text?.length) {
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1)
     }
@@ -133,6 +134,7 @@ fun ChatScreen(
                 }
             }
             Text(state.characterName, style = if (empty) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
+            Text("Beziehung: ${state.relationship.stage.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             val status = when {
                 state.dbError != null -> state.dbError!!
                 testEngine -> "Test-Engine (ohne Sprachmodell)"
@@ -169,6 +171,20 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 maxLines = 3,
             )
+        }
+        state.relationship.proposed?.let { next ->
+            if (!state.generating && state.messages.any { it.role == ChatRole.VERA && !it.system }) {
+                androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${state.characterName} wünscht sich mehr: „${next.label}“.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Nur du entscheidest. Ablehnen ist in Ordnung, sie fragt dann eine Weile nicht mehr.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = vm::acceptRelationshipStep) { Text("Ja, gern") }
+                            OutlinedButton(onClick = vm::declineRelationshipStep) { Text("Lieber nicht") }
+                        }
+                    }
+                }
+            }
         }
         if (state.romanceEnabled) IntimacyBar(vm, state)
         state.notice?.let {
@@ -312,6 +328,9 @@ private fun RatingRow(current: StyleRepository.Reason?, onRate: (StyleRepository
 private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState) {
     var askIntimate by remember { mutableStateOf(false) }
     val mode = state.intimacyMode
+    // Die Beziehung legt fest, was angeboten wird (docs/BEZIEHUNGSSYSTEM.md §3).
+    val max = de.vera.relationship.state.RelationshipRules.maxNearness(state.relationship)
+    fun allowed(m: IntimacyMode) = IntimacyMode.LADDER.indexOf(m) <= IntimacyMode.LADDER.indexOf(max)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -329,13 +348,14 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState) {
             style = MaterialTheme.typography.labelMedium,
         )
         when (mode) {
-            IntimacyMode.NORMAL -> AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
+            IntimacyMode.NORMAL -> if (allowed(IntimacyMode.ROMANTIC)) AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
+                else Text("(Romantik ab „Enge Freunde“)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IntimacyMode.ROMANTIC -> {
-                AssistChip(onClick = vm::grantSensual, label = { Text("Sinnlich (diese Szene)") })
+                if (allowed(IntimacyMode.SENSUAL)) AssistChip(onClick = vm::grantSensual, label = { Text("Sinnlich (diese Szene)") })
                 AssistChip(onClick = vm::backToNormal, label = { Text("Normal") })
             }
             IntimacyMode.SENSUAL -> {
-                if (state.adultEnabled) AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
+                if (state.adultEnabled && allowed(IntimacyMode.ADULT_INTIMATE_TEXT)) AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
                 AssistChip(onClick = vm::stopScene, label = { Text("Stopp") })
             }
             IntimacyMode.ADULT_INTIMATE_TEXT -> {

@@ -28,6 +28,10 @@ import de.vera.relationship.consent.IntimacyMode
 import de.vera.relationship.consent.ModeInstructions
 import de.vera.relationship.consent.SceneParticipants
 import de.vera.relationship.consent.UserAction
+import de.vera.relationship.state.RelationshipEvent
+import de.vera.relationship.state.RelationshipRules
+import de.vera.relationship.state.RelationshipState
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +73,8 @@ data class ChatUiState(
     val adultEnabled: Boolean = false,
     val characterAge: Int? = null,
     val notice: String? = null,
+    /** Beziehung zu diesem Charakter (docs/BEZIEHUNGSSYSTEM.md). */
+    val relationship: RelationshipState = RelationshipState(),
 )
 
 /**
@@ -118,9 +124,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(loading = true) }
         try {
             consent.startSession()
+            var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
+                relationship = h.relationship.record(id, emptyList(), container.intimacy.settings.value.romanceEnabled)
                 Triple(c, m, m.filter { it.role == "ASSISTANT" }.mapNotNull { x -> h.style.ratingOf(x.messageId)?.let { x.messageId to it } }.toMap())
             }
             // Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet.
@@ -134,6 +142,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 romanceEnabled = st.romanceEnabled,
                 adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged,
                 characterAge = record?.age,
+                relationship = relationship,
                 characterId = id,
                 characterName = name,
                 conversationId = conv.conversationId,
@@ -177,11 +186,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(intimacyMode = consent.mode, notice = (d as? Decision.Rejected)?.reason ?: okNotice) }
     }
 
-    fun enableRomance() = act(UserAction.EnableRomance)
-    fun grantSensual() = act(UserAction.GrantSensual(sceneId()))
+    /** Die Beziehung legt fest, was angeboten wird (App-Logik, nicht nur Oberfläche). */
+    private fun allowedByRelationship(target: IntimacyMode): Boolean {
+        val max = RelationshipRules.maxNearness(_state.value.relationship)
+        val ok = IntimacyMode.LADDER.indexOf(target) <= IntimacyMode.LADDER.indexOf(max)
+        if (!ok) _state.update { it.copy(notice = "Dafür kennt ihr euch noch nicht gut genug (Beziehung: ${it.relationship.stage.label}).") }
+        return ok
+    }
+
+    fun enableRomance() { if (allowedByRelationship(IntimacyMode.ROMANTIC)) act(UserAction.EnableRomance) }
+    fun grantSensual() { if (allowedByRelationship(IntimacyMode.SENSUAL)) act(UserAction.GrantSensual(sceneId())) }
 
     /** Intimmodus für genau diese Szene. Alle Figuren brauchen ein eindeutiges Alter ab 18. */
     fun grantIntimate(userRoleAge: Int?) {
+        if (!allowedByRelationship(IntimacyMode.ADULT_INTIMATE_TEXT)) return
         val s = _state.value
         val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Gegenüber" to userRoleAge))
         act(UserAction.GrantAdultIntimate(sceneId(), participants))
@@ -210,6 +228,29 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun stoppedEarlierCandidate() = _state.value.messages.any { it.intimacy == IntimacyMode.SENSUAL || it.intimacy == IntimacyMode.ADULT_INTIMATE_TEXT }
 
+    // ---------------------------------------------------------------- Beziehung
+
+    /** Nach Änderungen im Profil (Startstufe, Zurücksetzen) neu lesen. */
+    fun refreshRelationship() {
+        val id = _state.value.characterId ?: return
+        val romance = container.intimacy.settings.value.romanceEnabled
+        viewModelScope.launch {
+            val r = runCatching { database.use { it.relationship.record(id, emptyList(), romance) } }.getOrNull() ?: return@launch
+            _state.update { it.copy(relationship = r) }
+        }
+    }
+
+    fun acceptRelationshipStep() = updateRelationship { RelationshipRules.accept(it) }
+    fun declineRelationshipStep() = updateRelationship { RelationshipRules.decline(it, LocalDate.now()) }
+
+    private fun updateRelationship(transform: (RelationshipState) -> RelationshipState) {
+        val id = _state.value.characterId ?: return
+        viewModelScope.launch {
+            val r = database.use { it.relationship.update(id, transform) }
+            _state.update { it.copy(relationship = r) }
+        }
+    }
+
     // ---------------------------------------------------------------- Stil lernen
 
     fun rate(messageId: String, reason: StyleRepository.Reason) {
@@ -218,7 +259,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val msg = s.messages.firstOrNull { it.id == messageId && it.role == ChatRole.VERA && !it.system } ?: return
         updateMessage(messageId) { it.copy(rating = reason) }
         val excerpt = msg.text.takeIf { msg.intimacy == IntimacyMode.NORMAL }
-        viewModelScope.launch { database.use { it.style.rate(characterId, messageId, reason, excerpt) } }
+        val romance = container.intimacy.settings.value.romanceEnabled
+        viewModelScope.launch {
+            val r = database.use { h ->
+                h.style.rate(characterId, messageId, reason, excerpt)
+                if (reason == StyleRepository.Reason.GOOD && msg.rating == null) h.relationship.record(characterId, listOf(RelationshipEvent.Liked), romance) else null
+            }
+            r?.let { rs -> _state.update { it.copy(relationship = rs) } }
+        }
     }
 
     fun clear() {
@@ -228,8 +276,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         windowStart = 0
         stoppedEarlier = false
         consent.startSession()
+        // Ein längeres gemeinsames Rollenspiel zählt als gemeinsames Erlebnis.
+        val experience = _state.value.kind == ConversationKind.ROLEPLAY && _state.value.messages.size >= 10
+        val characterId = _state.value.characterId
+        val romance = container.intimacy.settings.value.romanceEnabled
         _state.update { it.copy(intimacyMode = consent.mode) }
-        viewModelScope.launch { database.use { it.chat.clearConversation(conv) } }
+        viewModelScope.launch {
+            val r = database.use { h ->
+                h.chat.clearConversation(conv)
+                if (experience && characterId != null) h.relationship.record(characterId, listOf(RelationshipEvent.SharedExperience), romance) else null
+            }
+            r?.let { rs -> _state.update { it.copy(relationship = rs) } }
+        }
     }
 
     private fun saveConversation() {
@@ -280,6 +338,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val engine = container.activeEngine
         job = viewModelScope.launch {
             try {
+                var relationshipLines: List<String> = emptyList()
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
@@ -296,10 +355,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             }
                         }
                     }
+                    val events = buildList {
+                        add(RelationshipEvent.Message(LocalDate.now()))
+                        if (notes.any { it.startsWith("Gemerkt") }) add(RelationshipEvent.SharedPersonal)
+                        if (RelationshipRules.isRude(trimmed)) add(RelationshipEvent.Rude)
+                    }
+                    val rel = h.relationship.record(characterId, events, container.intimacy.settings.value.romanceEnabled)
+                    _state.update { it.copy(relationship = rel) }
                     val retrieved = h.memory.retrieve(
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), h.style.hints(characterId))
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), h.style.hints(characterId)).also { relationshipLines = RelationshipRules.promptLines(rel) }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 
@@ -315,7 +381,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         history = history,
                         userMessage = trimmed,
                         knownFacts = memory.second,
-                        modeInstructions = modeInstructions,
+                        modeInstructions = relationshipLines + modeInstructions,
                         styleHints = memory.third,
                     ),
                 )
