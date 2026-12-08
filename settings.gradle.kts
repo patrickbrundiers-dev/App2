@@ -8,6 +8,8 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Spiegel von Maven Central (Google). Steht vor mavenCentral(), weil Maven Central in CI zeitweise 429 liefert.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -23,6 +25,8 @@ dependencyResolutionManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Spiegel von Maven Central (Google). Steht vor mavenCentral(), weil Maven Central in CI zeitweise 429 liefert.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
