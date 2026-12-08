@@ -18,7 +18,7 @@ Stand: 2026-12-08 · Phase 1 (Entwurf v1, nicht implementiert)
 Taxonomie und Zuordnung zu §4.4/§14.4/§15.8 siehe `docs/PRODUCT_REQUIREMENTS.md` §3. Grundregeln:
 - **Jede** Nutzer- und Gedächtniszeile trägt `character_id` (getrennte Gedächtnisse, PRD-2), ab Schema v1.
 - Gespräche sind **Bäume** aus Branches (Chat-Verzweigung, §15.7), ab Schema v1.
-- Erinnerungen haben `origin` (stated/inferred/fictional), `confidence` (0..1), `is_user_confirmed`, `status` und `scope` (global/branch).
+- Erinnerungen, Überzeugungen und Handlungsfäden haben `origin` aus §16.3.1 (`user_stated`, `roleplay_established`, `character_assumed`, `derived`, `unknown_or_conflicting`; siehe `CHARACTER_REASONING.md` §3), `confidence` (0..1), `is_user_confirmed`, `status` und `scope` (global/branch).
 - Unbestätigte oder unsichere Erinnerungen gehen nie als Tatsache in den Prompt, sondern ausdrücklich markiert.
 
 ## 3. DDL-Entwurf (v1)
@@ -90,7 +90,7 @@ CREATE TABLE memories (
   memory_type TEXT NOT NULL CHECK (memory_type IN
     ('user_fact','user_preference','event','project','conversation_ref','character_knowledge','story_event')),
   content TEXT NOT NULL,
-  origin TEXT NOT NULL CHECK (origin IN ('stated','inferred','fictional')),
+  origin TEXT NOT NULL CHECK (origin IN ('user_stated','roleplay_established','character_assumed','derived','unknown_or_conflicting')),
   confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
   sensitivity TEXT NOT NULL CHECK (sensitivity IN ('normal','sensitive')),
   is_user_confirmed INTEGER NOT NULL DEFAULT 0,
@@ -106,7 +106,7 @@ CREATE TABLE memories (
   supersedes_id TEXT REFERENCES memories(id) ON DELETE SET NULL,
   content_hash TEXT NOT NULL,
   CHECK (scope = 'global' OR branch_id IS NOT NULL),
-  CHECK (memory_type <> 'story_event' OR (scope = 'branch' AND origin = 'fictional'))
+  CHECK (memory_type <> 'story_event' OR (scope = 'branch' AND origin = 'roleplay_established'))
 );
 CREATE INDEX idx_memories_char ON memories(character_id, status, memory_type);
 CREATE VIRTUAL TABLE memories_fts USING fts5(content, content='memories', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
@@ -119,7 +119,7 @@ CREATE TABLE memory_conflicts (                          -- Widersprüche werden
 );
 
 CREATE TABLE embeddings (
-  owner_type TEXT NOT NULL CHECK (owner_type IN ('memory','summary','preference','message','media')),
+  owner_type TEXT NOT NULL CHECK (owner_type IN ('memory','summary','preference','message','media','belief','concern','thread')),
   owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
   model_id TEXT NOT NULL, dim INTEGER NOT NULL, vector BLOB NOT NULL,
   PRIMARY KEY (owner_type, owner_id, model_id)
@@ -138,6 +138,76 @@ CREATE TABLE summary_sources (
   source_type TEXT NOT NULL CHECK (source_type IN ('message','memory','preference','summary')),
   source_id TEXT NOT NULL,
   PRIMARY KEY (summary_id, source_type, source_id)
+);
+
+-- Charakterdenken (§16, siehe CHARACTER_REASONING.md) -------------------------------
+CREATE TABLE entities (                     -- Personen/Figuren, über die Annahmen bestehen
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('user','person_mentioned','story_character','place','other')),
+  name TEXT NOT NULL, aliases_json TEXT,
+  scope TEXT NOT NULL CHECK (scope IN ('global','branch')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE
+);
+CREATE TABLE beliefs (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL CHECK (scope IN ('global','branch')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,
+  subject_entity_id TEXT REFERENCES entities(id) ON DELETE CASCADE,
+  about_memory_id TEXT REFERENCES memories(id) ON DELETE CASCADE,   -- Interpretation einer Erinnerung
+  kind TEXT NOT NULL CHECK (kind IN ('opinion','assumption_about_other','interpretation','value_application')),
+  content TEXT NOT NULL,
+  strength REAL NOT NULL CHECK (strength BETWEEN 0 AND 1),
+  origin TEXT NOT NULL CHECK (origin IN ('user_stated','roleplay_established','character_assumed','derived','unknown_or_conflicting')),
+  status TEXT NOT NULL CHECK (status IN ('unchanged','shaken','changed','discarded')),
+  is_core INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  CHECK (scope = 'global' OR branch_id IS NOT NULL)
+);
+CREATE TABLE belief_revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  belief_id TEXT NOT NULL REFERENCES beliefs(id) ON DELETE CASCADE,
+  old_strength REAL, new_strength REAL, old_status TEXT, new_status TEXT,
+  reason TEXT NOT NULL, message_id TEXT REFERENCES messages(id) ON DELETE SET NULL, at INTEGER NOT NULL
+);
+CREATE TABLE belief_evidence (
+  belief_id TEXT NOT NULL REFERENCES beliefs(id) ON DELETE CASCADE,
+  evidence_type TEXT NOT NULL CHECK (evidence_type IN ('message','memory')),
+  evidence_id TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('supports','contradicts')),
+  PRIMARY KEY (belief_id, evidence_type, evidence_id)
+);
+CREATE TABLE concerns (                      -- Ziele, Wünsche, Ängste, innere Konflikte
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL CHECK (scope IN ('global','branch')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('goal','desire','fear','value_tension','conflict')),
+  content TEXT NOT NULL, intensity REAL NOT NULL CHECK (intensity BETWEEN 0 AND 1),
+  status TEXT NOT NULL CHECK (status IN ('active','dormant','resolved')),
+  related_entity_id TEXT REFERENCES entities(id) ON DELETE SET NULL,
+  related_json TEXT,                         -- verknüpfte beliefs/concerns (bei conflict: genau zwei Pole)
+  origin TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE open_threads (
+  id TEXT PRIMARY KEY,
+  character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL CHECK (scope IN ('global','branch')),
+  branch_id TEXT REFERENCES branches(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('intention','expected_event','open_question','promise')),
+  content TEXT NOT NULL, participants_json TEXT,
+  story_time_label TEXT, story_order INTEGER,           -- Rollenspielzeit
+  real_created_at INTEGER NOT NULL, due_hint TEXT,      -- Systemzeit, getrennt
+  status TEXT NOT NULL CHECK (status IN ('open','started','done','changed','dropped')),
+  outcome TEXT, affect TEXT,
+  outcome_message_id TEXT REFERENCES messages(id) ON DELETE SET NULL,  -- Pflicht für 'done'
+  origin TEXT NOT NULL,
+  last_mentioned_at INTEGER, mention_count INTEGER NOT NULL DEFAULT 0,
+  CHECK (status <> 'done' OR outcome_message_id IS NOT NULL)
+);
+CREATE TABLE mood_state (                    -- flüchtig: verfällt nach Ablaufzeit, nie Teil der Persönlichkeit
+  character_id TEXT PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+  emotion TEXT NOT NULL, intensity REAL NOT NULL, expires_at INTEGER NOT NULL
 );
 
 -- Beziehung (§14) – getrennt vom Chatverlauf ----------------------------------

@@ -56,7 +56,7 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Entscheidung:** Modelle/Stimmen per PC/USB kopieren, Import über SAF mit SHA-256-Prüfung. Dadurch keine `INTERNET`-Berechtigung nötig.
 
 ## ADR-010 Entwicklungs- und Build-Umgebung
-- **Status:** vorläufig
+- **Status:** ersetzt durch ADR-022 (Patrick: „Bei GitHub entwickeln")
 - **Kontext:** In der Cloud-Umgebung dieses Projekts fehlen Android-SDK/NDK/Unity, und `dl.google.com` (Google Maven, SDK-Downloads) ist durch die Netzwerk-Richtlinie blockiert.
 - **Entscheidung:** Android-Builds, Gerätetests und Unity laufen auf Patricks PC (Android Studio + Unity Hub). Die Cloud-Umgebung wird für Doku, reine Kotlin/JVM-Module und Unit-Tests genutzt; optional wird die Netzwerk-Richtlinie um Google Maven erweitert.
 
@@ -90,3 +90,26 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 ## ADR-017 Medienverschlüsselung und kein MediaStore
 - **Status:** angenommen
 - **Entscheidung:** Alle Medien werden app-intern und verschlüsselt gespeichert und nur auf Wunsch exportiert.
+
+## ADR-018 Charakterdenken als deterministisches Zustandsmodell + ein LLM-Aufruf pro Antwort
+- **Status:** angenommen (Machbarkeit wird mit der Dialog-Suite geprüft)
+- **Entscheidung:** Kein Agenten-Framework und kein Denk-Durchlauf vor der Antwort. Abruf und State Brief sind deterministisch, `stance` steht vor dem Text, die Zustandsänderungen kommen aus einem asynchronen Update-Durchlauf und werden regelgeprüft (`CHARACTER_REASONING.md`).
+- **Alternativen:** Mehrstufige Reflexions-Prompts vor jeder Antwort wurden verworfen, weil sie die Latenz auf dem Gerät vervielfachen. Thinking-Modelle wurden aus demselben Grund verworfen.
+
+## ADR-019 Überzeugungen ändern sich nur mit Evidenz und in begrenzten Schritten
+- **Status:** angenommen
+- **Entscheidung:** höchstens ±0,25 Stärke pro Zug (Kernüberzeugungen ±0,1), Evidenz-IDs sind Pflicht, jede Änderung wird als Revision protokolliert, und Interpretationen verändern Erinnerungen nie.
+
+## ADR-020 Einheitliches Herkunftsfeld `origin` (§16.3.1)
+- **Status:** angenommen
+- **Entscheidung:** fünf Werte für Erinnerungen, Überzeugungen, Anliegen und Fäden. Sie ersetzen `stated`, `inferred` und `fictional`, und ein Hochstufen ist nur durch den Nutzer möglich.
+
+## ADR-021 Planungsbasis 16 GB, 8–9B als Testkandidat
+- **Status:** angenommen (Patrick, 2026-12-08: Gerät hat 16 GB)
+- **Entscheidung:** Das Ressourcenbudget gilt für 16 GB. 4B bleibt Standard, und ein 8–9B-int4-Modell wird für die Dialogtests B und D mitgemessen.
+
+## ADR-022 Entwicklung und Builds auf GitHub (GitHub Actions)
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Der gesamte Build läuft auf GitHub. Ein Actions-Workflow baut die JVM-Module mit Tests, die Android-App, den Manifest-Check (kein `INTERNET`) und Lint, und stellt die **APK als Artefakt** bereit. Patrick lädt die APK auf das Telefon und installiert sie (Sideloading). Modelle werden nicht in die APK gepackt (Größe), sondern einmalig auf das Telefon geladen und in der App über den Dateiimport eingebunden.
+- **Grenzen:** GitHub-Runner haben kein Adreno-GPU-Telefon. Gerätebenchmarks und Dialogtests mit dem echten Modell laufen deshalb **auf dem Telefon**. Die App schreibt die Ergebnisse als JSON und exportiert sie über den Teilen-Dialog, und Patrick lädt die Datei hier hoch. Instrumentierte Tests auf einem Emulator sind in CI möglich, aber ohne GPU-LLM.
+- **Hinweis:** Für öffentliche Repos sind Actions-Minuten kostenlos, für private Repos gilt das Freikontingent des GitHub-Plans.

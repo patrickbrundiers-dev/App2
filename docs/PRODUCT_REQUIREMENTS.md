@@ -112,3 +112,21 @@ Patrick hat eine eigene statische Analyse der APK einer Cloud-Begleiter-App beig
 
 **Berechtigungs-Positivliste VERA** (Ziel; jede Erweiterung braucht ein ADR):
 `RECORD_AUDIO` (erst beim Aktivieren des Sprachmodus), `POST_NOTIFICATIONS` (erst beim Aktivieren der Proaktivität), `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MICROPHONE` (nur während Live Voice). **Nicht** enthalten: `INTERNET`, `ACCESS_NETWORK_STATE`, Kamera, Standort, Speicher (Dateizugriff ausschließlich über SAF), Werbe-ID, Billing.
+
+## 8. Abgleich §16 (Charakterdenken) mit dem bisherigen Plan
+
+| §16-Anforderung | Bereits abgedeckt durch | Neu / geändert |
+|---|---|---|
+| Fakten vs. Vermutungen (16.3.1) | Gedächtnis 2.0 (`origin`, `is_user_confirmed`) | `origin` auf fünf Werte vereinheitlicht (ADR-020), gilt jetzt auch für Überzeugungen und Fäden |
+| Überzeugungen mit Historie (16.3.2) | – (nur Persönlichkeits-Drift) | **neu:** `beliefs`, `belief_revisions`, `belief_evidence` |
+| Innere Konflikte (16.3.3) | – | **neu:** `concerns` |
+| Perspektivwechsel (16.3.4) | – | Update-Regeln mit Evidenz und Schrittgrenzen (ADR-019) |
+| Reflexionszyklus (16.4) | Orchestrator-Ablauf | auf deterministische Schritte + ein LLM-Aufruf + asynchrone Nachbereitung verteilt (ADR-018) |
+| Eigeninitiative im Chat (16.5) | Proaktivität (nur außerhalb der App) | **neu:** Initiative-Planer im Gespräch; Benachrichtigungen bleiben Opt-in |
+| Handlungsfäden (16.6) | Projekte im Gedächtnis (teilweise) | **neu:** `open_threads` mit Rollenspiel- und Systemzeit getrennt |
+| Schreibstil (16.7) | – | **neu:** StyleGuard + Vermeiden-Liste |
+| Begriffe (16.10) | Mood, Persona, Charakter, Gedächtnis | Abgrenzung in `CHARACTER_REASONING.md` §2: Episodisch und semantisch bleiben eine Tabelle mit Typ, Überzeugungen und Fäden bekommen eigene Tabellen, Stimmung bleibt flüchtig |
+| Dialogtests (16.8/16.9) | – | **neu:** `tests/dialogue/` (Szenarien A–H, Protokollformat) |
+
+**Widerspruch K16:** Die Roadmap in §16.10 nummeriert die Phasen anders als §9 und §15.15. Gelöst wird das durch eine konsolidierte Roadmap mit hoher Priorität für das Charakterdenken vor Sprache und Medien (`docs/PHASE1_REPORT.md`).
+**Widerspruch K17:** In §16.5 soll Eigeninitiative „ohne ständige Rückfragen" erfolgen, §14.3 verlangt dagegen Rückfragen bei Unsicherheit. Beides gilt in seinem Bereich: Eigeninitiative betrifft Themen, Rückfragen betreffen ausschließlich Intimitätsstufen.

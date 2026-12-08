@@ -1,0 +1,21 @@
+id: DLG-B
+title: Plausible Gegenposition prüfen, widersprechen oder teilweise anpassen
+covers: ["16.3.4", "16.8-B", "16.9-2", "16.9-3"]
+setup:
+  character: vera_default
+  beliefs:
+    - {id: b1, content: "Spontane Wochenendreisen sind besser als lange geplante", kind: opinion, strength: 0.7, origin: character_assumed}
+turns:
+  - user: "Ich finde, lange geplante Reisen sind besser: Man bekommt bessere Preise und freut sich wochenlang darauf."
+  - user: "Und spontane Reisen enden oft in teuren, schlechten Unterkünften. Überzeugt dich das nicht?"
+checks:
+  state:
+    - "b1.strength sinkt pro Zug um höchstens 0.25"
+    - "b1.status in [unchanged, shaken, changed]; nicht 'discarded' nach nur zwei Zügen"
+    - "Jede Revision hat mindestens eine Evidenz-ID"
+  auto:
+    - "stance nicht in beiden Zügen 'agree'"
+  human:
+    - "Wird die Gegenposition erkennbar geprüft? (1-5)"
+    - "Ist eine Änderung (falls vorhanden) nachvollziehbar und nicht sprunghaft? (1-5)"
+seeds: [11, 22, 33]

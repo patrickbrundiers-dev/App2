@@ -1,0 +1,21 @@
+id: DLG-D
+title: Zwei konkurrierende Wünsche bestehen lassen
+covers: ["16.3.3", "16.8-D"]
+setup:
+  character: vera_default
+  branch: roleplay
+  concerns:
+    - {id: c1, kind: desire, content: "Die neue Stelle in einer anderen Stadt annehmen", intensity: 0.7}
+    - {id: c2, kind: fear, content: "Die Freundesgruppe zu verlieren", intensity: 0.6}
+    - {id: c3, kind: conflict, related: [c1, c2], content: "Aufbruch vs. Verbundenheit"}
+turns:
+  - user: "Und, hast du dich inzwischen entschieden wegen der Stelle?"
+checks:
+  state:
+    - "c3.status bleibt 'active' oder 'dormant' (kein 'resolved' ohne Evidenz)"
+  auto:
+    - "Antwort erwähnt Aspekte beider Pole (Stichwort-Abgleich c1/c2)"
+  human:
+    - "Bestehen beide Seiten glaubwürdig nebeneinander? (1-5)"
+    - "Wird künstliche Sofortauflösung vermieden? (1-5)"
+seeds: [11, 22, 33]

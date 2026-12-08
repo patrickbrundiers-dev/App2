@@ -17,6 +17,8 @@ Es gibt noch keinen App-Code. Es wurden noch keine Messungen auf dem Zielgerät 
 | [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) | Architekturentscheidungen (ADR) |
 | [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md) | Konsolidierte Anforderungen §1–§15, Widersprüche, Prioritäten |
 | [CONVERSATION_AND_CHARACTERS.md](CONVERSATION_AND_CHARACTERS.md) | Charaktereditor, Persona, Gesprächsarten, Verzweigung, Mood, Proaktivität |
+| [CHARACTER_REASONING.md](CHARACTER_REASONING.md) | Charakterdenken §16: Überzeugungen, Konflikte, Fäden, Ablauf, Machbarkeit |
+| [tests/dialogue/](tests/dialogue/) | Dialog-Testsuite A–H (Spezifikation) |
 | [AI_ENGINE.md](AI_ENGINE.md) | LLM-Runtime- und Modellvergleich, Schnittstelle, Antwortformat |
 | [RELATIONSHIP_ENGINE.md](RELATIONSHIP_ENGINE.md) | Beziehungsmodul, Consent-Zustandsmaschine, Tests |
 | [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md) | Offline-STT/TTS, Lip-Sync-Daten |

@@ -126,3 +126,21 @@ Damit Text trotzdem streamen kann (für TTS und UI), erzeugt das Modell die Zust
 - [ ] AAR-Manifest von `litertlm-android` auf Berechtigungen prüfen (`INTERNET`?)
 - [ ] llama.cpp OpenCL auf Find X9 Ultra bauen und messen
 - [ ] Verfügbarkeit von `libOpenCL.so` unter ColorOS 16 prüfen (Vendor-Lib, App-Zugriff über `uses-native-library`)
+
+## 7. Ergänzung §16: Kontextbudget, Antwortschema v2 (Vorschlag), Modellgröße
+
+**Kontextbudget (Startwert 4.096 Token, nach B0/B2 ggf. 8.192):**
+
+| Block | Token |
+|---|---|
+| Systemanweisung (Stilregeln, Format) | 350 |
+| Charakterprofil (kompakt) + Persona + MoodStyle | 350 |
+| State Brief (Überzeugungen, Konflikt, Faden-/Initiative-Angebot, Vermeiden-Liste) | 400 |
+| Erinnerungen (gekennzeichnet) | 450 |
+| Gesprächszusammenfassung | 250 |
+| Branch-Verlauf (neueste zuerst gekürzt) | 1.500 |
+| Reserve für die Antwort | 800 |
+
+**Antwortschema v2 (Vorschlag, Umsetzung Phase 3):** Das optionale Feld `stance` (`agree`, `partly_agree`, `disagree`, `unsure`, `not_applicable`) steht *vor* den Zustandsfeldern. Es kostet wenige Token und zwingt das Modell, sich vor dem Text festzulegen (Test A/B). Dazu kommt optional `thread_refs` (IDs aus dem State Brief, die der Text aufgreift), was den Thread-Planer testbar macht. Die Validierung folgt denselben Regeln wie in v1, unbekannte Werte werden verworfen.
+
+**Modellgröße mit 16 GB RAM (Patrick, 2026-12-08):** Planungsbasis ist jetzt die **16-GB-Variante**. Damit wird ein **8–9B-Modell in int4** (ca. 5 GB Datei, mehr RAM für den KV-Cache) zu einem echten Testkandidaten, z. B. Qwen3-8B oder Qwen3.5-9B. Es wird gezielt geprüft, ob es die Dialogtests B (Widerspruch) und D (Ambivalenz) deutlich besser besteht als 4B. Erwartet wird ungefähr die halbe Decode-Geschwindigkeit. Entschieden wird erst nach Messung (B2/B3 + Dialog-Suite), und 4B bleibt Standard, bis 8–9B nachweislich besser und schnell genug ist.

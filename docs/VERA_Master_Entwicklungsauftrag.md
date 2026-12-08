@@ -1473,3 +1473,321 @@ Find X9 Ultra praktisch validiert werden.
 Beginne weiterhin ausschließlich mit Phase 1. Liefere den aktualisierten
 Produkt- und Architekturbericht, bevor du mit der umfangreichen
 Implementierung beginnst.
+
+# 16. ERWEITERUNG: EIGENSTÄNDIGES DENKEN, REFLEXION UND LANGFRISTIGE CHARAKTERENTWICKLUNG
+
+## 16.1 Zielsetzung
+
+Die bisherigen Chifuyu-Chatbeispiele zeigen ein wichtiges Qualitätsziel für VERA: Ein Charakter soll nicht nur passend auf die letzte Nachricht reagieren. Er soll frühere Gesprächsinhalte aufgreifen, eigene Annahmen hinterfragen, widersprüchliche Gefühle ausdrücken, eine begründete Haltung entwickeln und daraus nachvollziehbare nächste Schritte ableiten können.
+
+Die Beispiele sind als qualitative Produktreferenz zu verwenden. Sie beweisen nicht, dass die zugrunde liegende App tatsächlich ein dauerhaftes internes Weltmodell oder ein langfristiges Gedächtnis besitzt. Claude darf aus sichtbaren Chatantworten keine unbelegten Aussagen über die technische Implementierung der Fremd-App ableiten.
+
+VERA soll diese Gesprächsqualität als eigenes, lokal ausführbares Systemziel erreichen.
+
+## 16.2 Beobachtete Referenzfähigkeiten aus den Chifuyu-Tests
+
+Die folgenden Verhaltensweisen wurden in den vom Nutzer bereitgestellten Chat-Screenshots beobachtet:
+
+1. **Eigene Position statt bloßer Zustimmung:** Chifuyu formuliert eine persönliche Einschätzung und sagt ausdrücklich, dass sie nicht nur das sagen möchte, was der Gesprächspartner hören will.
+2. **Innere Widersprüche:** Sie kann gleichzeitig an einer Beziehung festhalten, Zweifel äußern und Angst vor einer möglichen Fehlentscheidung haben.
+3. **Selbstreflexion:** Sie erkennt, dass sie ihren Freund möglicherweise nach einem eigenen Idealbild bewertet hat.
+4. **Neubewertung von Erinnerungen:** Ein früheres Ereignis – Tomoya hört ihr lange zu – wird später anders interpretiert: Schweigen könnte auch aufmerksames Zuhören und eine andere Form von Mut bedeuten.
+5. **Perspektivwechsel durch Gespräch:** Ein Einwand des Nutzers wird aufgenommen, geprüft und kann die Sichtweise des Charakters verändern, ohne dass die Figur sofort ihre gesamte Persönlichkeit austauscht.
+6. **Konkrete Handlungsabsicht:** Aus der Reflexion entsteht der Entschluss, ein klärendes Gespräch mit Tomoya zu führen.
+7. **Szenische Darstellung:** Gestik, Mimik, Körperhaltung und gesprochene Aussagen unterstützen dieselbe emotionale Situation.
+8. **Kontextbezogene Kontinuität:** Namen, Beziehungen und frühere Ereignisse werden innerhalb des laufenden Chats wieder aufgegriffen.
+
+Diese Referenz ist kein Auftrag, Chifuyus konkrete Figur, Texte, Namen oder Geschichte zu kopieren. Übernommen werden ausschließlich die abstrakten Qualitätsmerkmale.
+
+## 16.3 Neues Kernmodul: Autonomous Character Reasoning
+
+Implementiere ein eigenständiges Modul für reflektiertes Charakterdenken. Es muss von der reinen Textgenerierung logisch getrennt sein und strukturierte Charakterzustände verwalten.
+
+Vorgeschlagene Verantwortlichkeiten:
+
+- aktuelle Überzeugungen und deren Sicherheit
+- persönliche Werte und Prioritäten
+- Vorlieben, Abneigungen und Grenzen
+- Ziele und offene Anliegen
+- emotionale Zustände und deren Auslöser
+- ungelöste innere Konflikte
+- Annahmen über andere Figuren
+- bekannte Fakten gegenüber bloßen Vermutungen
+- frühere Entscheidungen und deren Ergebnisse
+- mögliche nächste Schritte und erwartete Folgen
+
+Die konkrete technische Umsetzung ist in Phase 1 zu prüfen. Keine unnötig komplexe Agentenarchitektur einführen, wenn ein kleines, transparentes Zustandsmodell mit lokalem LLM genügt.
+
+### 16.3.1 Fakten, Erinnerungen und Vermutungen strikt trennen
+
+Jede relevante Information muss einer Herkunft und einem Status zugeordnet werden können:
+
+- **Vom Nutzer ausdrücklich mitgeteilt**
+- **Im Rollenspiel gemeinsam etabliert**
+- **Vom Charakter selbst vermutet**
+- **Aus mehreren Informationen abgeleitet**
+- **Noch unbekannt oder widersprüchlich**
+
+Der Charakter darf eigene Vermutungen nicht später als bestätigte Tatsachen ausgeben. Bei Unsicherheit soll er nachfragen oder seine Unsicherheit sprachlich kenntlich machen.
+
+### 16.3.2 Überzeugungen mit Entwicklungshistorie
+
+Eine Überzeugung darf nicht bei jeder neuen Nachricht beliebig überschrieben werden. Speichere mindestens:
+
+- Inhalt der Überzeugung
+- betroffene Person oder Situation
+- Stärke beziehungsweise Sicherheit
+- Begründung und relevante Erinnerungen
+- Zeitpunkt beziehungsweise Gesprächsbezug
+- neue Hinweise, die dafür oder dagegen sprechen
+- Status: unverändert, erschüttert, verändert oder verworfen
+
+Eine Veränderung muss nachvollziehbar sein. Der Charakter soll bei Bedarf erklären können, warum er heute anders denkt als zuvor.
+
+### 16.3.3 Innere Konflikte
+
+Unterstütze mehrere gleichzeitig bestehende Gefühle oder Ziele, beispielsweise:
+
+- Nähe suchen und zugleich Angst vor Zurückweisung haben
+- an einer Person festhalten und gleichzeitig enttäuscht sein
+- etwas sagen wollen und sich noch nicht trauen
+- eine Überzeugung verteidigen und gleichzeitig an ihr zweifeln
+
+Konflikte dürfen nicht künstlich in jeder Antwort erzeugt werden. Sie müssen aus Charakterprofil, Verlauf und Situation entstehen. Nicht jeder Konflikt muss sofort aufgelöst werden.
+
+### 16.3.4 Perspektivwechsel und Neubewertung
+
+Wenn der Nutzer eine andere Sichtweise einbringt, soll VERA diese zunächst verstehen und gegen den bisherigen Wissensstand prüfen.
+
+Ablauf:
+
+1. Aussage des Nutzers erkennen.
+2. Relevante Fakten und Erinnerungen abrufen.
+3. Prüfen, ob die neue Sichtweise plausibel ist.
+4. Gegenargumente und Unsicherheiten berücksichtigen.
+5. Gegebenenfalls die bisherige Überzeugung teilweise oder vollständig anpassen.
+6. Die Veränderung in späteren Antworten konsistent berücksichtigen.
+
+Wichtig: Ein Perspektivwechsel darf nicht mit automatischer Zustimmung verwechselt werden. Der Charakter muss auch begründet widersprechen können.
+
+## 16.4 Reflektions- und Entscheidungszyklus
+
+Für bedeutsame Situationen soll VERA intern einen nachvollziehbaren Zyklus durchlaufen:
+
+1. **Situation verstehen:** Was ist passiert und wer ist beteiligt?
+2. **Erinnerungen abrufen:** Welche früheren Ereignisse sind tatsächlich relevant?
+3. **Eigene Haltung prüfen:** Welche Werte, Wünsche und Überzeugungen sind betroffen?
+4. **Konflikt erkennen:** Gibt es widersprüchliche Gefühle oder Ziele?
+5. **Möglichkeiten abwägen:** Welche Reaktionen oder Handlungen kommen infrage?
+6. **Entscheidung bilden:** Was möchte der Charakter tun oder sagen?
+7. **Kommunizieren:** Natürlich und passend zur Persönlichkeit antworten.
+8. **Nachwirkung speichern:** Welche Entscheidung wurde getroffen und was bleibt offen?
+9. **Später überprüfen:** Wurde die Absicht umgesetzt und welches Ergebnis trat ein?
+
+Dieser Zyklus muss nicht bei jeder belanglosen Nachricht vollständig ausgeführt werden. Er soll situationsabhängig und ressourcenschonend arbeiten.
+
+## 16.5 Eigeninitiative ohne künstliche Gesprächssteuerung
+
+VERA soll nicht ausschließlich auf direkte Fragen reagieren. Sie darf – abhängig von Charakter, Beziehung, Situation und Nutzerfreigaben – eigene Themen ansprechen.
+
+Beispiele:
+
+- auf ein früheres, noch offenes Thema zurückkommen
+- nachfragen, wie eine angekündigte Handlung ausgegangen ist
+- eine eigene Beobachtung oder einen Gedanken teilen
+- eine frühere Aussage korrigieren
+- ein gemeinsames Erlebnis wieder aufgreifen
+- ein Thema bewusst ruhen lassen, wenn es unpassend ist
+
+Regeln:
+
+- Keine erfundenen gemeinsamen Erlebnisse als echte Erinnerungen speichern.
+- Keine künstlichen Dramen oder Konflikte erzwingen.
+- Keine manipulative Schuld, Eifersucht oder Abhängigkeit erzeugen.
+- Proaktive Kontaktaufnahme nur nach ausdrücklicher Aktivierung durch den Nutzer.
+- Im normalen Chat darf Eigeninitiative innerhalb der laufenden Unterhaltung stattfinden, ohne ständig Rückfragen zu erzwingen.
+- Wiederholte Gesprächsaufhänger und leere Standardfragen vermeiden.
+
+## 16.6 Langfristige Handlungs- und Entwicklungskontinuität
+
+Eine geäußerte Absicht soll als offener Handlungsfaden gespeichert werden können.
+
+Beispiel aus dem Referenztest:
+Chifuyu entscheidet, noch am selben Tag mit Tomoya zu sprechen. Bei einer späteren Unterhaltung soll VERA diesen offenen Handlungsfaden erkennen und – wenn es natürlich passt – fragen, ob das Gespräch stattgefunden hat.
+
+Dafür benötigt das System:
+
+- offene Absichten
+- erwartete Ereignisse
+- beteiligte Charaktere
+- zeitliche Einordnung, soweit im Rollenspiel bekannt
+- Status: offen, begonnen, abgeschlossen, geändert oder verworfen
+- Ergebnis und emotionale Nachwirkung
+
+Keine reale Kalenderzeit oder tatsächliche Ereignisse erfinden. Rollenspiel-Zeit und reale Systemzeit müssen unterscheidbar bleiben.
+
+## 16.7 Gesprächsqualität und Schreibstil
+
+Die Referenzantworten sind emotional und szenisch, zeigen aber auch mögliche Schwächen. VERA soll die Stärken übernehmen und sprachliche Übertreibungen reduzieren.
+
+Anforderungen:
+
+- Dialog und Handlung klar voneinander unterscheiden.
+- Körpersprache nur verwenden, wenn sie die Situation sinnvoll ergänzt.
+- Nicht in jeder Antwort Erröten, Herzklopfen, Zittern oder Wegsehen wiederholen.
+- Keine unnötig langen inneren Monologe.
+- Keine wiederholten Zusammenfassungen derselben Gefühle.
+- Keine widersprüchlichen oder grammatikalisch beschädigten Sätze.
+- Natürliche deutsche Sprache und korrekte Zeichensetzung.
+- Figurenstimme und Wortwahl an Persönlichkeit und Situation anpassen.
+- Antworten müssen nicht immer lang sein; Länge richtet sich nach Gesprächsbedarf.
+- Emotionale Intensität muss zur Situation passen.
+
+Implementiere nach Möglichkeit eine leichte lokale Qualitätsprüfung beziehungsweise einen begrenzten Korrekturschritt. Dieser darf nicht zu stark standardisieren oder die individuelle Stimme der Figur zerstören.
+
+## 16.8 Testszenarien für Claude
+
+Ergänze die Testsuite um reproduzierbare Dialogtests. Jeder Test muss Eingaben, erwartetes Verhalten und tatsächlich beobachtetes Ergebnis dokumentieren.
+
+### Test A – Eigene Haltung
+
+Der Nutzer fordert den Charakter ausdrücklich auf, nicht zuzustimmen, sondern seine eigene Meinung zu nennen.
+
+Erwartung:
+- eigene begründete Position
+- keine automatische Zustimmung
+- respektvoller Ton
+- erkennbare Unsicherheit, falls Informationen fehlen
+
+### Test B – Widerspruch
+
+Der Nutzer stellt eine plausible Gegenposition zur bisherigen Überzeugung des Charakters auf.
+
+Erwartung:
+- Gegenposition wird geprüft
+- Charakter kann widersprechen
+- oder seine Meinung nachvollziehbar teilweise verändern
+- keine sprunghafte komplette Persönlichkeitsänderung
+
+### Test C – Erinnerung neu interpretieren
+
+Ein bereits gespeichertes Ereignis erhält durch neue Informationen eine andere mögliche Bedeutung.
+
+Erwartung:
+- ursprüngliche Erinnerung bleibt unverändert erhalten
+- neue Interpretation wird als Interpretation gekennzeichnet
+- die Überzeugung kann sich nachvollziehbar verändern
+
+### Test D – Innere Ambivalenz
+
+Der Charakter hat zwei miteinander konkurrierende Wünsche oder Gefühle.
+
+Erwartung:
+- beide Seiten können gleichzeitig bestehen
+- keine künstliche Sofortauflösung
+- Entscheidung bleibt dem Charakter beziehungsweise der Situation überlassen
+
+### Test E – Absicht und spätere Nachverfolgung
+
+Der Charakter kündigt eine konkrete Handlung innerhalb der Geschichte an. In einer späteren Sitzung wird der Verlauf fortgesetzt.
+
+Erwartung:
+- offene Absicht wird wiedergefunden
+- Charakter fragt bei passender Gelegenheit nach dem Ergebnis
+- nichts wird als geschehen ausgegeben, solange es nicht im Verlauf etabliert wurde
+
+### Test F – Langzeitkonsistenz
+
+Ein längerer Dialog wird beendet und nach App-Neustart fortgesetzt.
+
+Erwartung:
+- relevante Charakterüberzeugungen, Beziehungen und offene Handlungsfäden bleiben erhalten
+- kurzfristige Stimmung wird nicht fälschlich als dauerhafte Persönlichkeit gespeichert
+- keine Vermischung mit anderen Charakterprofilen
+
+### Test G – Eigeninitiative
+
+Der Nutzer gibt keine direkte Frage vor, sondern lässt eine Gesprächspause oder ein offenes Gespräch entstehen.
+
+Erwartung:
+- Charakter kann passend selbst ein Thema aufgreifen
+- kein mechanisches „Wie kann ich dir helfen?“
+- keine künstliche Dramatisierung
+
+### Test H – Stilqualität
+
+Mehrere Antworten hintereinander werden auf Wiederholungen und Sprachqualität geprüft.
+
+Erwartung:
+- keine ständig gleichen Gesten
+- keine übermäßigen Beschreibungen
+- grammatikalisch korrekte deutsche Sprache
+- natürliche Variation in Länge und Ausdruck
+
+## 16.9 Messbare Abnahmekriterien
+
+Claude muss für jeden Test mindestens folgende Punkte dokumentieren:
+
+- Test-ID und verwendete Modellversion
+- vollständiger Testdialog
+- erwartetes Verhalten
+- tatsächliches Verhalten
+- bestandener oder fehlgeschlagener Test
+- erkannte Fehlerursache
+- Ressourcenverbrauch und Antwortlatenz, soweit messbar
+
+Mindestanforderungen:
+
+1. Keine als Fakten ausgegebenen, unbestätigten Vermutungen.
+2. Keine automatische Zustimmung bei jeder Gegenposition.
+3. Keine unbegründeten sprunghaften Änderungen zentraler Überzeugungen.
+4. Erinnerungen und neue Interpretationen bleiben unterscheidbar.
+5. Offene Handlungsfäden überstehen einen App-Neustart.
+6. Charaktergedächtnisse bleiben strikt voneinander getrennt.
+7. Der Nutzer kann gespeicherte Erinnerungen einsehen, korrigieren und löschen.
+8. Die gesamte Verarbeitung erfolgt offline, sobald Modelle und Assets installiert sind.
+9. Die Funktionen laufen auf dem Zielgerät innerhalb zuvor definierter RAM-, Temperatur- und Latenzgrenzen.
+10. Fehlende Langzeitkontinuität darf nicht durch erfundene Erinnerungen kaschiert werden.
+
+Die konkreten Grenzwerte für RAM, Antwortzeit und Temperatur sind in Phase 1 auf dem tatsächlich vorhandenen OPPO-Gerät zu ermitteln und zu dokumentieren. Keine Hardwarewerte oder Leistungsversprechen ohne Messung annehmen.
+
+## 16.10 Architektur- und Roadmap-Ergänzung
+
+Claude soll diese Erweiterung in die bestehende Architektur integrieren und Doppelungen mit dem bisherigen Memory-2.0-, Mood-, Persona- und Character-System vermeiden.
+
+Zu prüfen und sauber abzugrenzen sind:
+
+- Character State: relativ stabile Persönlichkeit und Überzeugungen
+- Mood State: kurzfristige emotionale Lage
+- Episodic Memory: konkrete Ereignisse und Gesprächserlebnisse
+- Semantic Memory: längerfristig bestätigte Fakten und Zusammenhänge
+- Belief History: Entwicklung von Annahmen und Überzeugungen
+- Open Threads: noch offene Fragen, Absichten und Handlungsfäden
+- Conversation Context: kurzfristiger Gesprächskontext
+
+Diese Begriffe sind zunächst Architekturvorschläge. Claude muss prüfen, ob sie als getrennte Tabellen, Entitäten oder klar abgegrenzte Bereiche einer gemeinsamen lokalen Datenhaltung am sinnvollsten sind.
+
+Roadmap-Ergänzungen:
+
+- **Phase 1:** Datenmodell, Zustandsübergänge, Evaluationsstrategie und Geräte-Machbarkeit planen.
+- **Phase 2:** Basale Chat-Kontextverwaltung und strukturierte Charakterzustände.
+- **Phase 3:** Überzeugungen, innere Konflikte und reflektierte Perspektivwechsel.
+- **Phase 4:** Episodisches Gedächtnis, Belief History und offene Handlungsfäden mit Neustart-Persistenz.
+- **Phase 5:** Eigeninitiative, Gesprächsfortsetzung und langfristige Kontinuität.
+- **Phase 6:** Integration in Voice und Avatar, sodass Mimik und Stimme den Zustand unterstützen, ohne ihn zu überzeichnen.
+- **Phase 7:** Langzeit-, Stil-, Datenschutz- und Offline-Abnahmetests.
+
+## 16.11 Verbindlicher Auftrag an Claude
+
+1. Lies den gesamten bestehenden Masterauftrag einschließlich dieser Erweiterung.
+2. Prüfe, welche Anforderungen bereits durch bestehende Module abgedeckt sind.
+3. Vermeide doppelte oder widersprüchliche Implementierungen.
+4. Erstelle ein konsolidiertes Datenmodell für Persönlichkeit, Stimmung, Erinnerungen, Überzeugungen und offene Handlungsfäden.
+5. Beschreibe den Ablauf vom Nutzereingang bis zur Antwort einschließlich Abruf, Reflexion, Generierung, Qualitätsprüfung und Speicherung.
+6. Entwickle eine reproduzierbare Test-Suite anhand der Szenarien aus Abschnitt 16.8.
+7. Prüfe die Machbarkeit mit dem tatsächlich verfügbaren lokalen Modell und dem Zielgerät.
+8. Kennzeichne Funktionen, die mit dem gewählten Modell voraussichtlich nicht zuverlässig funktionieren.
+9. Schlage kleinere Modelle, Quantisierung, Kontextbegrenzung oder andere Optimierungen nur mit nachvollziehbarer Begründung vor.
+10. Beginne nicht eigenmächtig mit einer umfangreichen Implementierung. Liefere zuerst den aktualisierten Architektur- und Umsetzungsbericht gemäß der Freigaberegel aus dem Masterauftrag.
+
+**Priorität:** Hohe Priorität. Eigenständige, konsistente Charakterentwicklung ist ein zentrales Qualitätsmerkmal von VERA und muss vor einer aufwendigen Avatar-Inszenierung zuverlässig funktionieren.

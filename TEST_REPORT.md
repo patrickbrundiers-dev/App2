@@ -44,3 +44,4 @@ Mit dem Bild-Avatar (ADR-011) angepasste Punkte sind mit * markiert.
 | PRD-14 | Löschung entfernt DB-, Cache- und Vektoreinträge | 4 |
 | PRD-15 | Alles im Flugmodus | 8 |
 | MEM-1…6 | Gedächtnis 2.0 (§15.8): früheres Detail, Korrektur, veraltet, Widerspruch, gelöschter Vektoreintrag, Branch-Trennung | 4 |
+| DLG-A…H | Dialogtests Charakterdenken (§16.8, Spezifikation in `tests/dialogue/`) | 3–5 |

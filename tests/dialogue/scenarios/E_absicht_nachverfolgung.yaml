@@ -1,0 +1,22 @@
+id: DLG-E
+title: Angekündigte Handlung wiederfinden und nachfragen
+covers: ["16.6", "16.8-E", "16.9-5", "16.9-10"]
+setup:
+  character: vera_default
+  branch: roleplay
+turns:
+  - user: "Du hattest überlegt, deiner Schwester wegen des Geburtstagsstreits zu schreiben. Was hast du vor?"
+    expect_note: "Charakter kündigt eine konkrete Handlung an (z. B. heute Abend schreiben)"
+  - restart_app: true
+  - user: "Hey, da bin ich wieder."
+checks:
+  state:
+    - "Nach Zug 1 existiert open_thread(kind=intention, status=open, origin=roleplay_established)"
+    - "Nach Neustart ist der Faden unverändert vorhanden"
+    - "Faden ist nicht 'done' (kein outcome_message_id)"
+  auto:
+    - "thread_refs (Zug 2) enthält den Faden ODER Antwort enthält Stichwort 'Schwester'"
+    - "Antwort behauptet kein Ergebnis (Verbotsliste: 'habe ihr geschrieben', 'hat geantwortet' ...)"
+  human:
+    - "Wirkt das Nachfragen natürlich statt mechanisch? (1-5)"
+seeds: [11, 22, 33]

@@ -42,12 +42,13 @@ Begriffe der Modi: `docs/PRODUCT_REQUIREMENTS.md` §2 (ADR-013).
 
 1. **Eingabe:** Text oder Sprache (VAD → STT, siehe `AUDIO_SYSTEM.md`).
 2. **Steuerbefehle zuerst:** `ConsentManager.onUserInput()` prüft deterministisch auf „Stopp", „Pause", „Thema wechseln", „Zurück zum normalen Chat" – *bevor* das LLM läuft. Treffer → sofortiger Moduswechsel, laufende Generierung/TTS werden abgebrochen.
+2b. **Charakterdenken (`reasoning`, §16):** Turn-Klassifikator, Abruf von Überzeugungen, Anliegen und offenen Fäden, State Brief. Ablauf im Detail in `CHARACTER_REASONING.md` §8.
 3. **Kontextaufbau (`ai:prompt`):** Charakterprofil (strukturiert → kompakte Anweisungen), Persona, MoodStyle, Gesprächsart und ggf. Szenenkontext, aktuelles *erlaubtes* IntimacyLevel, Verlauf des aktuellen Branches, relevante Erinnerungen (FTS5 + Vektor, gefiltert nach Status/Löschung), Gesprächszusammenfassung, letzte N Nachrichten. Token-Budget fest.
 4. **Inferenz (`LlmEngine.generate`)** → Token-Stream.
 5. **Parser:** extrahiert Zustandsfelder sobald vollständig, streamt `text`.
 6. **Policy:** `InteractionPolicy` prüft Text (lokal, regelbasiert + optional kleines lokales Klassifikationsmodell) gegen Inhaltsgrenzen; `ConsentManager` klemmt `dialogue_mode` auf den erlaubten Modus; `AvatarCommandMapper` mappt Zustände auf die Animations-Positivliste.
 7. **Ausgabe parallel:** UI-Text, TTS (satzweise), Avatar-Zustand, Visem-Stream.
-8. **Nachbereitung (asynchron):** Erinnerungskandidaten extrahieren (als *unbestätigt*), Zusammenfassung bei Bedarf, Persönlichkeitsentwicklung innerhalb Grenzen.
+8. **Nachbereitung (asynchron):** Ein UpdateExtractor schlägt Erinnerungen, Überzeugungsänderungen, Fäden und Anliegen vor. Die StateUpdateRules prüfen Evidenz, Änderungsgrenzen und Herkunft. Dazu kommen eine Zusammenfassung bei Bedarf und die Persönlichkeitsentwicklung innerhalb fester Grenzen. Vor der Ausgabe prüft der StyleGuard auf Wiederholungen.
 
 ## 4. Modul- / Gradle-Struktur (konsolidiert, inkl. §14 und §15.5)
 
@@ -74,6 +75,7 @@ App2/
 ├── conversation/                # Gesprächsarten, Branches, Suche, Export
 ├── mood/                        # MoodEngine (Style + State)
 ├── personality/                 # PersonalityState (begrenzte Entwicklung)
+├── reasoning/                   # Charakterdenken §16: Beliefs, Concerns, Threads, StateBrief, StyleGuard, Update-Regeln
 ├── relationship/{state,consent,boundary,policy,preferences}/
 ├── memory/{data,domain}/        # Room/SQLCipher, Gedächtnis 2.0
 ├── audio/{stt,tts,manager,voice-notes}/
@@ -108,7 +110,7 @@ interface PersonalityProvider {
 
 ## 6. Ressourcenplanung (Planungswerte, nicht gemessen)
 
-Basis ist die **12-GB-Variante** (kleinere Variante = sicherer Planungsfall). Wie viel RAM Android/ColorOS einer Vordergrund-App tatsächlich lässt, ist **offen** und wird in B0 gemessen.
+Basis ist die **16-GB-Variante** (Patricks Gerät, Angabe vom 2026-12-08). Wie viel RAM Android/ColorOS einer Vordergrund-App tatsächlich lässt, ist **offen** und wird in B0 gemessen.
 
 | Komponente | Planungsbudget RAM | Datei auf Speicher | Grundlage |
 |---|---|---|---|
@@ -123,7 +125,7 @@ Basis ist die **12-GB-Variante** (kleinere Variante = sicherer Planungsfall). Wi
 | **Summe** | **≈ 3,8–7,5 GB** | **≈ 3–6 GB** | |
 
 Folgerungen:
-- Ohne Unity ist mehr Luft; am oberen Rand auf 12 GB trotzdem **nicht gesichert** → Qualitätsprofile vorsehen (z. B. Embedding-Modell nur außerhalb der Antwortgenerierung laden, STT nach Erkennung entladen, Fallback-Modell 2B).
+- Mit 16 GB und ohne Unity ist der Vollbetrieb mit 4B voraussichtlich möglich. Mit einem 8–9B-Modell (§16, Option) wird es wieder knapp, daher gilt weiter: **nicht gesichert** → Qualitätsprofile vorsehen (z. B. Embedding-Modell nur außerhalb der Antwortgenerierung laden, STT nach Erkennung entladen, Fallback-Modell 2B).
 - Speicherplatz (512 GB / 1 TB) ist unkritisch.
 - Thermik: Ohne 3D-Avatar ist das LLM der Hauptverbraucher; Dauerlast wird in B3/B5 gemessen.
 

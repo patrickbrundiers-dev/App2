@@ -44,3 +44,7 @@ Einsehen, Korrigieren, Löschen einzelner Erinnerungen/Präferenzen; „Alles l�
 - [ ] Manifeste der AARs (LiteRT-LM, sherpa-onnx) prüfen – aus der Cloud-Umgebung nicht möglich, da Google Maven blockiert ist
 - [ ] Hardware-Keystore (StrongBox?) auf dem Find X9 Ultra prüfen
 - [ ] Verhalten von ColorOS-eigenen Backup-/Cloud-Diensten gegenüber `allowBackup=false` prüfen
+
+## 6. Ergänzung §16
+
+Überzeugungen, Anliegen und offene Fäden sind personenbezogen bzw. intim nah. Sie liegen in derselben verschlüsselten DB, werden nie geloggt, sind über „Was VERA denkt" einsehbar und löschbar und werden im Export getrennt von Profilen geführt.

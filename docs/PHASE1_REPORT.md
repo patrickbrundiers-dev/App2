@@ -12,6 +12,33 @@ Datum: 2026-12-08 · Grundlage: `docs/VERA_Master_Entwicklungsauftrag.md` (Versi
 
 Die Abschnitte 4, 8, 10 und 11 unten sind entsprechend angepasst.
 
+## Aktualisierung 3 (2026-12-08): §16 Charakterdenken, 16 GB, Builds auf GitHub
+
+**Neue Angaben von Patrick:** Das Gerät hat **16 GB RAM** (ADR-021). Entwickelt und gebaut wird **auf GitHub** (ADR-022): GitHub Actions baut und testet und stellt die APK als Download bereit. Die Installation erfolgt per Sideloading, Modelle werden einmalig auf das Telefon kopiert und in der App importiert. Benchmarks und Dialogtests mit dem echten Modell laufen auf dem Telefon, die Ergebnisse kommen als JSON-Export zurück.
+
+**§16 – Ergebnis der Prüfung** (Details: [`CHARACTER_REASONING.md`](../CHARACTER_REASONING.md), Abgleich in [`PRODUCT_REQUIREMENTS.md` §8](PRODUCT_REQUIREMENTS.md)):
+- **Architektur:** Ich habe mich gegen ein Agentensystem entschieden. Stattdessen gibt es ein kleines, deterministisches Zustandsmodell, einen LLM-Aufruf pro Antwort und eine asynchrone, regelgeprüfte Nachbereitung (ADR-018). Der Reflexionszyklus aus §16.4 ist Schritt für Schritt darauf abgebildet.
+- **Datenmodell:** Neu sind Überzeugungen mit Revisionen und Belegen, Anliegen und innere Konflikte, offene Handlungsfäden (mit getrennter Rollenspiel- und Systemzeit), Entitäten sowie eine flüchtige Stimmung. Ein einheitliches Herkunftsfeld mit fünf Werten (ADR-020) sorgt dafür, dass Vermutungen nie zu Fakten werden. Überzeugungen ändern sich nur mit Belegen und in kleinen Schritten (ADR-019).
+- **Ablauf vom Nutzereingang bis zur Speicherung:** in zehn Schritten beschrieben (`CHARACTER_REASONING.md` §8).
+- **Schreibstil:** Ein lokaler StyleGuard und eine „Vermeiden"-Liste sorgen gegen wiederholte Gesten und Floskeln. Neu generiert wird höchstens einmal.
+- **Dialog-Testsuite:** acht reproduzierbare Szenarien A–H mit Zustands-, Automatik- und Blindbewertungs-Checks, drei Seeds und Protokollformat nach §16.9 (`tests/dialogue/`).
+- **Machbarkeit:** Kontinuität und offene Fäden sind mit 4B voraussichtlich gut, weil der Abruf deterministisch ist. **Voraussichtlich unsicher mit 4B** sind dagegen begründeter Widerspruch (Test B), Ambivalenz ohne Sofortauflösung (D) und die Stilqualität über viele Antworten (H). Da das Gerät 16 GB RAM hat, wird ein **8–9B-Modell** gezielt dagegen getestet. Später ist auch LoRA-Feintuning möglich. Grenzwerte für RAM, Latenz und Temperatur werden erst auf dem Gerät gemessen.
+
+### Konsolidierte Roadmap v3 (ersetzt alle früheren Fassungen, Charakterdenken vor Sprache und Medien)
+
+| Phase | Inhalt | Abnahme (Auszug) |
+|---|---|---|
+| 2 | GitHub-Actions-Build mit APK-Artefakt, Gradle-Gerüst, lokale KI (LiteRT-LM, dann llama.cpp A/B, 4B und 8–9B), Streaming, Modellimport, Gesprächsarten-Grundlage, **Kontextverwaltung mit Token-Budget**, Avatarbild, Ressourcen-Grundwerte, Benchmark- und Dialogtest-Export | GT-1 bis 4, B0–B3 auf dem Gerät |
+| 3 | Charakterprofil und Editor, Persona, Mood, strukturierte Ausgabe v2 (`stance`), **Überzeugungen, Konflikte und Perspektivwechsel**, StyleGuard, §14 Consent/Policy, Dialog-Runner | DLG-A, B, D, H; PRD-1, 3, 4; REL-1 bis 6, 9 |
+| 4 | Gedächtnis 2.0, Belief History, **offene Fäden mit Neustart-Persistenz**, getrennte Charaktergedächtnisse, Verzweigung, §14-Präferenzen | DLG-C, E, F; GT-7, 8; PRD-2, 7, 8, 14; MEM-1 bis 6 |
+| 5 | **Eigeninitiative im Gespräch**, Gesprächsfortsetzung und Langzeitkontinuität, Modellentscheidung (4B vs. 8–9B, ggf. LoRA) | DLG-G, Wiederholung aller DLG |
+| 6 | Sprache: Push-to-talk, dann Live Voice, Voice Notes, Stimme pro Charakter | GT-9, PRD-5, 6 |
+| 7 | Ausdrucksbilder passend zum Zustand ohne Überzeichnung, Mediengalerie, Presets, proaktive Impulse (Opt-in) | GT-10*, PRD-9 bis 12, REL-10 |
+| 8 | Gerätebenchmark komplett, Optimierung, Sicherheit/Netzwerk, Langzeit-, Stil-, Datenschutz- und Missbrauchstests, optionale Bildgenerierung | GT-11 bis 16, REL-11, 12, PRD-15 |
+| 9 | Release, getrennte Backups/Restore, Doku | PRD-13, Gesamtabnahme |
+
+Die Roadmap-Tabelle in „Aktualisierung 2" unten ist damit überholt.
+
 ## Aktualisierung 2 (2026-12-08): Auftragsfassung mit §15 Produktanalyse
 
 Die neue Fassung ergänzt Charaktereditor, User Persona, Gesprächsarten und Chat-Verzweigung, Mood Control, proaktive Interaktion, Gedächtnis 2.0, Voice Notes, Media Studio, lokale Bild- und Videoerzeugung sowie eine Ressourcenanzeige. Patricks Entscheidungen (oben) gehen vor. Die genannten Fremdprodukte dienen nur als Kontext.
@@ -134,9 +161,9 @@ Hardware-Profil (Variante, RAM, SoC, GPU, OpenCL, Thermik-API) + Benchmarks B0�
 | R14 | Build-Umgebung: Cloud ohne Android-SDK, Google Maven blockiert | sicher | Kein Android-Build in der Cloud | Builds auf Patricks PC oder Netzwerk-Richtlinie erweitern |
 
 **Offene Fragen an Patrick:**
-1. Welche Gerätevariante (12 oder 16 GB RAM)?
+1. ~~Welche Gerätevariante?~~ → 16 GB (entschieden)
 2. ~~Private Nutzung oder Weitergabe?~~ → nur privat (entschieden)
-3. Entwicklungs-PC: Betriebssystem, ist Android Studio installiert?
+3. ~~Entwicklungs-PC?~~ → Entwicklung und Builds auf GitHub (entschieden, ADR-022)
 4. ~~Avatar-Asset~~ → vorerst Bild (entschieden); welches Bild, liefert Patrick
 5. Soll die Cloud-Umgebung Zugriff auf Google Maven bekommen (Netzwerk-Einstellung der Umgebung), oder laufen Android-Builds ausschließlich lokal?
 

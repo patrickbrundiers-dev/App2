@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-08 – Phase 1, Aktualisierung 3 (Auftrag §16)
+- Neu: `CHARACTER_REASONING.md`, Dialog-Testsuite `tests/dialogue/` (A–H)
+- Datenbankschema: beliefs, belief_revisions, belief_evidence, concerns, open_threads, entities, mood_state; einheitliches `origin`
+- ADR-018 bis ADR-022 (u. a. 16 GB Planungsbasis, Builds auf GitHub Actions)
+- Konsolidierte Roadmap v3
+
 ### 2026-12-08 – Abgleich mit Patricks APK-Analyse
 - Ergänzungen in `docs/PRODUCT_REQUIREMENTS.md` §7: Charakter duplizieren, lokale Charakterbibliothek (P3), Fortsetzen ab früherer Nachricht, MediaProvider-Vorabprüfung, Push-to-talk zuerst, Berechtigungs-Positivliste
 
