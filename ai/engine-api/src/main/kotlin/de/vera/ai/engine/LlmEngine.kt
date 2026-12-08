@@ -42,6 +42,8 @@ data class EngineConfig(
     val cacheDir: String? = null,
     /** Verzeichnis mit nativen Bibliotheken (nur für NPU nötig). */
     val nativeLibraryDir: String? = null,
+    /** Ursprünglicher Dateiname des Modells (die App speichert Modelle unter einer ID); für modellspezifisches Verhalten. */
+    val modelName: String? = null,
 )
 
 sealed interface EngineState {

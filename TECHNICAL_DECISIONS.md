@@ -147,3 +147,10 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 3. Laufendes Gespräch wird fortgesetzt, wenn Systemprompt, Sampler und Verlauf exakt passen (kein erneutes Einlesen). Für Qwen3.5 (rekurrenter Zustand) wird laut Modellkarte vor jedem weiteren neuen Gespräch die Engine neu erstellt; im Bericht als `engine_recreated` markiert, weil es die Zeit bis zum ersten Token verlängert.
 
 **Offen:** Ob die Schleife durch Zustandsübernahme, GPU-Numerik oder fehlende Strafen entstand, ist ohne Gerätemessung nicht belegt. Vergleich GPU/CPU im Benchmark.
+
+### Nachtrag ADR-027 nach erstem Gerätelauf (2026-12-08, OPPO PMA110, SM8850, Qwen3.5-4B GPU, Kontext 4096)
+- Keine Schleife mehr (alle `finish_reason` leer), Gesprächsfortsetzung funktioniert: Zeit bis zum ersten Wort ~0,5 s statt mehrerer Sekunden.
+- Fehler: Die frische Engine für Qwen3.5 griff nie, weil die App Modelle unter einer ID speichert. Jetzt über `EngineConfig.modelName` (Originaldateiname).
+- Fehler: Minimale Kürzung bei vollem Kontext erzwang in jedem weiteren Zug ein neues Gespräch (14 s bei 2048, 31–34 s bei 4096 bis zum ersten Wort). Jetzt Kürzung auf 60 % des Platzes mit stabilem Startpunkt (`ContextBudget.trimTargetRatio`, Aufrufer merken sich den Startpunkt). `dropped_messages` im Bericht zählt ab jetzt pro Zug.
+- Fehler: Der Chat rechnete immer mit 4096 Token, auch wenn eine andere Größe geladen war.
+- Befund: Mit „8192“ geladen meldet die Laufzeit trotzdem eine Grenze von 4096 („4131 >= 4096“). Die GPU-Datei unterstützt offenbar höchstens 4096; 8192-Werte dieses Modells sind nicht aussagekräftig.

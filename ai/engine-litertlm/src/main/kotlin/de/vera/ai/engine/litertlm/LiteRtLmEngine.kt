@@ -90,6 +90,8 @@ class LiteRtLmEngine(
                     e.initialize()
                     engine = e
                     lrtConfig = cfg
+                    // Befund 2026-12-08: Die App speichert Modelle unter einer ID, daher den Originalnamen prüfen.
+                    freshEnginePerConversation = needsFreshEngine(config.modelName ?: config.modelPath)
                     val ready = EngineState.Ready(config.modelPath, backend)
                     loaded = ready
                     _state.value = ready
@@ -220,6 +222,7 @@ class LiteRtLmEngine(
     @Volatile private var active: ActiveConversation? = null
     @Volatile private var lrtConfig: LrtEngineConfig? = null
     @Volatile private var conversationsOnEngine = 0
+    @Volatile private var freshEnginePerConversation = false
 
     /**
      * Setzt das laufende Gespräch fort, wenn Systemprompt, Sampler und Verlauf exakt passen; sonst neues Gespräch.
@@ -238,7 +241,7 @@ class LiteRtLmEngine(
         closeActiveConversation()
         var recreated = false
         val config = lrtConfig
-        if (config != null && conversationsOnEngine > 0 && needsFreshEngine(config.modelPath)) {
+        if (config != null && conversationsOnEngine > 0 && freshEnginePerConversation) {
             engine?.let { runCatching { it.close() } }
             engine = null
             val e = Engine(config)

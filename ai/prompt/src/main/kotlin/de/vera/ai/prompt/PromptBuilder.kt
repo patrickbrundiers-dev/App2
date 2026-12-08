@@ -22,9 +22,17 @@ fun interface TokenEstimator {
 data class ContextBudget(
     val contextWindow: Int = 4096,
     val answerReserve: Int = 800,
+    /**
+     * Wenn der Verlauf nicht mehr passt, wird auf diesen Anteil des verfügbaren Platzes gekürzt statt nur
+     * minimal. So bleibt der Anfang des Verlaufs über mehrere Züge gleich, und die Engine kann das laufende
+     * Gespräch fortsetzen, statt jedes Mal den ganzen Verlauf neu einzulesen (Befund Test G, 2026-12-08:
+     * 14–34 s bis zum ersten Wort bei jeder minimalen Kürzung). Aufrufer merken sich die verworfenen Nachrichten.
+     */
+    val trimTargetRatio: Double = 0.6,
 ) {
     init {
         require(contextWindow > answerReserve) { "Kontextfenster muss größer als die Antwortreserve sein" }
+        require(trimTargetRatio in 0.1..1.0)
     }
 }
 
@@ -78,11 +86,13 @@ class PromptBuilder(
         val available = budget.contextWindow - budget.answerReserve - fixed
         require(available >= 0) { "Systemprompt und Nachricht passen nicht in das Kontextfenster" }
 
+        val total = input.history.sumOf { estimator.estimate(it.text) }
+        val limit = if (total <= available) available else (available * budget.trimTargetRatio).toInt()
         val kept = ArrayDeque<ChatMessage>()
         var used = 0
         for (msg in input.history.asReversed()) {
             val cost = estimator.estimate(msg.text)
-            if (used + cost > available) break
+            if (used + cost > limit) break
             kept.addFirst(msg)
             used += cost
         }

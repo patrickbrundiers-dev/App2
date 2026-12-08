@@ -87,6 +87,7 @@ class ModelsViewModel(private val container: AppContainer) : ViewModel() {
                 maxContextTokens = ui.contextTokens,
                 cacheDir = container.cacheDir,
                 nativeLibraryDir = container.nativeLibraryDir,
+                modelName = entry.displayName,
             )
             val before = container.resourceMonitor.snapshot()
             val result = container.liteRtEngine.load(config)

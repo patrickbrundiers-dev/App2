@@ -71,6 +71,7 @@ class DialogueRunner(private val turns: TurnRunner) {
         onProgress: (String) -> Unit = {},
     ): List<SeedRun> = scenario.seeds.map { seed ->
         val history = mutableListOf<ChatMessage>()
+        var windowStart = 0
         val results = mutableListOf<TurnResult>()
         val skipped = mutableListOf<String>()
         scenario.steps.forEachIndexed { i, step ->
@@ -81,11 +82,12 @@ class DialogueRunner(private val turns: TurnRunner) {
                         requestId = "${scenario.id}-$seed-$i",
                         kind = kind,
                         userMessage = step.text,
-                        history = history.toList(),
+                        history = history.drop(windowStart),
                         sampling = SamplingParams.CHAT_DEFAULT.copy(seed = seed),
                     )
                     results += r
                     history += r.asHistory()
+                    windowStart += r.droppedMessages
                 }
                 is DialogueScenario.Step.Unsupported -> skipped += step.raw
             }

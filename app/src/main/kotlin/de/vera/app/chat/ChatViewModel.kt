@@ -6,6 +6,7 @@ import de.vera.ai.engine.EngineState
 import de.vera.ai.engine.GenerationEvent
 import de.vera.ai.engine.GenerationStats
 import de.vera.ai.engine.RepetitionDetector
+import de.vera.ai.prompt.ContextBudget
 import de.vera.ai.prompt.PromptBuilder
 import de.vera.ai.prompt.PromptInput
 import de.vera.app.AppContainer
@@ -51,6 +52,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private var currentRequestId: String? = null
     private val store = container.chatStore
 
+    /** Index der ältesten Nachricht, die noch an das Modell geht (stabil, damit das Gespräch fortgesetzt werden kann). */
+    private var windowStart = 0
+
     init {
         viewModelScope.launch {
             val stored = store.load() ?: return@launch
@@ -75,6 +79,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun clear() {
         stop()
         _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
+        windowStart = 0
         persist()
     }
 
@@ -91,9 +96,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _state.value.generating) return
         val s = _state.value
-        val history = s.messages.filter { it.error == null && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
+        val fullHistory = s.messages.filter { it.error == null && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
+        if (windowStart > fullHistory.size) windowStart = 0
+        val history = fullHistory.drop(windowStart)
         val requestId = UUID.randomUUID().toString()
-        val built = container.promptBuilder.build(
+        // Budget passend zur geladenen Kontextgröße (vorher fest 4096, auch wenn 2048 geladen war).
+        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
             PromptInput(
                 requestId = requestId,
                 character = PromptBuilder.VERA_DEFAULT,
@@ -109,10 +118,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.USER, trimmed) +
                     UiMessage(answerId, ChatRole.VERA, "", streaming = true),
                 generating = true,
-                droppedFromContext = built.droppedMessages,
+                droppedFromContext = windowStart + built.droppedMessages,
             )
         }
         currentRequestId = requestId
+        windowStart += built.droppedMessages
         val engine = container.activeEngine
         job = viewModelScope.launch {
             try {

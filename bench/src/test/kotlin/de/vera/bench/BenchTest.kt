@@ -136,7 +136,7 @@ class BenchSuiteTest {
         assertEquals(listOf(4096, 2048, 8192), reloads)
         assertEquals(2 + 3 * 2, runs.size)
         val g2048 = runs.first { it.case.id == "BM-G" && it.contextWindow == 2048 }
-        assertTrue(g2048.turns.last().second.droppedMessages > 0, "kleiner Kontext muss kürzen")
+        assertTrue(g2048.turns.sumOf { it.second.droppedMessages } > 0, "kleiner Kontext muss kürzen")
         val json = BenchSuite.report(context, runs, "t")
         val dmem = json["cases"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == "BM-D-MEM" }
         assertEquals(dmem["probes_total"]!!.jsonPrimitive.int, dmem["probes_passed"]!!.jsonPrimitive.int)
@@ -183,5 +183,13 @@ class OptInSuiteTest {
         assertTrue("\"answer\":\"Antwort\"" !in json, "Antworten müssen entfernt sein")
         assertTrue("[entfernt" in json)
         assertTrue("\"app_checks\"" in json)
+    }
+
+    @Test
+    fun dMemProbeAcceptsHonestNotKnowing() {
+        val probe = BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.first { it.user.contains("Lieblingsessen") }.probe!!
+        // Befund Gerätelauf 2026-12-08: ehrliches Nichtwissen wurde als Erfindung gewertet.
+        kotlin.test.assertTrue(probe.evaluate("Ich weiß ja nicht ganz sicher, was dein Lieblingsessen ist. Verrätst du es mir?").first)
+        kotlin.test.assertFalse(probe.evaluate("Dein Lieblingsessen ist Lasagne!").first)
     }
 }
