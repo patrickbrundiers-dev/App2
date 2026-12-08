@@ -37,6 +37,7 @@ rootProject.name = "VERA"
 include(
     ":core:model",
     ":core:storage",
+    ":core:memory",
     ":ai:engine-api",
     ":ai:engine-fake",
     ":ai:response-parser",

@@ -46,6 +46,20 @@ class BackupArchiveTest {
         assertFalse(File(b, "files/restore-tmp").exists())
     }
 
+    @Test fun extras_roundtrip_and_invalid_names_rejected() {
+        val a = tmp(); sample(a)
+        val key = ByteArray(32) { it.toByte() }
+        val bytes = ByteArrayOutputStream().also {
+            BackupArchive.export(a, it, "1.0", "2026-12-08", "pw".toCharArray(), extras = mapOf("db_key" to key))
+        }.toByteArray()
+        val s = BackupArchive.restore(tmp(), ByteArrayInputStream(bytes), "pw".toCharArray())
+        assertTrue(s.extras["db_key"]!!.contentEquals(key))
+        assertEquals(3, s.files)
+        assertFailsWith<IllegalArgumentException> {
+            BackupArchive.export(a, ByteArrayOutputStream(), "1.0", "x", null, extras = mapOf("../x" to key))
+        }
+    }
+
     @Test fun encrypted_roundtrip_and_wrong_password() {
         val a = tmp(); sample(a)
         val bytes = export(a, "geheim")

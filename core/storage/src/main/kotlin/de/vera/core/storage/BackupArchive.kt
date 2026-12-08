@@ -54,11 +54,26 @@ object BackupArchive {
     private const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
     private val json = Json { prettyPrint = true }
 
-    data class Summary(val files: Int, val bytes: Long, val encrypted: Boolean)
+    /**
+     * [extras]: Zusatzdaten außerhalb des Datenverzeichnisses, z. B. der Datenbankschlüssel (ADR-028), der auf
+     * dem Gerät nur vom Keystore verpackt liegt und eine Neuinstallation sonst nicht überlebt.
+     */
+    data class Summary(val files: Int, val bytes: Long, val encrypted: Boolean, val extras: Map<String, ByteArray> = emptyMap())
+
+    private val EXTRA_NAME = Regex("[a-z0-9_]{1,40}")
+    private const val MAX_EXTRA_BYTES = 64 * 1024
 
     class BackupException(message: String) : IOException(message)
 
-    fun export(dataDir: File, out: OutputStream, appVersion: String, createdAt: String, password: CharArray? = null): Summary {
+    fun export(
+        dataDir: File,
+        out: OutputStream,
+        appVersion: String,
+        createdAt: String,
+        password: CharArray? = null,
+        extras: Map<String, ByteArray> = emptyMap(),
+    ): Summary {
+        extras.forEach { (name, bytes) -> require(EXTRA_NAME.matches(name) && bytes.size <= MAX_EXTRA_BYTES) { "ungültiger Zusatzeintrag $name" } }
         val zipBytes = ByteArrayOutputStream()
         var count = 0
         var total = 0L
@@ -72,6 +87,11 @@ object BackupArchive {
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(json.encodeToString(JsonObject.serializer(), manifest).toByteArray())
             zip.closeEntry()
+            extras.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry("extra/$name"))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
             for (section in SECTIONS) {
                 val root = File(dataDir, section)
                 if (!root.isDirectory) continue
@@ -89,7 +109,7 @@ object BackupArchive {
         if (password != null && password.isNotEmpty()) out.write(encrypt(zipBytes.toByteArray(), password))
         else zipBytes.writeTo(out)
         out.flush()
-        return Summary(count, total, password != null && password.isNotEmpty())
+        return Summary(count, total, password != null && password.isNotEmpty(), extras)
     }
 
     fun isEncrypted(head: ByteArray): Boolean = head.size >= MAGIC.length && String(head, 0, MAGIC.length, Charsets.US_ASCII) == MAGIC
@@ -109,6 +129,7 @@ object BackupArchive {
         val staging = File(dataDir, "files/restore-tmp").apply { deleteRecursively(); mkdirs() }
         try {
             var manifest: JsonObject? = null
+            val extras = mutableMapOf<String, ByteArray>()
             var count = 0
             var total = 0L
             ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
@@ -122,6 +143,14 @@ object BackupArchive {
                         continue
                     }
                     if (e.isDirectory) continue
+                    if (name.startsWith("extra/")) {
+                        val extraName = name.removePrefix("extra/")
+                        if (!EXTRA_NAME.matches(extraName)) throw BackupException("Die Sicherung enthält einen ungültigen Pfad.")
+                        val bytes = zip.readNBytes(MAX_EXTRA_BYTES + 1)
+                        if (bytes.size > MAX_EXTRA_BYTES) throw BackupException("Die Sicherung ist beschädigt (Zusatzdaten).")
+                        extras[extraName] = bytes
+                        continue
+                    }
                     val rel = name.removePrefix("data/")
                     if (!name.startsWith("data/") || !isSafe(rel) || SECTIONS.none { rel.startsWith("$it/") } || isExcluded(rel)) {
                         throw BackupException("Die Sicherung enthält einen ungültigen Pfad.")
@@ -162,7 +191,7 @@ object BackupArchive {
                     if (!f.renameTo(dest)) { f.copyTo(dest, overwrite = true); f.delete() }
                 }
             }
-            return Summary(count - 1, total, encrypted)
+            return Summary(count - 1 - extras.size, total, encrypted, extras)
         } finally {
             staging.deleteRecursively()
         }

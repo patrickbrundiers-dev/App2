@@ -14,6 +14,8 @@ lifecycle = "2.11.1"
 # Bringt SQLite 3.54.1 mit FTS5 (ENABLE_FTS5 im arm64-Binary), 16-KB-ausgerichtet, androidx.sqlite-Treiber.
 sqlcipher = "4.21.0"
 androidxSqlite = "2.7.0"
+# Nur für JVM-Tests des Gedächtnisses: echtes SQLite 3.54.1 mit FTS5 (Maven Central, geprüft 2026-12-08).
+sqliteJdbc = "3.54.1.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -32,6 +34,7 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
