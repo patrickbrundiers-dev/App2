@@ -30,6 +30,7 @@ class AppContainer(context: Context) {
     val database = VeraDatabase(appContext)
     val characters = Characters(appContext, database)
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
+    val adultLock = de.vera.app.data.AdultLock(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
     val promptBuilder = PromptBuilder()
 

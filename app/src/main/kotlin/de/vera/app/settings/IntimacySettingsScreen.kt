@@ -52,6 +52,12 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
             "Ohne Altersangabe im Charakterprofil oder bei unklarem Alter startet der Intimmodus nicht.",
             st.adultOnlyAcknowledged, enabled = st.adultIntimateEnabled,
         ) { v -> prefs.update { it.copy(adultOnlyAcknowledged = v) } }
+        val lockOn by container.adultLock.enabled.collectAsState()
+        Toggle(
+            "18+-Bereich mit Fingerabdruck sperren",
+            "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Schützt, wenn jemand anderes dein Handy nutzt.",
+            lockOn, enabled = st.adultIntimateEnabled,
+        ) { v -> container.adultLock.setEnabled(v) }
         OutlinedTextField(
             topics,
             { topics = it },

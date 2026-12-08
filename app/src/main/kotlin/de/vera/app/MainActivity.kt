@@ -85,6 +85,15 @@ private fun VeraRoot(container: AppContainer) {
     KeepAwakeWhileMeasuring(measuring)
 
     val toSettings = { screen = Screen.Settings }
+
+    // 18+-Sperre: bei jedem App-Start einmal abfragen, wenn der Intimmodus erlaubt und die Sperre an ist.
+    val activity = LocalView.current.context as? android.app.Activity
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val st = container.intimacy.settings.value
+        if (activity != null && st.adultIntimateEnabled && container.adultLock.enabled.value && !container.adultLock.unlocked.value) {
+            container.adultLock.authenticate(activity) { }
+        }
+    }
     BackHandler(enabled = screen != Screen.Main) {
         screen = when (screen) {
             Screen.Settings -> Screen.Main

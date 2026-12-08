@@ -186,7 +186,7 @@ fun ChatScreen(
                 }
             }
         }
-        if (state.romanceEnabled) IntimacyBar(vm, state)
+        if (state.romanceEnabled) IntimacyBar(vm, state, container.adultLock)
         state.notice?.let {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
@@ -325,7 +325,10 @@ private fun RatingRow(current: StyleRepository.Reason?, onRate: (StyleRepository
  * Sichtbar nur, wenn Romantik in den Einstellungen erlaubt ist.
  */
 @Composable
-private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState) {
+private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app.data.AdultLock) {
+    val unlocked by lock.unlocked.collectAsState()
+    val lockOn by lock.enabled.collectAsState()
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     var askIntimate by remember { mutableStateOf(false) }
     val mode = state.intimacyMode
     // Die Beziehung legt fest, was angeboten wird (docs/BEZIEHUNGSSYSTEM.md §3).
@@ -355,7 +358,10 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState) {
                 AssistChip(onClick = vm::backToNormal, label = { Text("Normal") })
             }
             IntimacyMode.SENSUAL -> {
-                if (state.adultEnabled && allowed(IntimacyMode.ADULT_INTIMATE_TEXT)) AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
+                if (state.adultEnabled && allowed(IntimacyMode.ADULT_INTIMATE_TEXT)) {
+                    if (lockOn && !unlocked) AssistChip(onClick = { activity?.let { a -> lock.authenticate(a) { } } }, label = { Text("18+ entsperren") })
+                    else AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
+                }
                 AssistChip(onClick = vm::stopScene, label = { Text("Stopp") })
             }
             IntimacyMode.ADULT_INTIMATE_TEXT -> {

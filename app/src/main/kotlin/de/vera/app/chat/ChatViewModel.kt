@@ -200,6 +200,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Intimmodus für genau diese Szene. Alle Figuren brauchen ein eindeutiges Alter ab 18. */
     fun grantIntimate(userRoleAge: Int?) {
         if (!allowedByRelationship(IntimacyMode.ADULT_INTIMATE_TEXT)) return
+        if (!container.adultLock.isOpen()) {
+            _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }
+            return
+        }
         val s = _state.value
         val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Gegenüber" to userRoleAge))
         act(UserAction.GrantAdultIntimate(sceneId(), participants))
