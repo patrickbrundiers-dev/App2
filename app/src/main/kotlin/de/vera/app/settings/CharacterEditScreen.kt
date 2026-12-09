@@ -94,6 +94,7 @@ fun CharacterEditScreen(
     var settings by remember { mutableStateOf(CharacterSettings()) }
     var loadedSettings by remember { mutableStateOf(CharacterSettings()) }
     var areaName by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewOpen by rememberSaveable { mutableStateOf(false) }
     val area = areaName?.let { n -> Area.entries.firstOrNull { it.name == n } }
     var showPresets by remember { mutableStateOf(false) }
     var showVersions by remember { mutableStateOf(false) }
@@ -102,9 +103,15 @@ fun CharacterEditScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var templateName by remember { mutableStateOf<String?>(null) }
+    val ownTemplates by chars.templates.collectAsState()
+    var storage by remember { mutableStateOf<de.vera.app.data.Characters.Storage?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { chars.loadTemplates() }
     androidx.compose.runtime.LaunchedEffect(original.id) {
         if (!isNew) chars.settings(original.id).also { settings = it; loadedSettings = it }
     }
+    val voiceSt by container.voice.state.collectAsState()
+    val notifySt by container.proactive.settings.collectAsState()
     val romanceAllowed = container.intimacy.settings.collectAsState().value.romanceEnabled
     val compiled = remember(settings, romanceAllowed) { ProfileCompiler.compile(settings, ProfileCompiler.Context(romanceAllowed = romanceAllowed)) }
     var baseline by remember { mutableStateOf(original) }
@@ -113,8 +120,8 @@ fun CharacterEditScreen(
         appearance != baseline.profile.appearance || origin != baseline.profile.origin || job != baseline.profile.job ||
         hobbies != baseline.profile.hobbies || backstory != baseline.profile.backstory
     val dirty = settings != loadedSettings || profileDirty
-    BackHandler(enabled = area != null || dirty) {
-        if (area != null) areaName = null else confirmLeave = true
+    BackHandler(enabled = previewOpen || area != null || dirty) {
+        if (previewOpen) previewOpen = false else if (area != null) areaName = null else confirmLeave = true
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch { info = if (chars.export(original.id, uri)) "Figur exportiert (ohne Gedächtnis, Verlauf und Bilder)." else "Export fehlgeschlagen." }
@@ -161,6 +168,7 @@ fun CharacterEditScreen(
         val fromCatalog = a.categories.sumOf { c -> Catalog.of(c).count { settings.value(it.key) != null } }
         val extra = when (a) {
             Area.IDENTITY -> listOf(name, age, description, origin, job).count { it.isNotBlank() }
+            Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) 1 else 0
             Area.APPEARANCE -> (if (avatars[original.id] != null) 1 else 0) + (expressions[original.id]?.size ?: 0) + (if (appearance.isNotBlank()) 1 else 0)
             Area.COMMUNICATION -> if (address.isNotBlank()) 1 else 0
             Area.REACTIONS -> settings.rules.count { it.enabled }
@@ -203,8 +211,8 @@ fun CharacterEditScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // ---------------------------------------------------------------- Kopfzeile
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { if (area != null) areaName = null else if (dirty) confirmLeave = true else onDone() }) {
-                Text(if (area != null) "← Übersicht" else "← Zurück")
+            TextButton(onClick = { if (previewOpen) previewOpen = false else if (area != null) areaName = null else if (dirty) confirmLeave = true else onDone() }) {
+                Text(if (area != null || previewOpen) "← Übersicht" else "← Zurück")
             }
             Spacer(Modifier.weight(1f))
             if (dirty) Text("● ungespeichert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -243,14 +251,18 @@ fun CharacterEditScreen(
                 )
             }
         }
-        if (area == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (area == null && !previewOpen) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = saved, onClick = {
                 if (dirty) confirmLeave = true else { chars.select(original.id); onDone() }
             }) { Text("Chat öffnen") }
-            OutlinedButton(enabled = false, onClick = {}) { Text("Vorschau (kommt)") }
+            OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
-        when (area) {
+        if (previewOpen) CharacterPreview(
+            container, name.trim(), description.trim(),
+            de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
+            address.trim().ifBlank { null }, settings, romanceAllowed,
+        ) else when (area) {
             // ---------------------------------------------------------------- Übersicht
             null -> {
                 OutlinedTextField(
@@ -272,10 +284,14 @@ fun CharacterEditScreen(
                     Area.of(g).forEach { a ->
                         val n = countOf(a)
                         val status = when (a) {
-                            Area.VOICE -> "gilt wie für alle Figuren (je Figur kommt)"
-                            Area.NOTIFY -> "gilt für alle Figuren (je Figur kommt)"
+                            Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) "eigene Stimme" else "wie alle Figuren"
+                            Area.NOTIFY -> when {
+                                settings.single("melden.aktiv") == "aus" -> "aus für diese Figur"
+                                !notifySt.enabled -> "aus für alle"
+                                else -> "an"
+                            }
                             Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
-                            Area.ROMANCE -> if (!romanceAllowed) "aus: global ausgeschaltet" else if (n == 0) "Standard" else "eingerichtet · $n"
+                            Area.ROMANCE -> if (!romanceAllowed) "aus: für alle ausgeschaltet" else if (settings.single("romantik.figur") == "aus") "aus für diese Figur" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
@@ -306,6 +322,7 @@ fun CharacterEditScreen(
                     description, { description = it }, label = { Text("Eigene Worte (geht so an die KI)") },
                     placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
                 )
+                CategorySection(Category.PUBLIC, settings, { s -> settings = s }, initiallyOpen = true)
                 Text(
                     "Ohne Altersangabe bleibt der Intimmodus gesperrt. Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -362,11 +379,7 @@ fun CharacterEditScreen(
             }
             Area.VOICE -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Im Moment haben alle Figuren dieselbe Stimme. Die Stimme je Figur ist der nächste Schritt. Bis dahin stellst du sie hier für alle ein:",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(onClick = onOpenVoice) { Text("Stimme für alle Figuren") }
+                FigureVoiceSection(container, original.id, saved, onOpenVoice)
             }
             Area.COMMUNICATION -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
@@ -375,6 +388,8 @@ fun CharacterEditScreen(
             }
             Area.REACTIONS -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Categories(area)
+                Text("Eigene Regeln", style = MaterialTheme.typography.titleMedium)
                 RulesSection(settings) { s -> settings = s }
                 Explain(ProfileCompiler.explainRules(settings))
             }
@@ -393,9 +408,10 @@ fun CharacterEditScreen(
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "Sie merkt sich, was du ihr erzählst, führt ein Tagebuch eurer Gespräche und lernt aus 👍/👎 deinen Geschmack. " +
-                        "Alles gehört nur zu dieser Figur. Schalter zum Abschalten kommen im nächsten Schritt.",
+                        "Alles gehört nur zu dieser Figur.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                CategorySection(Category.MEMORY_SWITCHES, settings, { s -> settings = s }, initiallyOpen = true)
                 OutlinedButton(enabled = saved, onClick = { chars.select(original.id); onOpenMemory() }) { Text("Gedächtnis ansehen und bearbeiten") }
             }
             Area.BOUNDARIES -> {
@@ -417,6 +433,7 @@ fun CharacterEditScreen(
                         "Platz: ${compiled.estimatedTokens} von ${ProfileCompiler.DEFAULT_BUDGET} Token (geschätzt).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                CategorySection(Category.AI_TUNING, settings, { s -> settings = s }, initiallyOpen = true)
                 ConflictList(compiled)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -430,15 +447,42 @@ fun CharacterEditScreen(
             }
             Area.NOTIFY -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Im Moment gilt die Einstellung für alle Figuren; es meldet sich die zuletzt gewählte. Je Figur kommt in einem späteren Schritt.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(onClick = onOpenNotify) { Text("Benachrichtigungen für alle") }
+                val globalNotify = notifySt
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Für alle Figuren", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (!globalNotify.enabled) "Aus. Solange das aus ist, meldet sich keine Figur."
+                            else listOfNotNull(
+                                "morgens um ${globalNotify.morningHour} Uhr".takeIf { globalNotify.morning },
+                                "abends um ${globalNotify.eveningHour} Uhr".takeIf { globalNotify.evening },
+                            ).joinToString(" und ").ifBlank { "an, aber keine Zeit gewählt" },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = onOpenNotify) { Text("Ändern") }
+                    }
+                }
+                Categories(area)
             }
             Area.DATA -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Text("Speichern legt jedes Mal eine Version an; die letzten 10 kannst du zurückholen.", style = MaterialTheme.typography.bodySmall)
+                if (saved) {
+                    androidx.compose.runtime.LaunchedEffect(original.id) { storage = runCatching { chars.storage(original.id) }.getOrNull() }
+                    storage?.let { st ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Was zu ihr gespeichert ist", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${st.memories} Erinnerungen · ${st.diary} Tagebucheinträge · ${st.feedback} Bewertungen · ${st.versions} frühere Versionen",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text("Alles liegt verschlüsselt nur auf diesem Handy.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { templateName = "" }) { Text("Als eigene Vorlage speichern") }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { showPresets = true }) { Text("Vorlage wählen") }
                     if (saved) {
@@ -472,6 +516,33 @@ fun CharacterEditScreen(
                 showPresets = false
             },
             onDismiss = { showPresets = false },
+            own = ownTemplates,
+            onPickOwn = { t ->
+                settings = t.settings.copy(presetId = null)
+                showPresets = false
+                info = "Eigene Vorlage „${t.name}“ übernommen. Wirksam nach „Speichern“."
+            },
+            onDeleteOwn = { t -> scope.launch { chars.deleteTemplate(t.id) } },
+        )
+    }
+    if (templateName != null) {
+        AlertDialog(
+            onDismissRequest = { templateName = null },
+            title = { Text("Als eigene Vorlage speichern") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gespeichert werden nur die Einstellungen und Regeln, nicht Name, Bilder, Verlauf oder Gedächtnis.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(templateName.orEmpty(), { templateName = it.take(de.vera.character.OwnTemplates.MAX_NAME) }, label = { Text("Name der Vorlage") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !templateName.isNullOrBlank(), onClick = {
+                    val n = templateName.orEmpty()
+                    templateName = null
+                    scope.launch { info = if (chars.saveTemplate(n, settings)) "Vorlage „$n“ gespeichert. Du findest sie unter „Vorlage wählen“." else "Es gibt schon ${de.vera.character.OwnTemplates.MAX} eigene Vorlagen. Lösch zuerst eine." }
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { templateName = null }) { Text("Abbrechen") } },
         )
     }
     if (showVersions) VersionsDialog(container, original.id, onRestored = {
@@ -500,11 +571,11 @@ fun CharacterEditScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("${original.name} löschen?") },
-            text = { Text("Bild, Profil, alle Gespräche und das ganze Gedächtnis dieses Charakters werden endgültig gelöscht.") },
+            text = { Text("Endgültig gelöscht werden: Bilder, Profil, alle Gespräche, das ganze Gedächtnis, Tagebuch, Bewertungen, Beziehung, frühere Versionen und ihre Stimmwahl. Eigene Vorlagen und Exporte bleiben.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { chars.delete(original.id); onDone() }
+                    scope.launch { chars.delete(original.id); container.voice.setFigureVoice(original.id.value, de.vera.app.voice.VoiceManager.FigureVoice()); onDone() }
                 }) { Text("Endgültig löschen") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
@@ -574,4 +645,63 @@ private fun ProfileField(value: String, onChange: (String) -> Unit, label: Strin
         value, { onChange(it.take(de.vera.memory.CharacterProfile.MAX)) }, label = { Text(label) }, placeholder = { Text(hint) },
         singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 4), modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/**
+ * Stimme je Figur (Charakter-Zentrale 3.0). Stimmen selbst werden einmal für alle importiert; hier wählt man, welche
+ * davon diese Figur benutzt, wie schnell sie spricht und ob ihre Antworten von selbst vorgelesen werden.
+ * Wirkt sofort (liegt nur auf dem Gerät, nicht im Export).
+ */
+@Composable
+private fun FigureVoiceSection(container: AppContainer, id: CharacterId, saved: Boolean, onOpenVoice: () -> Unit) {
+    val voice = container.voice
+    val st by voice.state.collectAsState()
+    val fig = st.figures[id.value] ?: de.vera.app.voice.VoiceManager.FigureVoice()
+    if (!saved) {
+        Text("Erst speichern, dann kannst du ihr eine eigene Stimme geben.", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    if (st.voices.isEmpty()) {
+        Text("Noch keine Stimme auf dem Handy. Stimmen importierst du einmal für alle Figuren.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onOpenVoice) { Text("Stimme importieren") }
+        return
+    }
+    val global = st.voices.firstOrNull { it.id == st.selectedId }
+    Text("Welche Stimme hat sie?", style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth().clickable { voice.setFigureVoice(id.value, fig.copy(voiceId = null)) }, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.RadioButton(selected = fig.voiceId == null || st.voices.none { it.id == fig.voiceId }, onClick = { voice.setFigureVoice(id.value, fig.copy(voiceId = null)) })
+        Text("Wie alle Figuren" + (global?.let { " (${it.name})" } ?: ""))
+    }
+    st.voices.forEach { v ->
+        Row(Modifier.fillMaxWidth().clickable { voice.setFigureVoice(id.value, fig.copy(voiceId = v.id)) }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.RadioButton(selected = fig.voiceId == v.id, onClick = { voice.setFigureVoice(id.value, fig.copy(voiceId = v.id)) })
+            Text(v.name)
+        }
+    }
+    Text("Sprechtempo: " + when {
+        fig.speed < 0.93f -> "ruhiger"
+        fig.speed > 1.07f -> "schneller"
+        else -> "normal"
+    } + " (${(fig.speed * 100).toInt()} %)", style = MaterialTheme.typography.titleSmall)
+    var speed by remember(fig.speed) { mutableStateOf(fig.speed) }
+    androidx.compose.material3.Slider(
+        value = speed, onValueChange = { speed = it }, onValueChangeFinished = { voice.setFigureVoice(id.value, fig.copy(speed = speed)) },
+        valueRange = de.vera.app.voice.VoiceManager.FigureVoice.MIN_SPEED..de.vera.app.voice.VoiceManager.FigureVoice.MAX_SPEED,
+    )
+    Text("Die Stimmung (fröhlich, zärtlich, traurig, flüsternd) verändert das Tempo zusätzlich.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Antworten von selbst vorlesen", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(null to "wie alle (" + (if (st.autoRead) "an" else "aus") + ")", true to "an", false to "aus").forEach { (value, label) ->
+            androidx.compose.material3.FilterChip(selected = fig.autoRead == value, onClick = { voice.setFigureVoice(id.value, fig.copy(autoRead = value)) }, label = { Text(label) })
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { if (st.speakingMessageId == "probe") voice.stop() else voice.speak("probe", "*lächelt* Hallo, schön, dass du da bist. Wie war dein Tag?", characterId = id.value) }) {
+            Text(if (st.speakingMessageId == "probe") "Stopp" else "Probe anhören")
+        }
+        if (!fig.isDefault) TextButton(onClick = { voice.setFigureVoice(id.value, de.vera.app.voice.VoiceManager.FigureVoice()) }) { Text("Wie alle Figuren") }
+    }
+    st.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Text("Wirkt sofort. Bleibt nur auf diesem Handy und geht nicht mit in den Export.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = onOpenVoice) { Text("Stimmen importieren und verwalten (für alle)") }
 }

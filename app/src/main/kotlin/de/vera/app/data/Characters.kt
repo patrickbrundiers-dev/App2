@@ -158,6 +158,48 @@ class Characters(private val context: Context, private val database: VeraDatabas
         return result
     }
 
+    // ------------------------------------------------------------ Charakter-Zentrale 3.0: eigene Vorlagen
+
+    private val templatesFile get() = File(context.filesDir, "eigene_vorlagen.json")
+    private val _templates = MutableStateFlow<List<de.vera.character.OwnTemplate>>(emptyList())
+    val templates: StateFlow<List<de.vera.character.OwnTemplate>> = _templates.asStateFlow()
+
+    suspend fun loadTemplates() {
+        _templates.value = withContext(Dispatchers.IO) {
+            runCatching { de.vera.character.OwnTemplates.decode(templatesFile.readText()) }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Speichert die Einstellungen als eigene Vorlage. false, wenn schon [de.vera.character.OwnTemplates.MAX] da sind. */
+    suspend fun saveTemplate(name: String, settings: CharacterSettings): Boolean {
+        loadTemplates()
+        if (_templates.value.size >= de.vera.character.OwnTemplates.MAX) return false
+        val t = de.vera.character.OwnTemplate(UUID.randomUUID().toString(), name.trim().take(de.vera.character.OwnTemplates.MAX_NAME), System.currentTimeMillis(), settings)
+        writeTemplates(_templates.value + t)
+        return true
+    }
+
+    suspend fun deleteTemplate(id: String) {
+        loadTemplates()
+        writeTemplates(_templates.value.filter { it.id != id })
+    }
+
+    private suspend fun writeTemplates(list: List<de.vera.character.OwnTemplate>) {
+        withContext(Dispatchers.IO) {
+            val tmp = File(context.filesDir, "eigene_vorlagen.json.tmp")
+            tmp.writeText(de.vera.character.OwnTemplates.encode(list))
+            tmp.renameTo(templatesFile)
+        }
+        _templates.value = list
+    }
+
+    /** Was zu dieser Figur gespeichert ist (Speicherübersicht im Bereich „Profil und Daten“). */
+    data class Storage(val memories: Int, val diary: Int, val feedback: Int, val versions: Int)
+
+    suspend fun storage(id: CharacterId): Storage = database.use { h ->
+        Storage(h.memory.list(id).size, h.diary.list(id).size, h.style.count(id), h.characterSettings.versions(id).size)
+    }
+
     /** Löscht Charakter, Verlauf, Gedächtnis und Bild. */
     suspend fun delete(id: CharacterId) {
         val c = _list.value.firstOrNull { it.id == id }
