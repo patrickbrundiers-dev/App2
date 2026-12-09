@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – GGUF-Fix (ADR-039)
+- Behoben: Große Gemma-4-Modelle (GGUF) zeigten `<|channel>thought` vor jeder Antwort.
+- Schneller: Bei GGUF-Modellen bleibt der Anfang des Prompts von Nachricht zu Nachricht gleich, daher muss nur noch die neue Nachricht ausgewertet werden statt alles.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 2: Domain-Modell (ADR-037)
 - Zehn Beziehungsdimensionen, sechs Phasen und eine eigene Beziehungsart (Freundschaft, Romantik, Paar). Die 12 Stufen werden darauf abgebildet.
 - Werte wachsen nur durch geprüfte Ereignisse mit Beleg aus deiner Nachricht. Es gibt einen Tagesdeckel und keinen Verfall bei Pausen.
