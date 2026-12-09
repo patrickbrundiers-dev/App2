@@ -159,7 +159,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun refreshAdultState() {
         val a = adult
-        val ceiling = AdultPolicy.effectiveCeiling(global(), a?.settings, maxOffer)
+        val ceiling = AdultPolicy.effectiveCeiling(global(), a?.settings, maxOffer, a?.roleGate)
         _state.update {
             it.copy(
                 intimacyMode = consent.mode,
@@ -181,7 +181,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             container.adultRevision.collect { rev ->
                 if (rev == 0) return@collect
                 val id = _state.value.characterId ?: return@collect
-                runCatching { database.use { h -> AdultSession.load(h.adult, h.characterSettings, id) } }.getOrNull()?.let { adult = it }
+                runCatching { database.use { h -> AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles) } }.getOrNull()?.let { adult = it }
                 refreshAdultState()
             }
         }
@@ -223,10 +223,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val m = h.chat.messages(c.conversationId)
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
                 relationship = turn.display
-                maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, intimacy().romanceEnabled)
                 // Nach Neustart oder Figurwechsel läuft keine Szene mehr.
                 h.adult.scenes(id).filter { it.status != "ENDED" }.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
-                adult = AdultSession.load(h.adult, h.characterSettings, id)
+                adult = AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles)
+                // Rollenprüfung (Rollensystem 3.1): Familien- und Schulrollen nie Romantik.
+                maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, intimacy().romanceEnabled, adult?.roleGate)
                 Triple(c, m, m.filter { it.role == "ASSISTANT" }.mapNotNull { x -> h.style.ratingOf(x.messageId)?.let { x.messageId to it } }.toMap())
             }
             // Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet.
@@ -292,6 +293,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Romantik ohne Szene (ein Tipp, wie bisher). Die Obergrenze kommt aus den Einstellungen und der Beziehungsart, nicht aus Punkten. */
     fun enableRomance() {
+        if (adult?.roleGate?.romanceAllowed == false) {
+            _state.update { it.copy(notice = de.vera.relationship.roles.RoleGate.notice(adult!!.roleGate!!) ?: "Romantik passt nicht zu dieser Rolle.") }
+            return
+        }
         if (maxOffer.rank < IntimacyMode.ROMANTIC.rank) {
             _state.update { it.copy(notice = "Romantik passt gerade nicht zu eurer Beziehung (Beziehungsart oder offener Konflikt).") }
             return
@@ -316,6 +321,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(notice = "Die Szene startet nicht: Im Szenentext steht ein Hinweis auf eine nicht volljährige Figur.") }
             return
         }
+        // Rollensystem 3.1: Familienrollen gibt es in Szenen nie, auch nicht über den Szenentext.
+        if (de.vera.relationship.roles.FamilyGuard.checkSceneSetting(setting + " " + s.scene)) {
+            _state.update { it.copy(notice = "Die Szene startet nicht: Familienrollen gibt es im Erwachsenenbereich nicht.") }
+            return
+        }
+        a.roleGate?.let { g -> if (!g.adultAllowed && ceiling.isAdult) { _state.update { it.copy(notice = de.vera.relationship.roles.RoleGate.notice(g)) }; return } }
         val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Ich" to userRoleAge))
         if (!participants.allClearlyAdult) {
             _state.update { it.copy(notice = "Eine Szene braucht ein Alter ab 18 für ${s.characterName} (Profil) und für deine Rolle.") }
@@ -775,7 +786,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
                     envBefore?.let { closeSceneInDb(it.sceneId) }
                     stoppedEarlier = true
-                    _state.update { it.copy(notice = "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.") }
+                    _state.update {
+                        it.copy(
+                            notice = if (pre.category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
+                            else "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.",
+                        )
+                    }
                     refreshAdultState()
                 }
                 is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
@@ -841,13 +857,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val lastDay = h.relationship.get(characterId).lastDay
                     val bond = h.relationship.engine.onUserMessage(
                         characterId, conversationId, userMsgId, trimmed,
-                        romanceAllowed = intimacy().romanceEnabled,
+                        // Rollensystem 3.1: Familien- und Schulrollen nie Romantik, auch nicht im Beziehungsrahmen.
+                        romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                         personalNoted = notes.any { it.startsWith("Gemerkt") },
                         intimateScene = modeBefore.isEscalated || mode.isEscalated,
                         sceneId = consent.envelope?.sceneId ?: sceneId(),
                     )
                     val rel = bond.display
-                    maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled)
+                    maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled, adult?.roleGate)
                     // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
                     val a = adult
                     val plan = a?.plan(
@@ -880,7 +897,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         figure,
                         de.vera.character.ProfileCompiler.Context(
                             roleplay = s.kind == ConversationKind.ROLEPLAY,
-                            romanceAllowed = intimacy().romanceEnabled,
+                            romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                         ),
                     )
                     moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
@@ -893,7 +910,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
                     val hints = if (de.vera.character.FigureSwitches.learning(figure)) h.style.hints(characterId) else emptyList()
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also { relationshipLines = bond.promptLines }
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also {
+                        // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
+                        relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
+                    }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 

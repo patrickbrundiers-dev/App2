@@ -27,8 +27,11 @@ object AdultContextBuilder {
     )
 
     const val MAX_CHARS = 2000
-    const val MAX_PREFERENCES = 5
+    const val MAX_PREFERENCES = 6
     const val MAX_MEMORIES = 3
+
+    /** Auftrag 3.0 §1, §6.2: Eine Vorliebe ist nie Zustimmung. Steht immer direkt bei den Vorlieben. */
+    const val NOT_CONSENT = "Vorlieben sind keine Zustimmung: Richte dich nach dem, was dein Gegenüber jetzt sagt, und frag bei Unsicherheit nach."
 
     fun build(i: Input): List<String> {
         val allowed = i.policy as? AdultPolicy.Result.Allowed ?: return emptyList()
@@ -44,11 +47,13 @@ object AdultContextBuilder {
         }
         val b = i.expression
         val c = buildList {
-            i.boundaries.hardLabels().takeIf { it.isNotEmpty() }?.let { add("Tabu, nie ansprechen: ${it.joinToString(", ")}.") }
-            i.boundaries.unwantedLabels().takeIf { it.isNotEmpty() }?.let { add("Unerwünscht, lenke freundlich um: ${it.joinToString(", ")}.") }
-            i.boundaries.askFirstLabels().takeIf { it.isNotEmpty() }?.let { add("Nur nach Rückfrage: ${it.joinToString(", ")}. Frag erst, bevor du dorthin gehst.") }
+            i.boundaries.hardLabels(i.mode).takeIf { it.isNotEmpty() }?.let { add("Tabu, nie ansprechen: ${it.joinToString(", ")}.") }
+            i.boundaries.unwantedLabels(i.mode).takeIf { it.isNotEmpty() }?.let { add("Unerwünscht, lenke freundlich um: ${it.joinToString(", ")}.") }
+            i.boundaries.askFirstLabels(i.mode).takeIf { it.isNotEmpty() }?.let { add("Nur nach Rückfrage: ${it.joinToString(", ")}. Frag erst, bevor du dorthin gehst.") }
         }
-        var d = i.preferences.filter { it.isActive && (it.kind == AdultItemKind.LIKE || it.kind == AdultItemKind.DISLIKE) }
+        // Katalog 3.0: nur Einträge, deren Stufe erreicht ist; stärker gewichtete zuerst. Neutral gibt es hier nicht.
+        var d = i.preferences.filter { it.isActive && (it.kind == AdultItemKind.LIKE || it.kind == AdultItemKind.DISLIKE) && AdultCatalog.visibleAt(it.itemId, i.mode) }
+            .sortedByDescending { it.confidence }
             .take(MAX_PREFERENCES)
         var e = buildList {
             i.sceneSetting.trim().takeIf { it.isNotEmpty() }?.let { add("Ort und Stimmung: ${it.take(300)}") }
@@ -63,7 +68,7 @@ object AdultContextBuilder {
 
         fun assemble(): List<String> = a + b + c +
             (if (d.isEmpty()) emptyList() else listOf("Was ihr beide in solchen Szenen mögt oder nicht mögt: " +
-                d.joinToString("; ") { (if (it.kind == AdultItemKind.LIKE) "mag: " else "lieber nicht: ") + it.label } + ".")) +
+                d.joinToString("; ") { (if (it.kind == AdultItemKind.LIKE) "mag: " else "lieber nicht: ") + it.label } + ". " + NOT_CONSENT)) +
             e + (if (f.isEmpty()) emptyList() else listOf("Frühere gemeinsame Szenen (fiktiv, nur bei Bedarf aufgreifen):") + f.map { "- $it" }) + g
 
         var out = assemble()
