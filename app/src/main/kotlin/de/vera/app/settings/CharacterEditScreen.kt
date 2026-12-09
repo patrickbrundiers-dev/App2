@@ -518,12 +518,10 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
     val scope = rememberCoroutineScope()
     val romance = container.intimacy.settings.collectAsState().value.romanceEnabled
     var rel by remember { mutableStateOf<de.vera.relationship.state.RelationshipState?>(null) }
-    androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.get(id) } }
+    androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.engine.current(id, romance).display } }
+    // Beziehungssystem 2.0 (ADR-042): Startstufe setzt Phase, Beziehungsart und Grundwerte; null = zurücksetzen.
     fun set(stage: de.vera.relationship.state.Stage?) = scope.launch {
-        rel = container.database.use { h ->
-            if (stage == null) { h.relationship.reset(id); h.relationship.get(id) }
-            else h.relationship.update(id) { de.vera.relationship.state.RelationshipRules.startAt(stage, romance) }
-        }
+        rel = container.database.use { h -> h.relationship.engine.startAt(id, stage, romance).display }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
     rel?.let { r -> RelationshipProgress(r, romance) }

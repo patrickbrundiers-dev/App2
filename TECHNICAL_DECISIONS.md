@@ -274,3 +274,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Vorschläge des Modells** bleiben PENDING_CONFIRMATION, bis du sie bestätigst. Erst dann wirken sie und erscheinen in der Timeline.
 - **Noch nicht verdrahtet:** Die App liest und schreibt weiter das alte `relationship_state`. Die Umstellung kommt in Phase 4 (Gesprächssteuerung).
 - **Tests:** 6 neue Tests gegen echtes SQLite. `:core:memory` hat jetzt 51 Tests.
+
+## ADR-042 – Beziehungssystem 2.0: Gesprächssteuerung (Phase 4)
+- **Freigabe:** Patrick 2026-12-09 17:00, „alle Empfehlungen umsetzen“.
+- **Ort:** `RelationshipEngine` liegt in `:core:memory` und nicht im geplanten eigenen Modul `:relationship:engine`. Sie braucht den Speicher und ist reines JVM; ein eigenes Modul hätte nur Gradle-Verdrahtung gebracht. Die App erreicht sie über `RelationshipRepository.engine`, deshalb bleibt der Datenbank-Handle unverändert.
+- **Ablauf einer Nachricht:** neuer Gesprächstag (zählt nur als Zeit) → `RuleDetector` erkennt Ereignisse mit wörtlichem Zitat → `EventValidator` → `StateUpdater` → Vorschlag einer anderen Beziehungsart (nur Vorschlag) → Speichern in einer Transaktion → `RelationshipContext` (höchstens 250 Token, nur Worte) ersetzt die bisherigen Stufentexte im Prompt.
+- **Regel-Detektoren (Stufe A):** Muster für Kränkung, Entschuldigung, Erklärung, Sichtweise, Lösung, Versprechen geben und halten, respektvollen Widerspruch, ehrliches Gespräch und Persönliches. Persönliches zählt auch, wenn das Gedächtnis aus der Nachricht etwas übernommen hat. Nette Worte allein lösen nichts aus.
+- **Stufe B (Modellvorschläge)** ist nicht gebaut und bleibt aus, bis sie auf dem Gerät gemessen ist (Bericht Phase 1 §5.3).
+- **Alte Anzeige:** `LegacyBridge` schreibt eine Projektion in `relationship_state` (Stufe aus Phase und Beziehungsart), damit Profil und Chat-Kopfzeile bis Phase 5 weiter funktionieren. Die Nähe-Grenze aus der Stufe bleibt für den Erwachsenenbereich lesbar; der ersetzt sie in seinem Schritt C4 (ADR-040).
+- **Geändert gegenüber vorher (W3):** 👍 verändert die Beziehung nicht mehr, nur noch die Stimmung. Es gibt keinen Verfall nach Pausen mehr. Ein längeres Rollenspiel zählt beim Leeren des Chats als gemeinsames Erlebnis. In Szenen mit Nähe werden nur Grenz- und Konfliktereignisse gespeichert, ohne Inhalt.
+- **Stufentexte:** Der neue Kontext beschreibt nur Phase und Rahmen. Wie die Figur Gefühle zeigt, kommt aus ihrer Persönlichkeit (Hinweis Charaktereditor). Ein Test prüft, dass die Phasentexte keine Gefühle wie „verlegen“ oder „aufgeregt“ festlegen.
+- **Tests:** 8 Domain-Tests und 6 Tests gegen echtes SQLite. `:relationship:state` hat jetzt 48 Tests, `:core:memory` 57.

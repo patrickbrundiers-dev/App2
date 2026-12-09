@@ -152,6 +152,19 @@ class RelationshipStore(
         load(characterId, branchId)
     }
 
+    /** Neuer Anfang mit gesetzten Grundwerten (Startstufe im Profil). Die Werte werden zur Grundlinie für [rebuild]. */
+    fun initialize(m: RelationshipModel) = db.transaction {
+        reset(CharacterId(m.characterId), m.branchId)
+        val now = clock()
+        db.execute(
+            """INSERT INTO relationship_profiles(character_id, branch_id, kind, phase, phase_since_day, conversation_days, last_day,
+                 gained_today, baseline, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            m.characterId, m.branchId.orEmpty(), m.kind.name, m.phase.name, m.phaseSinceDay.toLong(), m.conversationDays.toLong(),
+            m.lastDay?.toString(), "", encodeDims(m.dims), now, now,
+        )
+        saveDims(m)
+    }
+
     /** Beziehung dieses Charakters (und Branches) vollständig vergessen. */
     fun reset(characterId: CharacterId, branchId: String? = null) = db.transaction {
         for (t in TABLES) db.execute("DELETE FROM $t WHERE character_id = ? AND branch_id = ?", characterId.value, branchId.orEmpty())

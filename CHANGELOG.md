@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 4: im Chat aktiv (ADR-042)
+- Die Beziehung wächst jetzt nur noch durch erkannte Ereignisse in deinen Nachrichten: Persönliches, ehrliche Gespräche, Versprechen, respektvoller Widerspruch, Versöhnung. Nette Worte und 👍 allein ändern nichts, und Pausen kosten nichts.
+- Streit wird in Schritten geklärt. Ein „Sorry“ reicht nicht, erst eine gemeinsame Lösung schließt den Konflikt.
+- Die Figur bekommt einen kurzen Beziehungskontext: Phase, offene Konflikte, gemischte Gefühle, offene Versprechen und echte gemeinsame Erlebnisse. Wie sie Gefühle zeigt, bestimmt ihre Persönlichkeit.
+- Romantik oder Paar schlägt die Figur nur vor. Du bestätigst oder lehnst ab, wie bisher.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 3: Speicher (ADR-041, Schema v8)
 - Neue Tabellen für Beziehungswerte, Ereignisse (Timeline), Gefühle, Konflikte, Rituale, offene Themen und Vorlieben, getrennt nach Charakter und Story-Branch.
 - Die alte Beziehung wird beim ersten Laden übernommen. Korrigierte oder gelöschte Erinnerungen werden aus allen Werten herausgerechnet.
