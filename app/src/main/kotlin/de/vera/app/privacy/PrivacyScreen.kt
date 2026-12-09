@@ -79,6 +79,8 @@ private fun BackupSection(container: de.vera.app.AppContainer) {
     var status by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var restored by remember { mutableStateOf(false) }
+    var needsPassword by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { needsPassword = manager.hasAdultData() }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -112,13 +114,14 @@ private fun BackupSection(container: de.vera.app.AppContainer) {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        if (password.isEmpty()) "Ohne Passwort kann jeder mit Zugriff auf die Datei deine Chats und das Gedächtnis lesen, denn der Datenbankschlüssel liegt dann ungeschützt in der Datei."
+        if (password.isEmpty() && needsPassword) "Pflicht: Es gibt Daten aus dem geschützten 18+-Bereich, deshalb geht die Sicherung nur mit Passwort."
+        else if (password.isEmpty()) "Ohne Passwort kann jeder mit Zugriff auf die Datei deine Chats und das Gedächtnis lesen, denn der Datenbankschlüssel liegt dann ungeschützt in der Datei."
         else "Ohne dieses Passwort lässt sich die Sicherung nicht wiederherstellen. Es wird nirgends gespeichert.",
         style = MaterialTheme.typography.labelSmall,
         color = if (password.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(enabled = !busy, onClick = { exportLauncher.launch(manager.suggestedFileName()) }) { Text("Sicherung erstellen") }
+        Button(enabled = !busy && !(needsPassword && password.isEmpty()), onClick = { exportLauncher.launch(manager.suggestedFileName()) }) { Text("Sicherung erstellen") }
         OutlinedButton(enabled = !busy, onClick = { importLauncher.launch(arrayOf("*/*")) }) { Text("Sicherung einspielen") }
     }
     status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

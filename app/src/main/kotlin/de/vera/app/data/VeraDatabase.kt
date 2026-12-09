@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
  */
 class VeraDatabase(private val context: Context) {
 
-    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository, val characterSettings: de.vera.memory.CharacterSettingsRepository)
+    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository, val characterSettings: de.vera.memory.CharacterSettingsRepository, val adult: de.vera.memory.AdultStore)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -59,11 +59,12 @@ class VeraDatabase(private val context: Context) {
         file.parentFile?.mkdirs()
         val raw = openOrSetAside()
         val db = SqlCipherDb(raw)
+        copyBeforeMigration(db)
         Schema.migrate(db)
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
-        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db))
+        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db), de.vera.memory.AdultStore(db))
     }
 
     /**
@@ -101,6 +102,22 @@ class VeraDatabase(private val context: Context) {
     private fun isWrongKey(t: Throwable): Boolean {
         val m = generateSequence(t) { it.cause }.mapNotNull { it.message?.lowercase() }.joinToString(" | ")
         return "file is not a database" in m || "code 26" in m || "sqlite_notadb" in m
+    }
+
+    /**
+     * Rückweg vor einem Schema-Update (ADR-040, Phase B §4): verschlüsselte Kopie mit gleichem Schlüssel. Der Name beginnt
+     * mit „vera-unlesbar-“, damit auch eine ältere App-Version sie unter „Datenschutz“ zum Zurückholen anbietet.
+     * Es bleibt nur die jüngste Kopie.
+     */
+    private fun copyBeforeMigration(db: SqlCipherDb) {
+        val from = Schema.currentVersion(db)
+        if (from == 0 || from >= Schema.VERSION) return
+        runCatching {
+            db.query("PRAGMA wal_checkpoint(TRUNCATE)") { r -> r.long(0) }
+            file.parentFile?.listFiles { f -> f.name.startsWith(PRE_UPDATE_PREFIX) }?.forEach { it.delete() }
+            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+            file.copyTo(File(file.parentFile, "$PRE_UPDATE_PREFIX$from-$stamp.db"), overwrite = true)
+        }
     }
 
     /** Legt die Datei samt WAL beiseite (die WAL enthält die jüngsten Änderungen und darf nicht verloren gehen). */
@@ -257,6 +274,7 @@ class VeraDatabase(private val context: Context) {
 
     companion object {
         const val NAME = "vera.db"
+        const val PRE_UPDATE_PREFIX = "vera-unlesbar-vor-update-v"
         const val DEFAULT_DESCRIPTION = "Du bist verspielt, humorvoll, charmant, selbstbewusst, liebevoll, leicht frech und aufmerksam; " +
             "gesprächig, aber nicht aufdringlich."
     }

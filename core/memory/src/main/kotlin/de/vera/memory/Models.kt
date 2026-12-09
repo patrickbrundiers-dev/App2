@@ -112,7 +112,7 @@ data class CharacterProfile(
     companion object { const val MAX = 300 }
 }
 
-data class StoredMessage(val messageId: String, val role: String, val text: String, val createdAt: Long, val intimacy: String = "NORMAL")
+data class StoredMessage(val messageId: String, val role: String, val text: String, val createdAt: Long, val intimacy: String = "NORMAL", val adultSceneId: String? = null)
 
 data class ConversationRecord(
     val conversationId: String,
