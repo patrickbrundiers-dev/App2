@@ -23,6 +23,7 @@ class IntimacyPrefs(context: Context) {
         adultOnlyAcknowledged = prefs.getBoolean("adult_only_ack", false),
         blockedTopics = prefs.getString("blocked", "").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
         storeIntimateEpisodes = false,
+        userRoleAge = prefs.getInt("user_role_age", 0).takeIf { it >= 18 },
     )
 
     fun update(transform: (IntimacySettings) -> IntimacySettings) {
@@ -35,6 +36,7 @@ class IntimacyPrefs(context: Context) {
             .putBoolean("adult", next.adultIntimateEnabled)
             .putBoolean("adult_only_ack", next.adultOnlyAcknowledged)
             .putString("blocked", next.blockedTopics.joinToString(","))
+            .putInt("user_role_age", next.userRoleAge?.takeIf { it >= 18 } ?: 0)
             .apply()
         _settings.value = next
     }

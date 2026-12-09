@@ -96,6 +96,8 @@ data class ChatUiState(
     val sceneSuggested: Boolean = false,
     /** „Nur nach Rückfrage“-Thema, das noch bestätigt werden kann: itemId to Bezeichnung. */
     val askFirst: Pair<String, String>? = null,
+    /** Alter der eigenen Rolle fehlt noch: einmal fragen (Ja im Gespräch). */
+    val askRoleAge: Boolean = false,
     /** Beendete Szene, zu der „merken / löschen“ gefragt wird. */
     val sceneEnded: String? = null,
 )
@@ -150,6 +152,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Kurzer Stand der laufenden Szene (nur im Speicher). */
     private var sceneStateText = ""
+    /** Nachklang nach „Beenden“ (3.0 §6.4): nur im Speicher, nie nach Stopp. */
+    private var aftercareLeft = 0
+    private var aftercareLines: List<String> = emptyList()
+    /** „langsamer“ in dieser Nachricht: einmal ein Hinweis an die Figur. */
+    private var slowNote = false
 
     /** Anzahl Szenennachrichten beim letzten Szenenstand. */
     private var sceneStateAt = 0
@@ -303,46 +310,70 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Szenenrahmen starten (Entscheidung Patrick 2026-12-09, ADR-040): ein Tipp mit Obergrenze und Alter aller Beteiligten.
-     * Danach darf die Figur innerhalb dieser Grenze selbst weiterentwickeln.
+     * „Ja im Gespräch“ (Entscheidung Patrick 2026-12-09): ohne Dialog. Obergrenze aus Profil, Einstellungen, Rolle und
+     * Beziehung; Erwachsenenstufen nur entsperrt. Alter der eigenen Rolle kommt einmal aus den Nähe-Einstellungen.
+     * Gestartet wird nur durch einen Tipp („Mehr Nähe“) oder ein klares Ja auf einen Vorschlag der Figur.
      */
-    fun startScene(ceiling: IntimacyMode, userRoleAge: Int?, setting: String) {
+    fun startNearness(): Boolean {
+        val s = _state.value
+        val age = global().userRoleAge
+        if (age == null || age < 18) { _state.update { it.copy(askRoleAge = true) }; return false }
+        val ceiling = if (container.adultLock.isOpen()) s.offerCeiling else IntimacyMode.min(s.offerCeiling, IntimacyMode.SENSUAL)
+        return startScene(ceiling, age, "")
+    }
+
+    /** Alter der eigenen Rolle einmal speichern (ab 18), dann Nähe starten. */
+    fun setRoleAgeAndStart(age: Int?) {
+        _state.update { it.copy(askRoleAge = false) }
+        if (age == null || age < 18) { _state.update { it.copy(notice = "Nähe gibt es nur, wenn deine Rolle mindestens 18 ist.") }; return }
+        container.intimacy.update { it.copy(userRoleAge = age) }
+        startNearness()
+    }
+
+    fun dismissRoleAge() = _state.update { it.copy(askRoleAge = false) }
+
+    /**
+     * Szenenrahmen starten (ADR-040): Obergrenze und Alter aller Beteiligten. Danach darf die Figur innerhalb dieser
+     * Grenze selbst weiterentwickeln. Alle Sperren (Alter, Rolle, Familie, Entsperrung) gelten hier.
+     */
+    fun startScene(ceiling: IntimacyMode, userRoleAge: Int?, setting: String): Boolean {
         val s = _state.value
         val a = adult
-        val conv = s.conversationId ?: return
-        val characterId = s.characterId ?: return
-        if (a?.enabled != true) { _state.update { it.copy(notice = "Der Erwachsenenbereich ist für ${s.characterName} aus (Profil → Geschützt).") }; return }
-        if (ceiling.isAdult && !container.adultLock.isOpen()) { _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }; return }
+        val conv = s.conversationId ?: return false
+        val characterId = s.characterId ?: return false
+        if (a?.enabled != true) { _state.update { it.copy(notice = "Der Erwachsenenbereich ist für ${s.characterName} aus (Profil → Geschützt).") }; return false }
+        if (ceiling.isAdult && !container.adultLock.isOpen()) { _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }; return false }
         val cap = IntimacyMode.min(ceiling, s.offerCeiling)
-        if (cap.rank < IntimacyMode.ROMANTIC.rank) { _state.update { it.copy(notice = "Eine Szene ist gerade nicht möglich (Einstellungen oder Beziehung).") }; return }
+        if (cap.rank < IntimacyMode.ROMANTIC.rank) { _state.update { it.copy(notice = "Eine Szene ist gerade nicht möglich (Einstellungen oder Beziehung).") }; return false }
         if (AgeGuard.checkText(setting + " " + s.scene) is AgeGuard.Result.Hit) {
             _state.update { it.copy(notice = "Die Szene startet nicht: Im Szenentext steht ein Hinweis auf eine nicht volljährige Figur.") }
-            return
+            return false
         }
         // Rollensystem 3.1: Familienrollen gibt es in Szenen nie, auch nicht über den Szenentext.
         if (de.vera.relationship.roles.FamilyGuard.checkSceneSetting(setting + " " + s.scene)) {
             _state.update { it.copy(notice = "Die Szene startet nicht: Familienrollen gibt es im Erwachsenenbereich nicht.") }
-            return
+            return false
         }
-        a.roleGate?.let { g -> if (!g.adultAllowed && ceiling.isAdult) { _state.update { it.copy(notice = de.vera.relationship.roles.RoleGate.notice(g)) }; return } }
+        a.roleGate?.let { g -> if (!g.adultAllowed && ceiling.isAdult) { _state.update { it.copy(notice = de.vera.relationship.roles.RoleGate.notice(g)) }; return false } }
         val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Ich" to userRoleAge))
         if (!participants.allClearlyAdult) {
             _state.update { it.copy(notice = "Eine Szene braucht ein Alter ab 18 für ${s.characterName} (Profil) und für deine Rolle.") }
-            return
+            return false
         }
         val sceneId = "$conv:" + UUID.randomUUID()
         val env = SceneEnvelope(sceneId, characterId.value, cap, participants, startedAt = System.currentTimeMillis())
         val d = consent.onUserAction(UserAction.StartScene(env, IntimacyMode.ROMANTIC))
-        if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return }
+        if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return false }
         a.onSuggestionAnswered(true)
         sceneStateText = ""
         sceneStateAt = 0
         stoppedEarlier = false
-        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Szene gestartet, höchstens „${ModelMarkers.nameOf(cap)}“. Stopp und Pause wirken immer sofort.") }
+        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Nähe an, höchstens „${ModelMarkers.nameOf(cap)}“. „Stopp“ wirkt immer sofort.") }
         refreshAdultState()
         container.appScope.launch {
             runCatching { database.use { it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting) } }
         }
+        return true
     }
 
     /** Vorschlag der Figur ablehnen: in diesem Gespräch kein neuer Vorschlag. */
@@ -371,6 +402,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         stop()
         consent.onUserAction(UserAction.BackToNormal)
         stoppedEarlier = true
+        aftercareLines = de.vera.relationship.consent.Aftercare.lines(adult?.settings, adult?.items.orEmpty())
+        aftercareLeft = if (aftercareLines.isEmpty()) 0 else de.vera.relationship.consent.Aftercare.TURNS
         _state.update {
             it.copy(
                 sceneEnded = if (adult?.settings?.rememberDefault == "NEVER") null else env.sceneId,
@@ -446,6 +479,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(UserAction.Stop)
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
+        aftercareLeft = 0
         adult?.onStopped()
         env?.let { closeSceneInDb(it.sceneId) }
         _state.update {
@@ -752,11 +786,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         cancelDiary()
         container.proactive.noteUserMessage()
+        // „Ja im Gespräch“: Die Figur hat gerade Nähe vorgeschlagen und du sagst klar Ja. Nur deine Worte zählen.
+        if (consent.envelope == null && s.sceneSuggested && de.vera.relationship.consent.ConsentPhrases.isClearYes(trimmed)) startNearness()
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
         val envBefore = consent.envelope
-        val interrupted = (modeBefore.isEscalated || envBefore != null) && consent.onUserText(trimmed) is InputDecision.Interrupted
+        val inputDecision = if (modeBefore.isEscalated || envBefore != null) consent.onUserText(trimmed) else InputDecision.PassThrough
+        val interrupted = inputDecision is InputDecision.Interrupted
+        slowNote = inputDecision is InputDecision.SlowedDown
+        // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
+        if (aftercareLeft > 0 && (consent.envelope != null || de.vera.relationship.consent.ConsentMachine.wantsOut(trimmed))) aftercareLeft = 0
         if (interrupted) {
+            aftercareLeft = 0
             adult?.onStopped()
             envBefore?.let { closeSceneInDb(it.sceneId) }
         }
@@ -876,6 +917,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     answerMode = consent.mode
                     modeInstructions = if (consent.envelope != null && protectedLines.isNotEmpty()) emptyList()
                     else ModeInstructions.forTurn(consent.mode, stoppedEarlier) + plan?.initiativeLines.orEmpty()
+                    if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
+                        modeInstructions = modeInstructions + aftercareLines
+                        aftercareLeft--
+                    }
                     val nowMs = System.currentTimeMillis()
                     val mood = h.mood.update(characterId) {
                         MoodRules.onUserMessage(
@@ -1057,3 +1103,7 @@ private const val SCENE_STATE_EVERY = 10
 private const val SCENE_STATE_INSTRUCTION =
     "Halte für dich in höchstens drei kurzen Sätzen fest, wo ihr gerade seid, was zuletzt passiert ist und wie die Stimmung ist. " +
         "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, ohne Markierungen."
+
+/** „langsamer“ (3.0 §6.3): Die App hat die Stufe schon gesenkt, die Figur soll das Tempo hörbar herausnehmen. */
+private const val SLOW_INSTRUCTION =
+    "Dein Gegenüber möchte es langsamer. Nimm das Tempo deutlich heraus, bleib bei Nähe und Zärtlichkeit und steigere nicht."

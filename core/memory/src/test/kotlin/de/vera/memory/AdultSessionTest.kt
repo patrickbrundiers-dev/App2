@@ -183,4 +183,10 @@ class AdultSessionTest {
         assertTrue(session(on.copy(enabled = false)).preview(global).isEmpty())
         assertTrue(p.sumOf { it.length } <= 2000)
     }
+
+    @Test fun probePreviewStaysAtRomanticButHonoursLowerCeiling() {
+        val p = session().preview(global, IntimacyMode.ROMANTIC)
+        assertTrue(p.any { "höchstens „romantisch“" in it })
+        assertTrue(p.none { "explizit" in it && "höchstens" in it })
+    }
 }

@@ -288,6 +288,9 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Sicherung (E6):** Gibt es 18+-Daten, geht eine Sicherung nur mit Passwort.
 - **Profil:** Seite „Geschützt (18+)“ je Figur: an/aus, höchste Stufe, Initiative (nur Vorschlag, Start bleibt beim Nutzer), Ausdruck, Erzählweise, Merken, Dazulernen, Vorlieben/Grenzen, gemerkte und beendete Szenen löschen.
 
+- **Nachtrag 2026-12-09 (Patrick, Karte „Ja im Gespräch“):** Kein Szenen-Dialog mehr. Nähe startet nur durch den Tipp „Mehr Nähe ♥“ oder ein klares Ja (`ConsentPhrases.isClearYes`, streng: jede Einschränkung zählt nicht) direkt auf eine Frage der Figur (`[[vorschlag:szene]]`). Obergrenze = Profil der Figur ∩ Einstellungen ∩ Rolle ∩ Beziehung, Erwachsenenstufen nur entsperrt. Alter der eigenen Rolle einmal in den Nähe-Einstellungen. Alle Sperren (Alter, Rolle, Familie) prüft weiter `startScene`.
+- **Nachtrag 3.0 (Schema v11):** Präferenzkatalog `AdultCatalog` + `character_adult_prefs`, Stoppsignale „langsamer“, „möchte ich nicht“, Themenwechsel; Vorlieben im Prompt erst ab ihrer Stufe und immer mit „Vorlieben sind keine Zustimmung“. Merken ist für neue Profile standardmäßig aus.
+
 ## ADR-041 – Beziehungssystem 2.0: Speicher (Phase 3, Schema v8)
 - **Freigabe:** Patrick 2026-12-09 17:00 „Freigabe für alle Empfehlungen umsetzen“. Schema-Nummern sind mit den anderen Threads abgestimmt: v7 Charaktereditor, v8 Beziehung, v9 ff. Erwachsenenbereich.
 - **Schema v8:** acht Tabellen aus dem Bericht Phase 1 §6: `relationship_profiles`, `relationship_dimensions`, `relationship_events`, `emotional_states`, `relationship_conflicts`, `relationship_rituals`, `relationship_threads`, `relationship_preferences`. Alle hängen an `character_id` (ON DELETE CASCADE) und `branch_id` ('' = Hauptgeschichte). Die Datenbank prüft selbst Werte in 5er-Schritten, gültige Status und Längen. Die Timeline ist `relationship_events` mit Wichtigkeit ≥ 2 und Status ACCEPTED, keine Kopie.

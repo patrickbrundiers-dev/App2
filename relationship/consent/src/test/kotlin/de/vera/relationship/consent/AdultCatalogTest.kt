@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Erwachsenenbereich 3.0: Katalog, Bewertungsmodell, neue Stoppsignale, Vorlieben im Prompt. Ohne intime Testtexte. */
@@ -95,5 +96,21 @@ class AdultCatalogTest {
         // Normaler Satz bleibt Szene.
         val m = ConsentMachine(allOn); scene(m)
         assertIs<InputDecision.PassThrough>(m.onUserText("Ich möchte noch Tee."))
+    }
+}
+
+class ConsentPhrasesTest {
+    @Test fun clearYesOnly() {
+        listOf("Ja", "ja gern!", "Gerne, sehr sogar", "Okay", "Ja bitte", "Klar, komm her").forEach { assertTrue(ConsentPhrases.isClearYes(it), it) }
+        listOf("Ja, aber erst essen", "Nein", "vielleicht", "Ja? Weiß nicht", "Lieber nicht", "ja nicht jetzt", "Später gern", "Wie meinst du das?", "")
+            .forEach { assertTrue(!ConsentPhrases.isClearYes(it), it) }
+    }
+
+    @Test
+    fun matchFindsCatalogEntryForLearnedLabel() {
+        assertEquals("kuessen", AdultCatalog.match("Küssen")?.key)
+        assertEquals("massage", AdultCatalog.match("lange Massagen")?.key)
+        assertNull(AdultCatalog.match("Regen am Fenster"))
+        assertNull(AdultCatalog.match("  "))
     }
 }

@@ -34,11 +34,12 @@ class RoleStoreTest {
         JdbcDb("jdbc:sqlite:${file.path}").use { db ->
             Schema.migrateTo(db, 9)
             ChatRepository(db).upsertCharacter(CharacterRecord(lena, "Lena", "Sie ist meine Nachbarin.", null, null, 30, 0))
-            AdultStore(db).saveSettings(lena, AdultCharacterSettings(enabled = true, maxMode = IntimacyMode.EROTIC_ADULT))
+            // Stand v9 direkt schreiben (AdultStore kennt schon die Spalten späterer Versionen).
+            db.execute("INSERT INTO character_adult_settings(character_id, enabled, max_mode, updated_at) VALUES (?, 1, 'EROTIC_ADULT', 1)", lena.value)
         }
         JdbcDb("jdbc:sqlite:${file.path}").use { db ->
             Schema.migrate(db)
-            assertEquals(10, Schema.currentVersion(db))
+            assertEquals(Schema.VERSION, Schema.currentVersion(db))
             assertEquals("Lena", ChatRepository(db).character(lena)!!.name)
             assertNull(RoleStore(db).relationToUser(lena), "kein Freitext wird ungeprüft umgewandelt")
             val g = RoleStore(db).gate(lena, ChatRepository(db).character(lena))

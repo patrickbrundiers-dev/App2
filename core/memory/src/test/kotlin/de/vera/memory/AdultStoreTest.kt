@@ -70,7 +70,7 @@ class AdultStoreTest {
             learningEnabled = true, learningAutoCategories = setOf("atmosphaere"), rememberDefault = "NEVER",
         )
         store.saveSettings(a, s)
-        assertEquals(s, store.settings(a))
+        assertEquals(s.copy(version = 1), store.settings(a))
         store.saveSettings(a, s.copy(enabled = false))
         assertEquals(false, store.settings(a)!!.enabled)
         assertNull(store.settings(b), "andere Figur unberührt")
@@ -183,5 +183,38 @@ class AdultStoreTest {
         assertTrue(store.sceneMemories(a).isEmpty())
         assertTrue(store.settings(a)!!.enabled)
         db.close()
+    }
+
+    @Test fun v11CatalogRatingsPerCharacterNeutralDeletesAndHardLimitOnlyManual() {
+        val (db, _, store) = setup()
+        val like = de.vera.relationship.consent.AdultPref("a", "kuessen", de.vera.relationship.consent.PrefRating.LIKE, weight = 3, note = "eher langsam")
+        store.setPref(a, "kuessen", like)
+        store.setPref(a, "massage", de.vera.relationship.consent.AdultPref("a", "massage", de.vera.relationship.consent.PrefRating.HARD_LIMIT))
+        assertEquals(listOf("kuessen", "massage"), store.prefs(a).map { it.key })
+        assertTrue(store.prefs(b).isEmpty(), "keine Vererbung zwischen Figuren")
+        assertTrue(store.allItems(a).any { it.itemId == "pref:massage" && it.kind == AdultItemKind.HARD_LIMIT })
+        // Ändern statt doppelt anlegen
+        store.setPref(a, "kuessen", like.copy(rating = de.vera.relationship.consent.PrefRating.MAYBE))
+        assertEquals(de.vera.relationship.consent.PrefRating.MAYBE, store.prefs(a).single { it.key == "kuessen" }.rating)
+        // Neutral = Zeile weg
+        store.setPref(a, "kuessen", null)
+        assertEquals(listOf("massage"), store.prefs(a).map { it.key })
+        // Datenbank verweigert harte Grenze aus Vorschlag
+        assertFailsWith<Exception> {
+            db.execute("INSERT INTO character_adult_prefs(character_id, pref_key, rating, source, updated_at) VALUES ('a','anal','HARD_LIMIT','USER_CONFIRMED',1)")
+        }
+        assertTrue(store.hasAdultData())
+        store.clearCharacter(a)
+        assertTrue(store.prefs(a).isEmpty())
+    }
+
+    @Test fun v11SettingsDefaultsAndVersionCounts() {
+        val (_, _, store) = setup()
+        assertEquals("NEVER", AdultCharacterSettings().rememberDefault, "Merken ist Opt-in")
+        store.saveSettings(a, AdultCharacterSettings(enabled = true, aftercareEnabled = false, askWhenUnsure = false))
+        val first = store.settings(a)!!
+        assertFalse(first.aftercareEnabled); assertFalse(first.askWhenUnsure); assertEquals(1, first.version)
+        store.saveSettings(a, first.copy(aftercareEnabled = true))
+        assertEquals(2, store.settings(a)!!.version)
     }
 }

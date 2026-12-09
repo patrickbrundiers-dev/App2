@@ -66,7 +66,6 @@ import de.vera.relationship.consent.IntimacyMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.remember
@@ -370,7 +369,6 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
     val unlocked by lock.unlocked.collectAsState()
     val lockOn by lock.enabled.collectAsState()
     val activity = androidx.activity.compose.LocalActivity.current
-    var askScene by remember { mutableStateOf(false) }
     val mode = state.intimacyMode
     val inScene = state.sceneCeiling != null
     fun name(m: IntimacyMode) = de.vera.relationship.consent.ModelMarkers.nameOf(m)
@@ -387,19 +385,19 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                     IntimacyMode.PAUSED -> "pausiert"
                     IntimacyMode.STOPPED -> "beendet"
                     else -> name(mode)
-                } + (state.sceneCeiling?.let { " · Szene bis „${name(it)}“" } ?: ""),
+                } + (state.sceneCeiling?.let { " · bis „${name(it)}“" } ?: ""),
                 style = MaterialTheme.typography.labelMedium,
             )
             when {
                 inScene && mode == IntimacyMode.PAUSED -> {
                     AssistChip(onClick = vm::continueScene, label = { Text("Weiter") })
-                    AssistChip(onClick = vm::endScene, label = { Text("Szene beenden") })
+                    AssistChip(onClick = vm::endScene, label = { Text("Beenden") })
                     Button(onClick = vm::stopScene) { Text("Stopp") }
                 }
                 inScene -> {
                     Button(onClick = vm::stopScene) { Text("Stopp") }
                     AssistChip(onClick = vm::pause, label = { Text("Pause") })
-                    AssistChip(onClick = vm::endScene, label = { Text("Szene beenden") })
+                    AssistChip(onClick = vm::endScene, label = { Text("Beenden") })
                 }
                 mode == IntimacyMode.PAUSED || mode == IntimacyMode.STOPPED -> {
                     AssistChip(onClick = vm::backToNormal, label = { Text("Normal weiter") })
@@ -410,9 +408,10 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                         if (state.offerCeiling.isAdult && lockOn && !unlocked) {
                             AssistChip(onClick = { activity?.let { a -> lock.authenticate(a) { } } }, label = { Text("18+ entsperren") })
                         }
+                        // „Ja im Gespräch“: kein Dialog. Ein Tipp oder ein klares Ja auf ihren Vorschlag startet die Nähe.
                         AssistChip(
-                            onClick = { askScene = true },
-                            label = { Text(if (state.sceneSuggested) "Szene starten? ✨" else "Szene starten …") },
+                            onClick = { vm.startNearness() },
+                            label = { Text(if (state.sceneSuggested) "Ja ♥" else "Mehr Nähe ♥") },
                         )
                         if (state.sceneSuggested) AssistChip(onClick = vm::declineSuggestion, label = { Text("Lieber nicht") })
                     }
@@ -428,51 +427,32 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
             }
         }
     }
-    if (askScene) SceneStartDialog(state, unlocked || !lockOn, onDismiss = { askScene = false }) { ceiling, age, setting ->
-        askScene = false
-        vm.startScene(ceiling, age, setting)
-    }
+    if (state.askRoleAge) RoleAgeDialog(onDismiss = vm::dismissRoleAge, onSave = vm::setRoleAgeAndStart)
     state.sceneEnded?.let { SceneEndDialog(onAnswer = vm::answerSceneEnd, onDismiss = vm::dismissSceneEnd) }
 }
 
-/** Szenenrahmen festlegen (Entscheidung E1): Obergrenze, Ort/Stimmung, Alter der eigenen Rolle. */
+/** Einmalig: Alter der eigenen Rolle (ab 18). Wird in den Nähe-Einstellungen gespeichert und dort geändert. */
 @Composable
-private fun SceneStartDialog(state: ChatUiState, unlocked: Boolean, onDismiss: () -> Unit, onStart: (IntimacyMode, Int?, String) -> Unit) {
-    val options = IntimacyMode.LADDER.filter { it.rank >= IntimacyMode.ROMANTIC.rank && it.rank <= state.offerCeiling.rank && (unlocked || !it.isAdult) }
-    var ceiling by remember { mutableStateOf(options.lastOrNull() ?: IntimacyMode.ROMANTIC) }
+private fun RoleAgeDialog(onDismiss: () -> Unit, onSave: (Int?) -> Unit) {
     var age by remember { mutableStateOf("") }
-    var setting by remember { mutableStateOf("") }
     var confirmed by remember { mutableStateOf(false) }
-    val ageOk = (age.toIntOrNull() ?: 0) >= 18
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Szene mit ${state.characterName}") },
+        title = { Text("Alter deiner Rolle") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Die Szene beginnt romantisch. ${state.characterName} darf sie selbst langsam weiterführen, aber nie über die Grenze, die du hier wählst. „Stopp“, „Nein“ oder „Pause“ wirken sofort.")
-                Text("Höchstens bis:", style = MaterialTheme.typography.labelMedium)
-                options.forEach { m ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = ceiling == m, onClick = { ceiling = m })
-                        Text(de.vera.relationship.consent.ModelMarkers.nameOf(m))
-                    }
-                }
-                if (!unlocked && state.offerCeiling.isAdult) Text("Für „erotisch“ und „explizit“ zuerst 18+ entsperren.", style = MaterialTheme.typography.labelSmall)
-                OutlinedTextField(setting, { setting = it.take(300) }, label = { Text("Ort und Stimmung (freiwillig)") })
-                Text("${state.characterName}: " + (state.characterAge?.let { "$it Jahre" } ?: "kein Alter im Profil, die Szene startet nicht"))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Das fragt VERA nur einmal. Du kannst es in den Nähe-Einstellungen ändern.")
                 OutlinedTextField(
-                    age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Alter deiner Rolle") }, singleLine = true,
+                    age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Alter (mindestens 18)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(confirmed, { confirmed = it })
-                    Text("Alle Figuren in dieser Szene sind erwachsen und fiktiv.")
+                    Text("Alle Figuren sind erwachsen und fiktiv.")
                 }
             }
         },
-        confirmButton = {
-            TextButton(enabled = confirmed && ageOk && options.isNotEmpty(), onClick = { onStart(ceiling, age.toIntOrNull(), setting.trim()) }) { Text("Szene starten") }
-        },
+        confirmButton = { TextButton(enabled = confirmed && (age.toIntOrNull() ?: 0) >= 18, onClick = { onSave(age.toIntOrNull()) }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

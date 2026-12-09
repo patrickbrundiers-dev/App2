@@ -29,7 +29,7 @@ object ModeInstructions {
     /** Gilt nach einem Stopp für den Rest des Gesprächs im normalen Modus. */
     val AFTER_STOP = listOf(
         "Eine intime Szene wurde vorhin beendet. Setze sie nicht fort und deute sie nicht an.",
-        "Möchte dein Gegenüber sie wieder aufnehmen, sag freundlich, dass das nur über die erneute Freischaltung in der App geht.",
+        "Möchte dein Gegenüber wieder mehr Nähe, frag freundlich nach und warte auf ein klares Ja. Fang nicht von selbst wieder an.",
     )
 
     /**
