@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Charakter-System 5.0, Paket 2a und Konsistenz-Benchmark 10/25/50
+- Messen-Tab: neuer „Konsistenz-Test“ mit Livia und der neutralen Testfigur Mara über 10, 25 oder 50 Züge (1 Zug = deine Nachricht plus ihre Antwort), 1 bis 3 Seeds. Läuft nur im Speicher und berührt keine echten Figuren, Chats oder Erinnerungen.
+- Gemessen werden Rückbezug, Korrektur, Eingeständnis statt Erfindung, Anrede, Fragen, Emojis, Länge, Promptgröße, Zeit und die Wiederholungsquote (nur Messung, kein Wächter). Antworttexte kommen nur auf ausdrücklichen Wunsch in den Export.
+- Neue JVM-Tests: Compiler-Determinismus, strukturelle Unterschiede aller Vorlagen und Figuren, Sperren.
+- Fix: Der Compiler hält „nur Freundschaft“ (Mitsy) jetzt selbst. Vorher hing die Sperre allein daran, dass die App Romantik nie erlaubt.
+
 ### 2026-12-09 – Charakter-System 4.0: Import mit Vorschau, Testmatrix (ADR-046)
 - Import zeigt erst eine Vorschau. Bei gleichem Namen wählst du „Als neue Figur“ oder „Ersetzen“. Ersetzen legt den alten Stand als Version ab und lässt Bild, Verlauf, Gedächtnis, Beziehung und 18+ unberührt.
 - Klare Fehler bei leerer, zu großer, kaputter oder neuerer Datei. Die Datei wird nicht mehr still abgeschnitten.
