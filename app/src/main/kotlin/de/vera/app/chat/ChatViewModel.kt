@@ -151,6 +151,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Kurzer Stand der laufenden Szene (nur im Speicher). */
     private var sceneStateText = ""
 
+    /** Anzahl Szenennachrichten beim letzten Szenenstand. */
+    private var sceneStateAt = 0
+
     /** Nähe-Einstellungen, eingeschränkt durch die aktuelle Figur (Charakter-Zentrale 3.0). */
     private fun global() = intimacy()
 
@@ -211,6 +214,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             consent.envelope?.let { closeSceneInDb(it.sceneId) }
             consent.startSession()
             sceneStateText = ""
+        sceneStateAt = 0
             var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
                 setFigureRomance(de.vera.character.FigureSwitches.romance(h.characterSettings.get(id)))
@@ -321,6 +325,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return }
         a.onSuggestionAnswered(true)
         sceneStateText = ""
+        sceneStateAt = 0
         stoppedEarlier = false
         _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Szene gestartet, höchstens „${ModelMarkers.nameOf(cap)}“. Stopp und Pause wirken immer sofort.") }
         refreshAdultState()
@@ -658,6 +663,57 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Szenenstand (Auftrag §8): In langen Szenen fasst das Modell alle 10 Nachrichten kurz zusammen, wo ihr seid und
+     * was passiert ist, ohne explizite Einzelheiten. Der Stand kommt in den geschützten Block, damit nichts verloren geht,
+     * wenn ältere Nachrichten aus dem Kontext fallen. Nur im Speicher; gespeichert wird er nur mit „Szene merken“.
+     * Läuft wie das Tagebuch im Hintergrund und bricht ab, sobald du schreibst.
+     */
+    private fun updateSceneState() {
+        val snapshot = _state.value
+        val env = consent.envelope ?: return
+        val characterId = snapshot.characterId ?: return
+        if (snapshot.generating || diaryJob?.isActive == true || !engineReady()) return
+        val sceneMsgs = snapshot.messages.filter { it.sceneId == env.sceneId && !it.system && it.error == null && !it.streaming && it.text.isNotBlank() }
+        if (sceneMsgs.size < SCENE_STATE_MIN || sceneMsgs.size - sceneStateAt < SCENE_STATE_EVERY) return
+        val character = container.characters.list.value.firstOrNull { it.id == characterId }
+        val engine = container.activeEngine
+        val previous = sceneStateText
+        diaryJob = container.appScope.launch {
+            runCatching {
+                val requestId = "scene-state-" + UUID.randomUUID()
+                diaryRequestId = requestId
+                val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+                    PromptInput(
+                        requestId = requestId,
+                        character = brief(character),
+                        kind = ConversationKind.NORMAL,
+                        history = sceneMsgs.takeLast(30).map { ChatMessage(it.role, it.text) },
+                        userMessage = SCENE_STATE_INSTRUCTION + if (previous.isNotBlank()) " Bisheriger Stand: $previous" else "",
+                    ),
+                )
+                val out = StringBuilder()
+                engine.generate(built.request).collect { e ->
+                    when (e) {
+                        is GenerationEvent.Token -> out.append(e.text)
+                        is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                        else -> Unit
+                    }
+                }
+                val text = ModelMarkers.parse(HumanStyle.polish(out.toString())).text.trim().take(400)
+                // Nur übernehmen, wenn die Szene noch läuft und kein Altersschutz-Treffer vorliegt.
+                if (text.length >= 20 && consent.envelope?.sceneId == env.sceneId && adult?.ageGuardHit != true &&
+                    AgeGuard.checkText(text) !is AgeGuard.Result.Hit
+                ) {
+                    sceneStateText = text
+                    sceneStateAt = sceneMsgs.size
+                }
+            }
+            diaryRequestId = null
+        }
+    }
+
     private fun cancelDiary() {
         val id = diaryRequestId ?: return
         val engine = container.activeEngine
@@ -931,6 +987,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             if (sc != null && consent.envelope?.sceneId == sc) runCatching { h.adult.updateScene(sc, "ACTIVE", answer.intimacy) }
                         }
                     }
+                    if (sc != null) updateSceneState()
                 }
             }
         }
@@ -972,3 +1029,11 @@ private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(): de.vera.ai
 private const val SCENE_SUMMARY_INSTRUCTION =
     "Fasse die Szene oben für dein Gedächtnis in zwei bis drei kurzen Sätzen zusammen: Ort, Stimmung, was euch wichtig war. " +
         "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, in der Ich-Form, ohne Markierungen."
+
+private const val SCENE_STATE_MIN = 16
+private const val SCENE_STATE_EVERY = 10
+
+/** Auftrag für den Szenenstand: kurz, sachlich, ohne explizite Einzelheiten. */
+private const val SCENE_STATE_INSTRUCTION =
+    "Halte für dich in höchstens drei kurzen Sätzen fest, wo ihr gerade seid, was zuletzt passiert ist und wie die Stimmung ist. " +
+        "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, ohne Markierungen."
