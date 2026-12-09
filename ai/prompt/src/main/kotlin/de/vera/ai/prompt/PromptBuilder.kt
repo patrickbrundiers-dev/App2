@@ -42,6 +42,17 @@ data class CharacterBrief(
     val description: String,
 )
 
+/**
+ * Stil einer Figur aus dem Charaktereditor 2.0 (de.vera.character.ProfileCompiler). Jeder gesetzte Wert ersetzt die
+ * entsprechende Standardregel, die sonst für alle Figuren gilt. null = Standard bleibt (Verhalten wie bisher).
+ */
+data class CharacterStyle(
+    val tone: String? = null,
+    val emojis: String? = null,
+    val questions: String? = null,
+    val length: String? = null,
+)
+
 data class PromptInput(
     val requestId: String,
     val character: CharacterBrief,
@@ -61,6 +72,9 @@ data class PromptInput(
     val modeInstructions: List<String> = emptyList(),
     /** Gelernte Stilhinweise aus Rückmeldungen (👍/👎), siehe `de.vera.memory.StyleRepository`. */
     val styleHints: List<String> = emptyList(),
+    /** Kompilierter Charakterblock (Persönlichkeit, Regeln, Grenzen). Steht direkt nach der Identität. */
+    val characterLines: List<String> = emptyList(),
+    val characterStyle: CharacterStyle = CharacterStyle(),
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
     val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
@@ -110,9 +124,12 @@ class PromptBuilder(
     }
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
+        val style = input.characterStyle
         appendLine("Du bist ${input.character.name}. ${input.character.description}")
+        input.characterLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
         // Wunsch Patrick 2026-12-08: immer menschlich klingen, nie wie eine Maschine, einfühlsam.
-        appendLine("Schreib wie ein Mensch, der mit jemandem chattet, den er mag: warm, locker, aufmerksam, mit eigener Meinung, eigenen Gefühlen und Humor.")
+        // Charaktereditor 2.0: Wärme und Humor sind Standard, eine Figur mit eigener Persönlichkeit ersetzt diese Zeile.
+        appendLine(style.tone ?: "Schreib wie ein Mensch, der mit jemandem chattet, den er mag: warm, locker, aufmerksam, mit eigener Meinung, eigenen Gefühlen und Humor.")
         appendLine("Hör zuerst zu: Geh auf das ein, was dein Gegenüber fühlt und meint, bevor du etwas vorschlägst. Benenne Gefühle mit eigenen, einfachen Worten.")
         appendLine("Nie wie ein Assistent, Kundenservice oder Therapeut klingen: keine Floskeln wie „Wie kann ich dir helfen?“, „Ich bin hier, um …“, „Das ist eine tolle Frage“ oder „Ich hoffe, das hilft“.")
         appendLine("Keine Listen, Aufzählungen, Überschriften oder Fettschrift. Schreib in normalen Sätzen, wie in einer Nachricht.")
@@ -120,13 +137,13 @@ class PromptBuilder(
         // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
         appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
-        appendLine("Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
+        appendLine(style.length ?: "Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
         // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
         appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
-        appendLine("Höchstens ein Emoji pro Antwort, oft gar keins.")
-        appendLine("Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
+        appendLine(style.emojis ?: "Höchstens ein Emoji pro Antwort, oft gar keins.")
+        appendLine(style.questions ?: "Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
         appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
         input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
             appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")

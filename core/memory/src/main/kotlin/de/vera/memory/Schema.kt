@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 6
+    const val VERSION = 7
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -207,7 +207,47 @@ object Schema {
         "ALTER TABLE relationship_state_v6 RENAME TO relationship_state",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6)
+    /**
+     * v7: Charaktereditor 2.0 (docs/CHARAKTEREDITOR_PHASE_A.md §6.1, freigegeben 2026-12-09). Drei Tabellen statt der sechs
+     * im Auftrag: Eigenschaften (auch Vorlieben und figurenbezogene Grenzen), Wenn-Dann-Regeln, gespeicherte Versionen.
+     * Vorlagen liegen in der App (de.vera.character.Presets), nicht in der Datenbank.
+     */
+    private val V7 = listOf(
+        "ALTER TABLE characters ADD COLUMN preset_id TEXT",
+        """CREATE TABLE character_traits (
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            trait_key TEXT NOT NULL,
+            trait_value TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (source IN ('PRESET','USER')),
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (character_id, trait_key)
+        )""",
+        """CREATE TABLE character_rules (
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            rule_id TEXT NOT NULL,
+            trigger_text TEXT NOT NULL CHECK (length(trigger_text) BETWEEN 1 AND 200),
+            behavior TEXT NOT NULL CHECK (length(behavior) BETWEEN 1 AND 200),
+            frequency TEXT NOT NULL CHECK (frequency IN ('SOMETIMES','USUALLY','ALWAYS')),
+            exceptions TEXT NOT NULL DEFAULT '' CHECK (length(exceptions) <= 200),
+            priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 5),
+            source TEXT NOT NULL CHECK (source IN ('PRESET','USER')),
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            sort_order INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (character_id, rule_id)
+        )""",
+        """CREATE TABLE character_versions (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            label TEXT NOT NULL,
+            snapshot TEXT NOT NULL
+        )""",
+        "CREATE INDEX idx_character_versions ON character_versions(character_id, created_at)",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

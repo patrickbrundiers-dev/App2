@@ -4,6 +4,8 @@ Stand: 2026-12-08 · Phase 1 (Planung, keine Implementierung). Bezug: Auftrag §
 
 ## 1. Charakterprofil und Editor (§15.6)
 
+> **Überholt (2026-12-09):** Die Regler 0–1 und `PersonalityTraits` unten werden nicht gebaut. Maßgeblich ist der Charaktereditor 2.0: `docs/CHARAKTEREDITOR_PHASE_A.md`, ADR-037, Modul `:character:profile`.
+
 Ein `CharacterProfile` ist versioniert, lokal als JSON exportierbar und importierbar. Es ist die **einzige** Quelle für Identität, Aussehen, Stimme, Persönlichkeit und Verhalten einer Figur.
 
 ```kotlin

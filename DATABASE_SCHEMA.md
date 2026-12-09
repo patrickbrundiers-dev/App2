@@ -275,3 +275,5 @@ Rekursiv: Nachrichten des Eltern-Branches bis einschließlich `fork_message_id` 
 ## 6. Migrationen
 
 Room-Schemaexport ins Repo (`memory/data/schemas/`), jede Version mit `Migration`-Klasse und `MigrationTestHelper`-Test; keine destruktiven Fallbacks (`fallbackToDestructiveMigration` verboten). Vor jeder Migration automatisches lokales Backup.
+
+**Stand 2026-12-09:** Umgesetzt ist SQLCipher ohne Room (ADR-028), Migrationen in `core/memory/.../Schema.kt`, je Version getestet. v7 = Charaktereditor 2.0 (ADR-037): `character_traits(character_id, trait_key, trait_value JSON, source, enabled)`, `character_rules`, `character_versions`, Spalte `characters.preset_id`. v8 ist für das Beziehungssystem 2.0 vorgesehen, v9 ff. für den Erwachsenenbereich.
