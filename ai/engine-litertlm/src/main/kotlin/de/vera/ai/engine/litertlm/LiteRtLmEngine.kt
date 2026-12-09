@@ -240,7 +240,9 @@ class LiteRtLmEngine(
      */
     private fun prepareConversation(request: GenerationRequest): Prepared {
         val current = active
-        if (current != null && current.conversation.isAlive && current.systemPrompt == request.systemPrompt &&
+        // LiteRT-LM bekommt den Hintergrund wie bisher im Systemprompt (Verhalten wie im Benchmark gemessen).
+        val system = listOfNotNull(request.systemPrompt, request.turnContext).joinToString("\n")
+        if (current != null && current.conversation.isAlive && current.systemPrompt == system &&
             current.sampling == request.sampling && current.transcript == request.history
         ) {
             return Prepared(current.conversation, reused = true, engineRecreated = false)
@@ -260,7 +262,7 @@ class LiteRtLmEngine(
         val e = engine ?: error("Kein Modell geladen")
         val conversation = e.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(request.systemPrompt),
+                systemInstruction = Contents.of(system),
                 initialMessages = request.history.map {
                     when (it.role) {
                         ChatRole.USER -> Message.user(it.text)
@@ -276,7 +278,7 @@ class LiteRtLmEngine(
             ),
         )
         conversationsOnEngine++
-        active = ActiveConversation(conversation, request.systemPrompt, request.sampling, transcript = null)
+        active = ActiveConversation(conversation, system, request.sampling, transcript = null)
         return Prepared(conversation, reused = false, engineRecreated = recreated)
     }
 

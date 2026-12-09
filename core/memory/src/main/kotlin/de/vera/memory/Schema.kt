@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 7
+    const val VERSION = 8
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -247,7 +247,123 @@ object Schema {
         "CREATE INDEX idx_character_versions ON character_versions(character_id, created_at)",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7)
+    /**
+     * v8: Beziehungssystem 2.0 (docs/BEZIEHUNGSSYSTEM_2_PHASE1.md §6, ADR-037/ADR-041). Alle Tabellen hängen an
+     * Charakter **und** Story-Branch (`branch_id`, '' = Hauptgeschichte), damit nichts vermischt wird (Test L).
+     * Die Timeline ist keine eigene Tabelle, sondern `relationship_events` mit Wichtigkeit ≥ 2 und Status ACCEPTED.
+     * Alte Werte aus `relationship_state` übernimmt [RelationshipStore] beim ersten Laden (Logik in Kotlin, getestet).
+     */
+    private val V8 = listOf(
+        """CREATE TABLE relationship_profiles (
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL CHECK (kind IN ('FRIENDSHIP','ROMANCE','COUPLE')),
+            phase TEXT NOT NULL CHECK (phase IN ('GETTING_TO_KNOW','BECOMING_FAMILIAR','BUILDING_TRUST','EMOTIONAL_CLOSENESS','ESTABLISHED','LONG_HISTORY')),
+            phase_since_day INTEGER NOT NULL DEFAULT 0,
+            conversation_days INTEGER NOT NULL DEFAULT 0,
+            last_day TEXT,
+            gained_today TEXT NOT NULL DEFAULT '',
+            proposed_kind TEXT,
+            kind_quiet_until TEXT,
+            baseline TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (character_id, branch_id)
+        )""",
+        """CREATE TABLE relationship_dimensions (
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            dimension_key TEXT NOT NULL,
+            value INTEGER NOT NULL CHECK (value BETWEEN 0 AND 100 AND value % 5 = 0),
+            confidence TEXT NOT NULL CHECK (confidence IN ('LOW','MEDIUM','HIGH')),
+            last_changed_at INTEGER,
+            change_reason_event_id TEXT,
+            PRIMARY KEY (character_id, branch_id, dimension_key)
+        )""",
+        """CREATE TABLE relationship_events (
+            event_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            event_type TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (source IN ('RULE','MODEL','USER')),
+            source_conversation_id TEXT,
+            source_message_id TEXT NOT NULL,
+            scene_id TEXT,
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 200),
+            importance INTEGER NOT NULL CHECK (importance BETWEEN 1 AND 3),
+            created_at INTEGER NOT NULL,
+            validation_status TEXT NOT NULL CHECK (validation_status IN ('ACCEPTED','PENDING_CONFIRMATION','CORRECTED','DELETED'))
+        )""",
+        "CREATE INDEX idx_rel_events ON relationship_events(character_id, branch_id, created_at)",
+        """CREATE TABLE emotional_states (
+            emotion_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            emotion_type TEXT NOT NULL,
+            intensity INTEGER NOT NULL CHECK (intensity BETWEEN 1 AND 3),
+            trigger_event_id TEXT NOT NULL,
+            started_at INTEGER NOT NULL,
+            last_updated_at INTEGER NOT NULL,
+            decay_hours INTEGER,
+            decay_conflict_id TEXT,
+            confidence TEXT NOT NULL,
+            is_resolved INTEGER NOT NULL DEFAULT 0 CHECK (is_resolved IN (0, 1)),
+            CHECK ((decay_hours IS NULL) <> (decay_conflict_id IS NULL))
+        )""",
+        "CREATE INDEX idx_emotions ON emotional_states(character_id, branch_id)",
+        """CREATE TABLE relationship_conflicts (
+            conflict_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            trigger_event_id TEXT NOT NULL,
+            description TEXT NOT NULL,
+            severity INTEGER NOT NULL CHECK (severity BETWEEN 1 AND 3),
+            affected_dimensions TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('OPEN','ACKNOWLEDGED','DISCUSSING','REPAIR_IN_PROGRESS','RESOLVED','CLOSED_WITHOUT_RESOLUTION')),
+            resolution TEXT,
+            opened_at INTEGER NOT NULL,
+            last_discussed_at INTEGER NOT NULL,
+            resolved_at INTEGER,
+            last_step_message_id TEXT
+        )""",
+        "CREATE INDEX idx_conflicts ON relationship_conflicts(character_id, branch_id, status)",
+        """CREATE TABLE relationship_rituals (
+            ritual_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 200),
+            source_event_id TEXT,
+            frequency TEXT NOT NULL CHECK (frequency IN ('RARELY','SOMETIMES','OFTEN')),
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            created_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE relationship_threads (
+            thread_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL CHECK (kind IN ('PROMISE','TOPIC')),
+            description TEXT NOT NULL,
+            source_event_id TEXT NOT NULL,
+            opened_at INTEGER NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('OPEN','DONE','DROPPED'))
+        )""",
+        """CREATE TABLE relationship_preferences (
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            branch_id TEXT NOT NULL DEFAULT '',
+            preference_key TEXT NOT NULL,
+            preference_value TEXT NOT NULL CHECK (length(preference_value) <= 200),
+            source TEXT NOT NULL CHECK (source IN ('RULE','MODEL','USER')),
+            confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1)),
+            sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (character_id, branch_id, preference_key)
+        )""",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

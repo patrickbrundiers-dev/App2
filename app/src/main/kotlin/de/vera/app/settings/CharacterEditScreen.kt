@@ -41,16 +41,37 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Spacer
 import de.vera.app.AppContainer
+import de.vera.character.Catalog
+import de.vera.character.Category
+import de.vera.character.CharacterSettings
+import de.vera.character.Area
+import de.vera.character.Group
+import de.vera.character.Presets
+import de.vera.character.ProfileCompiler
 import de.vera.core.model.CharacterId
 import kotlinx.coroutines.launch
 
 /**
- * Profil eines Charakters. [characterId] null = neuer Charakter.
+ * Charakter-Zentrale 3.0 (docs/CHARAKTERZENTRALE_PHASE_A.md §4, freigegeben 2026-12-09): Kopfzeile, Suche, Übersicht
+ * mit 8 Gruppen und je Bereich eine eigene Unterseite. [characterId] null = neuer Charakter.
  * Charaktere sind immer erwachsen (Master §19.2): Alter unter 18 lehnt die App ab.
  */
 @Composable
-fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDone: () -> Unit) {
+fun CharacterEditScreen(
+    container: AppContainer,
+    characterId: CharacterId?,
+    onDone: () -> Unit,
+    onOpenMemory: () -> Unit = {},
+    onOpenVoice: () -> Unit = {},
+    onOpenNotify: () -> Unit = {},
+    onOpenIntimacy: () -> Unit = {},
+) {
     val chars = container.characters
     val list by chars.list.collectAsState()
     val avatars by chars.avatars.collectAsState()
@@ -70,6 +91,35 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
     val scope = rememberCoroutineScope()
     val saved = list.any { it.id == original.id }
 
+    var settings by remember { mutableStateOf(CharacterSettings()) }
+    var loadedSettings by remember { mutableStateOf(CharacterSettings()) }
+    var areaName by rememberSaveable { mutableStateOf<String?>(null) }
+    val area = areaName?.let { n -> Area.entries.firstOrNull { it.name == n } }
+    var showPresets by remember { mutableStateOf(false) }
+    var showVersions by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(original.id) {
+        if (!isNew) chars.settings(original.id).also { settings = it; loadedSettings = it }
+    }
+    val romanceAllowed = container.intimacy.settings.collectAsState().value.romanceEnabled
+    val compiled = remember(settings, romanceAllowed) { ProfileCompiler.compile(settings, ProfileCompiler.Context(romanceAllowed = romanceAllowed)) }
+    var baseline by remember { mutableStateOf(original) }
+    val profileDirty = name != baseline.name || description != baseline.description ||
+        address != baseline.userAddress.orEmpty() || age != baseline.age?.toString().orEmpty() ||
+        appearance != baseline.profile.appearance || origin != baseline.profile.origin || job != baseline.profile.job ||
+        hobbies != baseline.profile.hobbies || backstory != baseline.profile.backstory
+    val dirty = settings != loadedSettings || profileDirty
+    BackHandler(enabled = area != null || dirty) {
+        if (area != null) areaName = null else confirmLeave = true
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch { info = if (chars.export(original.id, uri)) "Figur exportiert (ohne Gedächtnis, Verlauf und Bilder)." else "Export fehlgeschlagen." }
+    }
+
     val expressions by chars.expressions.collectAsState()
     var pendingExpression by remember { mutableStateOf<de.vera.app.data.Expression?>(null) }
     val expressionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -83,7 +133,7 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
     fun validated(): de.vera.memory.CharacterRecord? {
         val ageValue = age.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
         return when {
-            name.isBlank() -> { error = "Bitte einen Namen eingeben."; null }
+            name.isBlank() -> { error = "Bitte einen Namen eingeben (Bereich Identität)."; null }
             age.isNotBlank() && ageValue == null -> { error = "Alter bitte als Zahl."; null }
             ageValue != null && ageValue < 18 -> { error = "Charaktere sind immer erwachsen (mindestens 18)."; null }
             else -> original.copy(
@@ -93,90 +143,359 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = onDone) { Text("← Zurück") }
-        Text(if (isNew) "Neuer Charakter" else "Profil", style = MaterialTheme.typography.headlineSmall)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(160.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                val bmp = avatars[original.id]
-                if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = "Bild", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text("Kein Bild", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = {
-                    // Ein neuer Charakter wird vor dem Bild gespeichert, damit das Bild zugeordnet werden kann.
-                    scope.launch {
-                        if (!saved) { val c = validated() ?: return@launch; chars.save(c) }
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
-                }) { Text(if (avatars[original.id] == null) "Bild auswählen" else "Bild ändern") }
-                if (avatars[original.id] != null) TextButton(onClick = { scope.launch { chars.removeAvatar(original.id) } }) { Text("Entfernen") }
-            }
-        }
-        if (saved && avatars[original.id] != null) {
-            Text("Weitere Bilder (Gesichtsausdrücke)", style = MaterialTheme.typography.titleSmall)
-            Text(
-                "Optional. Das Bild im Chat wechselt passend zur Stimmung. Fehlt ein Ausdruck, bleibt das Hauptbild.",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                de.vera.app.data.Expression.entries.forEach { e ->
-                    val img = expressions[original.id]?.get(e)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { pendingExpression = e; expressionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (img != null) Image(img.asImageBitmap(), contentDescription = e.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            else Text("+", style = MaterialTheme.typography.headlineSmall)
-                        }
-                        Text(e.label, style = MaterialTheme.typography.labelSmall)
-                        if (img != null) TextButton(onClick = { scope.launch { chars.removeExpression(original.id, e) } }) { Text("Entfernen", style = MaterialTheme.typography.labelSmall) }
-                    }
-                }
-            }
-        }
-        OutlinedTextField(name, { name = it; error = null }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            age, { age = it.filter(Char::isDigit).take(3); error = null }, label = { Text("Alter (mindestens 18)") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            description, { description = it }, label = { Text("Persönlichkeit und Art") },
-            placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(address, { address = it }, label = { Text("Wie soll sie dich nennen? (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Text("Steckbrief", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        Text(
-            "Alles freiwillig. Sie hält sich daran und erfindet nichts, was dem widerspricht.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        ProfileField(appearance, { appearance = it }, "Aussehen", "z. B. schlank, lange dunkle Haare, braune Augen")
-        ProfileField(origin, { origin = it }, "Herkunft und Wohnort", "z. B. italienische Wurzeln, wohnt in Köln")
-        ProfileField(job, { job = it }, "Beruf", "z. B. Brautmodenberaterin")
-        ProfileField(hobbies, { hobbies = it }, "Hobbys", "z. B. Flohmärkte, sonntags bei ihrer Oma essen", lines = 2)
-        ProfileField(backstory, { backstory = it }, "Wie ihr euch kennt", "z. B. Sie hat sich bei der Nummer vertan und dir geschrieben.", lines = 3)
-        Text(
-            "Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis. Ohne Altersangabe bleibt der Intimmodus gesperrt.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (saved) RelationshipSection(container, original.id)
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = {
-            val c = validated() ?: return@Button
-            scope.launch {
-                runCatching { chars.save(c) }.onSuccess {
-                    chars.select(c.id)
-                    onDone()
-                }.onFailure { error = it.message }
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Speichern") }
-        if (saved && list.size > 1) {
-            OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
+    fun saveAll(thenDone: Boolean) {
+        val c = validated() ?: return
+        scope.launch {
+            runCatching { chars.saveAll(c, settings) }.onSuccess {
+                loadedSettings = settings
+                baseline = c
+                error = null
+                chars.select(c.id)
+                if (thenDone) onDone() else info = "Gespeichert."
+            }.onFailure { error = it.message }
         }
     }
 
+    /** Zahl der eingestellten Angaben je Bereich (für Status und Fortschritt). */
+    fun countOf(a: Area): Int {
+        val fromCatalog = a.categories.sumOf { c -> Catalog.of(c).count { settings.value(it.key) != null } }
+        val extra = when (a) {
+            Area.IDENTITY -> listOf(name, age, description, origin, job).count { it.isNotBlank() }
+            Area.APPEARANCE -> (if (avatars[original.id] != null) 1 else 0) + (expressions[original.id]?.size ?: 0) + (if (appearance.isNotBlank()) 1 else 0)
+            Area.COMMUNICATION -> if (address.isNotBlank()) 1 else 0
+            Area.REACTIONS -> settings.rules.count { it.enabled }
+            Area.INTERESTS -> if (hobbies.isNotBlank()) 1 else 0
+            Area.RELATIONSHIP -> if (backstory.isNotBlank()) 1 else 0
+            else -> 0
+        }
+        return fromCatalog + extra
+    }
+    fun changed(a: Area): Boolean = a.categories.any { c -> Catalog.of(c).any { settings.values[it.key] != loadedSettings.values[it.key] } } ||
+        (a == Area.REACTIONS && settings.rules != loadedSettings.rules) ||
+        (a == Area.IDENTITY && (name != baseline.name || age != baseline.age?.toString().orEmpty() || description != baseline.description || origin != baseline.profile.origin || job != baseline.profile.job)) ||
+        (a == Area.APPEARANCE && appearance != baseline.profile.appearance) ||
+        (a == Area.COMMUNICATION && address != baseline.userAddress.orEmpty()) ||
+        (a == Area.INTERESTS && hobbies != baseline.profile.hobbies) ||
+        (a == Area.RELATIONSHIP && backstory != baseline.profile.backstory)
+
+    @Composable
+    fun Explain(lines: List<String>) {
+        if (lines.isEmpty()) return
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("So wirkt es", style = MaterialTheme.typography.titleSmall)
+                lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+
+    @Composable
+    fun Categories(a: Area) {
+        a.categories.forEach { c ->
+            CategorySection(
+                c, settings, { s -> settings = s }, initiallyOpen = a.categories.size == 1,
+                note = if (c == Category.ROMANCE && !romanceAllowed) "Romantik ist unter ⚙ „Nähe und Intimmodus“ aus. Diese Werte wirken erst, wenn du sie dort erlaubst." else null,
+            )
+        }
+        Explain(a.categories.flatMap { ProfileCompiler.explain(settings, it, ProfileCompiler.Context(romanceAllowed = romanceAllowed)) })
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // ---------------------------------------------------------------- Kopfzeile
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { if (area != null) areaName = null else if (dirty) confirmLeave = true else onDone() }) {
+                Text(if (area != null) "← Übersicht" else "← Zurück")
+            }
+            Spacer(Modifier.weight(1f))
+            if (dirty) Text("● ungespeichert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            Box {
+                TextButton(onClick = { menuOpen = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Vorlage wählen") }, onClick = { menuOpen = false; showPresets = true })
+                    if (saved) {
+                        DropdownMenuItem(text = { Text("Duplizieren") }, onClick = {
+                            menuOpen = false
+                            scope.launch { info = if (chars.duplicate(original.id) != null) "Kopie angelegt (ohne Bild, Verlauf und Gedächtnis)." else "Kopieren fehlgeschlagen." }
+                        })
+                        DropdownMenuItem(text = { Text("Exportieren") }, onClick = { menuOpen = false; exporter.launch("${original.name.ifBlank { "figur" }}.vera-figur") })
+                        DropdownMenuItem(text = { Text("Frühere Version") }, onClick = { menuOpen = false; showVersions = true })
+                    }
+                    DropdownMenuItem(text = { Text("Profil zurücksetzen") }, onClick = { menuOpen = false; confirmReset = true })
+                    if (saved && list.size > 1) DropdownMenuItem(text = { Text("Charakter löschen") }, onClick = { menuOpen = false; confirmDelete = true })
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                val bmp = avatars[original.id]
+                if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = "Bild", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Text(name.take(1).ifBlank { "?" }, style = MaterialTheme.typography.headlineSmall)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (name.ifBlank { if (isNew) "Neuer Charakter" else "Ohne Namen" }) + (age.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                val setAreas = Area.entries.count { countOf(it) > 0 }
+                Text(
+                    "Vorlage: " + (Presets.find(settings.presetId)?.name ?: "keine") + " · $setAreas Bereiche eingestellt",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (area == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = saved, onClick = {
+                if (dirty) confirmLeave = true else { chars.select(original.id); onDone() }
+            }) { Text("Chat öffnen") }
+            OutlinedButton(enabled = false, onClick = {}) { Text("Vorschau (kommt)") }
+        }
+
+        when (area) {
+            // ---------------------------------------------------------------- Übersicht
+            null -> {
+                OutlinedTextField(
+                    search, { search = it }, label = { Text("Einstellung suchen") }, placeholder = { Text("z. B. Humor, Emojis, Kaffee, Grenzen") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                val q = search.trim().lowercase()
+                if (q.length >= 2) {
+                    val hits = Catalog.search(q).map { d -> "${d.label}  ·  ${Area.of(d.category).label}" to Area.of(d.category) } +
+                        Area.entries.filter { q in it.label.lowercase() || q in it.about.lowercase() }.map { "${it.label}  ·  Bereich" to it }
+                    if (hits.isEmpty()) Text("Nichts gefunden.", style = MaterialTheme.typography.bodySmall)
+                    hits.distinct().take(10).forEach { (label, a) ->
+                        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { areaName = a.name; search = "" }.padding(vertical = 6.dp))
+                    }
+                }
+                ConflictList(compiled)
+                Group.entries.forEach { g ->
+                    Text(g.label.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                    Area.of(g).forEach { a ->
+                        val n = countOf(a)
+                        val status = when (a) {
+                            Area.VOICE -> "gilt wie für alle Figuren (je Figur kommt)"
+                            Area.NOTIFY -> "gilt für alle Figuren (je Figur kommt)"
+                            Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
+                            Area.ROMANCE -> if (!romanceAllowed) "aus: global ausgeschaltet" else if (n == 0) "Standard" else "eingerichtet · $n"
+                            Area.MEMORY, Area.AI, Area.DATA -> a.about
+                            else -> if (n == 0) "Standard" else "eingerichtet · $n"
+                        }
+                        Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT) { areaName = a.name }) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.label + if (changed(a)) " ●" else "", style = MaterialTheme.typography.titleMedium)
+                                    Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(if (a == Area.ADULT) "🔒" else "›", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------- Unterseiten
+            Area.IDENTITY -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(name, { name = it; error = null }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    age, { age = it.filter(Char::isDigit).take(3); error = null }, label = { Text("Alter (mindestens 18)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                )
+                ProfileField(origin, { origin = it }, "Herkunft und Wohnort", "z. B. italienische Wurzeln, wohnt in Köln")
+                ProfileField(job, { job = it }, "Beruf", "z. B. Brautmodenberaterin")
+                OutlinedTextField(
+                    description, { description = it }, label = { Text("Eigene Worte (geht so an die KI)") },
+                    placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Ohne Altersangabe bleibt der Intimmodus gesperrt. Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Area.APPEARANCE -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(160.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                        val bmp = avatars[original.id]
+                        if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = "Bild", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Text("Kein Bild", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            // Ein neuer Charakter wird vor dem Bild gespeichert, damit das Bild zugeordnet werden kann.
+                            scope.launch {
+                                if (!saved) { val c = validated() ?: return@launch; chars.save(c) }
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        }) { Text(if (avatars[original.id] == null) "Bild auswählen" else "Bild ändern") }
+                        if (avatars[original.id] != null) TextButton(onClick = { scope.launch { chars.removeAvatar(original.id) } }) { Text("Entfernen") }
+                    }
+                }
+                if (saved && avatars[original.id] != null) {
+                    Text("Weitere Bilder (Gesichtsausdrücke)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Optional. Das Bild im Chat wechselt passend zur Stimmung. Fehlt ein Ausdruck, bleibt das Hauptbild.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        de.vera.app.data.Expression.entries.forEach { e ->
+                            val img = expressions[original.id]?.get(e)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable { pendingExpression = e; expressionPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (img != null) Image(img.asImageBitmap(), contentDescription = e.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    else Text("+", style = MaterialTheme.typography.headlineSmall)
+                                }
+                                Text(e.label, style = MaterialTheme.typography.labelSmall)
+                                if (img != null) TextButton(onClick = { scope.launch { chars.removeExpression(original.id, e) } }) { Text("Entfernen", style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                    }
+                }
+                ProfileField(appearance, { appearance = it }, "Aussehen (für die KI)", "z. B. schlank, lange dunkle Haare, braune Augen")
+                Text(
+                    "Nicht verfügbar: 3D-Avatar, Posen, Gesten und Animationen. VERA zeigt Bilder; das Bild wechselt nach Stimmung.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Area.VOICE -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Im Moment haben alle Figuren dieselbe Stimme. Die Stimme je Figur ist der nächste Schritt. Bis dahin stellst du sie hier für alle ein:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onOpenVoice) { Text("Stimme für alle Figuren") }
+            }
+            Area.COMMUNICATION -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(address, { address = it }, label = { Text("Wie soll sie dich nennen? (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Categories(area)
+            }
+            Area.REACTIONS -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                RulesSection(settings) { s -> settings = s }
+                Explain(ProfileCompiler.explainRules(settings))
+            }
+            Area.INTERESTS -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                ProfileField(hobbies, { hobbies = it }, "Hobbys (eigene Worte)", "z. B. Flohmärkte, sonntags bei ihrer Oma essen", lines = 2)
+                Categories(area)
+            }
+            Area.RELATIONSHIP -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                ProfileField(backstory, { backstory = it }, "Wie ihr euch kennt", "z. B. Sie hat sich bei der Nummer vertan und dir geschrieben.", lines = 3)
+                if (saved) RelationshipSection(container, original.id)
+                Categories(area)
+            }
+            Area.MEMORY -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Sie merkt sich, was du ihr erzählst, führt ein Tagebuch eurer Gespräche und lernt aus 👍/👎 deinen Geschmack. " +
+                        "Alles gehört nur zu dieser Figur. Schalter zum Abschalten kommen im nächsten Schritt.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(enabled = saved, onClick = { chars.select(original.id); onOpenMemory() }) { Text("Gedächtnis ansehen und bearbeiten") }
+            }
+            Area.BOUNDARIES -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                val global = container.intimacy.settings.collectAsState().value.blockedTopics
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Deine Grenzen für alle Figuren", style = MaterialTheme.typography.titleSmall)
+                        Text(if (global.isEmpty()) "Keine ausgeschlossenen Themen." else global.joinToString(), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = onOpenIntimacy) { Text("Ändern unter „Nähe und Intimmodus“") }
+                    }
+                }
+                Categories(area)
+            }
+            Area.AI -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Das geht zusätzlich zu den festen Regeln (menschlich schreiben, ehrlich sein, Grenzen) an die KI. " +
+                        "Platz: ${compiled.estimatedTokens} von ${ProfileCompiler.DEFAULT_BUDGET} Token (geschätzt).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ConflictList(compiled)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (compiled.isEmpty) Text("Noch nichts eingestellt: Sie verhält sich nach den eigenen Worten und dem Standard.", style = MaterialTheme.typography.bodySmall)
+                        compiled.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        listOfNotNull(compiled.style.tone, compiled.style.length, compiled.style.emojis, compiled.style.questions).forEach {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+            Area.NOTIFY -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Im Moment gilt die Einstellung für alle Figuren; es meldet sich die zuletzt gewählte. Je Figur kommt in einem späteren Schritt.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onOpenNotify) { Text("Benachrichtigungen für alle") }
+            }
+            Area.DATA -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Text("Speichern legt jedes Mal eine Version an; die letzten 10 kannst du zurückholen.", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showPresets = true }) { Text("Vorlage wählen") }
+                    if (saved) {
+                        TextButton(onClick = { showVersions = true }) { Text("Frühere Version") }
+                        TextButton(onClick = {
+                            scope.launch { info = if (chars.duplicate(original.id) != null) "Kopie angelegt (ohne Bild, Verlauf und Gedächtnis)." else "Kopieren fehlgeschlagen." }
+                        }) { Text("Duplizieren") }
+                        TextButton(onClick = { exporter.launch("${original.name.ifBlank { "figur" }}.vera-figur") }) { Text("Exportieren") }
+                    }
+                }
+                TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
+                if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
+            }
+            Area.ADULT -> Unit
+            else -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Categories(area)
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        Button(onClick = { saveAll(thenDone = false) }, enabled = dirty || isNew, modifier = Modifier.fillMaxWidth()) { Text("Speichern") }
+    }
+
+    if (showPresets) {
+        PresetDialog(
+            onPick = { p ->
+                // Werte der Vorlage, eigene Regeln bleiben. Eigene Worte nur füllen, wenn sie leer sind.
+                settings = p.settings.copy(rules = p.settings.rules + settings.rules.filter { it.source == de.vera.character.Source.USER })
+                if (description.isBlank()) description = p.description
+                showPresets = false
+            },
+            onDismiss = { showPresets = false },
+        )
+    }
+    if (showVersions) VersionsDialog(container, original.id, onRestored = {
+        showVersions = false
+        onDone() // Felder neu laden: Profil danach wieder öffnen.
+    }, onDismiss = { showVersions = false })
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text("Änderungen speichern?") },
+            text = { Text("Du hast Änderungen, die noch nicht gespeichert sind.") },
+            confirmButton = { TextButton(onClick = { confirmLeave = false; saveAll(thenDone = true) }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { confirmLeave = false; onDone() }) { Text("Verwerfen") } },
+        )
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Profil zurücksetzen?") },
+            text = { Text("Alle Einstellungen und eigenen Regeln werden geleert. Name, Alter, Bilder, Steckbrief, Verlauf und Gedächtnis bleiben. Wirksam erst nach „Speichern“; frühere Versionen bleiben abrufbar.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; settings = CharacterSettings() }) { Text("Zurücksetzen") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Abbrechen") } },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -199,12 +518,10 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
     val scope = rememberCoroutineScope()
     val romance = container.intimacy.settings.collectAsState().value.romanceEnabled
     var rel by remember { mutableStateOf<de.vera.relationship.state.RelationshipState?>(null) }
-    androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.get(id) } }
+    androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.engine.current(id, romance).display } }
+    // Beziehungssystem 2.0 (ADR-042): Startstufe setzt Phase, Beziehungsart und Grundwerte; null = zurücksetzen.
     fun set(stage: de.vera.relationship.state.Stage?) = scope.launch {
-        rel = container.database.use { h ->
-            if (stage == null) { h.relationship.reset(id); h.relationship.get(id) }
-            else h.relationship.update(id) { de.vera.relationship.state.RelationshipRules.startAt(stage, romance) }
-        }
+        rel = container.database.use { h -> h.relationship.engine.startAt(id, stage, romance).display }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
     rel?.let { r -> RelationshipProgress(r, romance) }
@@ -217,6 +534,38 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
             OutlinedButton(onClick = { set(st) }) { Text(if (st == de.vera.relationship.state.Stage.STRANGERS) "Neu kennenlernen" else st.label) }
         }
     }
+}
+
+/** Frühere gespeicherte Stände (letzte 10) zurückholen. Bild, Verlauf und Gedächtnis bleiben unberührt. */
+@Composable
+private fun VersionsDialog(container: AppContainer, id: CharacterId, onRestored: () -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var versions by remember { mutableStateOf<List<de.vera.memory.CharacterSettingsRepository.Version>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(id) { versions = container.characters.versions(id) }
+    val fmt = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.GERMANY) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Frühere Version") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val v = versions
+                when {
+                    v == null -> Text("Lädt …")
+                    v.isEmpty() -> Text("Noch keine gespeicherten Versionen. Jedes Speichern legt eine an.")
+                    else -> v.forEach { ver ->
+                        Text(
+                            "${fmt.format(java.util.Date(ver.createdAt))} · ${ver.label}",
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                scope.launch { if (container.characters.restoreVersion(id, ver.id)) onRestored() }
+                            }.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
 }
 
 @Composable

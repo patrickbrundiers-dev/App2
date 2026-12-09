@@ -5,7 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import de.vera.core.model.CharacterId
+import de.vera.character.CharacterSettings
+import de.vera.character.ImportResult
+import de.vera.character.ProfileCodec
 import de.vera.memory.CharacterRecord
+import de.vera.memory.CharacterSettingsRepository
+import de.vera.memory.toPortable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -96,6 +101,63 @@ class Characters(private val context: Context, private val database: VeraDatabas
         refresh()
     }
 
+    // ------------------------------------------------------------ Charaktereditor 2.0 (ADR-038)
+
+    suspend fun settings(id: CharacterId): CharacterSettings = database.use { it.characterSettings.get(id) }
+
+    /** Speichert Profil und Einstellungen zusammen und legt eine Version ab (letzte 10 bleiben). */
+    suspend fun saveAll(c: CharacterRecord, settings: CharacterSettings) {
+        database.use { h ->
+            h.db.transaction {
+                h.chat.upsertCharacter(c)
+                h.characterSettings.save(c.id, settings, versionLabel = "Gespeichert", character = c)
+            }
+        }
+        refresh()
+    }
+
+    suspend fun versions(id: CharacterId): List<CharacterSettingsRepository.Version> = database.use { it.characterSettings.versions(id) }
+
+    suspend fun restoreVersion(id: CharacterId, versionId: Long): Boolean {
+        val ok = database.use { h -> h.characterSettings.restore(id, versionId, h.chat) }
+        refresh()
+        return ok
+    }
+
+    /** Kopie ohne Bild, Verlauf, Gedächtnis und Beziehung. */
+    suspend fun duplicate(id: CharacterId): CharacterId? {
+        val source = _list.value.firstOrNull { it.id == id } ?: return null
+        val newId = draft().id
+        val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
+        val ok = database.use { h -> h.characterSettings.duplicate(id, newId, "${source.name} (Kopie)".take(60), order, h.chat) }
+        refresh()
+        return newId.takeIf { ok }
+    }
+
+    /** Exportiert eine Figur als „.vera-figur“ (ohne Gedächtnis, Verlauf, Bilder und 18+-Bereich). */
+    suspend fun export(id: CharacterId, uri: Uri): Boolean {
+        val c = _list.value.firstOrNull { it.id == id } ?: return false
+        val text = ProfileCodec.encode(c.toPortable(settings(id)))
+        return withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null }.getOrDefault(false)
+        }
+    }
+
+    /** Importiert eine Figur als neue Figur. Rückgabe: Fehlertext oder Hinweise. */
+    suspend fun import(uri: Uri): ImportResult {
+        val text = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(MAX_IMPORT_BYTES).toByteArray().decodeToString() } }.getOrNull()
+        } ?: return ImportResult.Failed("Die Datei ließ sich nicht lesen.")
+        val result = ProfileCodec.decode(text)
+        if (result is ImportResult.Ok) {
+            val newId = draft().id
+            val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            database.use { h -> h.characterSettings.create(newId, result.character, order, h.chat) }
+            refresh()
+        }
+        return result
+    }
+
     /** Löscht Charakter, Verlauf, Gedächtnis und Bild. */
     suspend fun delete(id: CharacterId) {
         val c = _list.value.firstOrNull { it.id == id }
@@ -140,5 +202,6 @@ class Characters(private val context: Context, private val database: VeraDatabas
         const val KEY_ACTIVE = "active_character"
         const val MAX_EDGE = 1536
         const val EXPRESSION_EDGE = 1024
+        const val MAX_IMPORT_BYTES = 256 * 1024
     }
 }

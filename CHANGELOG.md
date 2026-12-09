@@ -2,11 +2,34 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 4: im Chat aktiv (ADR-042)
+- Die Beziehung wächst jetzt nur noch durch erkannte Ereignisse in deinen Nachrichten: Persönliches, ehrliche Gespräche, Versprechen, respektvoller Widerspruch, Versöhnung. Nette Worte und 👍 allein ändern nichts, und Pausen kosten nichts.
+- Streit wird in Schritten geklärt. Ein „Sorry“ reicht nicht, erst eine gemeinsame Lösung schließt den Konflikt.
+- Die Figur bekommt einen kurzen Beziehungskontext: Phase, offene Konflikte, gemischte Gefühle, offene Versprechen und echte gemeinsame Erlebnisse. Wie sie Gefühle zeigt, bestimmt ihre Persönlichkeit.
+- Romantik oder Paar schlägt die Figur nur vor. Du bestätigst oder lehnst ab, wie bisher.
+
+### 2026-12-09 – Beziehungssystem 2.0, Phase 3: Speicher (ADR-041, Schema v8)
+- Neue Tabellen für Beziehungswerte, Ereignisse (Timeline), Gefühle, Konflikte, Rituale, offene Themen und Vorlieben, getrennt nach Charakter und Story-Branch.
+- Die alte Beziehung wird beim ersten Laden übernommen. Korrigierte oder gelöschte Erinnerungen werden aus allen Werten herausgerechnet.
+- Noch nicht in der App aktiv (Phase 4). 6 neue Tests.
+
+### 2026-12-09 – GGUF-Fix (ADR-039)
+- Behoben: Große Gemma-4-Modelle (GGUF) zeigten `<|channel>thought` vor jeder Antwort.
+- Nach dem Senden schließt sich die Tastatur.
+- Schneller: Bei GGUF-Modellen bleibt der Anfang des Prompts von Nachricht zu Nachricht gleich, daher muss nur noch die neue Nachricht ausgewertet werden statt alles.
+
+### 2026-12-09 – Beziehungssystem 2.0, Phase 2: Domain-Modell (ADR-037)
+- Zehn Beziehungsdimensionen, sechs Phasen und eine eigene Beziehungsart (Freundschaft, Romantik, Paar). Die 12 Stufen werden darauf abgebildet.
+- Werte wachsen nur durch geprüfte Ereignisse mit Beleg aus deiner Nachricht. Es gibt einen Tagesdeckel und keinen Verfall bei Pausen.
+- Gefühle laufen parallel und klingen ab, Konflikte haben Versöhnungsschritte (ein „Sorry“ reicht nicht). Dazu kommt eine Prüfliste gegen Schuld, Druck und Abhängigkeit.
+- Noch nicht in der App aktiv: Speicher (Phase 3) und Gesprächssteuerung (Phase 4) folgen. 24 neue Tests.
+
 ### 2026-12-09 – Charaktereditor 2.0, Phase B (ADR-038)
 - Neues Modul `:character:profile`: 15 Kategorien auf 7 Seiten, 11 Vorlagen, Export/Import einzelner Figuren („vera-figur“), Profil-Compiler mit Widerspruchsprüfung und Kontextbudget. 26 Tests.
 - Datenbank v7: Eigenschaften, eigene Wenn-Dann-Regeln und die letzten 10 Versionen je Figur; Duplizieren ohne Gedächtnis und Beziehung. 6 Tests.
 - PromptBuilder: Figuren können Ton, Emojis, Rückfragen und Antwortlänge selbst festlegen; ohne Einstellung bleibt alles wie bisher.
-- Noch ohne Oberfläche (Phase C).
+- Phase C: Profil mit 7 Seiten (Übersicht, Wer sie ist, Wie sie spricht, Ihr Leben, Ihr und sie, Regeln und Grenzen), aufklappbare Bereiche mit Auswahlchips, Schiebereglern und Textfeldern, Vorlage wählen, Suche, Hinweise auf Widersprüche, „Auf Vorlage zurücksetzen“ je Bereich, eigene Wenn-Dann-Regeln, Rückfrage bei ungespeicherten Änderungen, Duplizieren, Exportieren, Figur importieren (⚙), frühere Version zurückholen.
+- Die Einstellungen wirken im Chat (Charakterblock im Systemprompt, gleichbleibend von Zug zu Zug).
 
 ### 2026-12-09 – Datenbank-Fix, GGUF, Steckbrief (ADR-036)
 - Behoben: Nach dem Schließen wurde eine neue Datenbank angelegt (Schlüssel wurde im Speicher genullt). Alte Datenbanken werden automatisch umgeschlüsselt, beiseitegelegte lassen sich in ⚙ zurückholen.

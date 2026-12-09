@@ -68,6 +68,8 @@ data class PromptInput(
      * Im Benchmark (Test D) unterscheidet das „aus dem Gedächtnis eingefügt“ von „noch im Verlauf“.
      */
     val knownFacts: List<String> = emptyList(),
+    /** Weitere Hinweise nur für diese Antwort, z. B. passende Tagebucheinträge (landen in [GenerationRequest.turnContext]). */
+    val turnLines: List<String> = emptyList(),
     /** Zusätzliche Modusanweisungen (z. B. aus der Zustimmungslogik). Die App-Logik bleibt maßgeblich. */
     val modeInstructions: List<String> = emptyList(),
     /** Gelernte Stilhinweise aus Rückmeldungen (👍/👎), siehe `de.vera.memory.StyleRepository`. */
@@ -103,7 +105,8 @@ class PromptBuilder(
 
     fun build(input: PromptInput): BuiltPrompt {
         val system = systemPrompt(input)
-        val fixed = estimator.estimate(system) + estimator.estimate(input.userMessage)
+        val turn = turnContext(input)
+        val fixed = estimator.estimate(system) + estimator.estimate(input.userMessage) + (turn?.let(estimator::estimate) ?: 0)
         val available = budget.contextWindow - budget.answerReserve - fixed
         require(available >= 0) { "Systemprompt und Nachricht passen nicht in das Kontextfenster" }
 
@@ -124,9 +127,28 @@ class PromptBuilder(
             userMessage = input.userMessage,
             sampling = input.sampling,
             maxNewTokens = budget.answerReserve,
+            turnContext = turn,
         )
         return BuiltPrompt(request, fixed + used, input.history.size - kept.size)
     }
+
+    /**
+     * Was zu dieser einen Nachricht passt (Erinnerungen, Tagebuch). Getrennt vom Systemprompt, damit der Systemprompt
+     * von Nachricht zu Nachricht gleich bleibt (Präfix-Cache bei llama.cpp, Gesprächsfortsetzung bei LiteRT-LM).
+     */
+    internal fun turnContext(input: PromptInput): String? = buildString {
+        val facts = input.knownFacts.filter { it.isNotBlank() }
+        if (facts.isNotEmpty()) {
+            appendLine("Was du sicher weißt (aus früheren Gesprächen):")
+            facts.forEach { appendLine("- $it") }
+            appendLine("Nutze diese Fakten nur, wenn sie passen, und erfinde nichts dazu.")
+            if (facts.any { it.startsWith("[") }) {
+                appendLine("[BESTÄTIGT] hat dein Gegenüber selbst gesagt. [KORRIGIERT] ist die neueste Korrektur und gilt vor allem Älteren. " +
+                    "[UNBESTÄTIGT] und [VERMUTUNG] sind nicht sicher: nicht als Tatsache behaupten. [FIKTION] gilt nur in der gemeinsamen Geschichte.")
+            }
+        }
+        input.turnLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
+    }.trim().ifEmpty { null }
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
         val style = input.characterStyle
@@ -155,16 +177,6 @@ class PromptBuilder(
             hints.forEach { appendLine("- $it") }
         }
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
-        val facts = input.knownFacts.filter { it.isNotBlank() }
-        if (facts.isNotEmpty()) {
-            appendLine("Was du sicher weißt (aus früheren Gesprächen):")
-            facts.forEach { appendLine("- $it") }
-            appendLine("Nutze diese Fakten nur, wenn sie passen, und erfinde nichts dazu.")
-            if (facts.any { it.startsWith("[") }) {
-                appendLine("[BESTÄTIGT] hat dein Gegenüber selbst gesagt. [KORRIGIERT] ist die neueste Korrektur und gilt vor allem Älteren. " +
-                    "[UNBESTÄTIGT] und [VERMUTUNG] sind nicht sicher: nicht als Tatsache behaupten. [FIKTION] gilt nur in der gemeinsamen Geschichte.")
-            }
-        }
         when (input.kind) {
             ConversationKind.NORMAL ->
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")

@@ -23,7 +23,7 @@ class CharacterSettingsTest {
         Schema.migrateTo(db, 6)
         ChatRepository(db).upsertCharacter(CharacterRecord(CharacterId("v"), "VERA", "x", null, null, 27, 0))
         Schema.migrate(db)
-        assertEquals(7, Schema.currentVersion(db))
+        assertEquals(Schema.VERSION, Schema.currentVersion(db))
         val s = CharacterSettingsRepository(db).get(CharacterId("v"))
         assertTrue(s.isEmpty)
         db.close()

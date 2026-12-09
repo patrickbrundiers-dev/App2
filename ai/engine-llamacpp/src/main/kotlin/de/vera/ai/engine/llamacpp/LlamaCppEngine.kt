@@ -10,6 +10,7 @@ import de.vera.ai.engine.GenerationRequest
 import de.vera.ai.engine.GenerationStats
 import de.vera.ai.engine.LlmEngine
 import de.vera.ai.engine.LoadResult
+import de.vera.ai.engine.ThinkingFilter
 import de.vera.core.model.ChatRole
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.awaitClose
@@ -81,10 +82,14 @@ class LlamaCppEngine : LlmEngine {
         val contents = mutableListOf(request.systemPrompt.toByteArray())
         for (m in request.history) {
             roles += (if (m.role == ChatRole.USER) "user" else "assistant").toByteArray()
-            contents += m.text.toByteArray()
+            // Im Verlauf steht nur die eigentliche Antwort, nie ein Denk-Kanal (Gemma-4-Doku).
+            contents += (if (m.role == ChatRole.USER) m.text else ThinkingFilter.strip(m.text)).toByteArray()
         }
         roles += "user".toByteArray()
-        contents += request.userMessage.toByteArray()
+        // Wechselnder Hintergrund kommt in die letzte Nachricht statt in den Systemprompt: So bleibt der Anfang des
+        // Prompts gleich, und llama.cpp muss nur die neue Nachricht auswerten statt alles (Gerätebefund: 48 s je Antwort).
+        val user = request.turnContext?.let { "(Hintergrund für deine Antwort, nicht wiederholen:\n$it)\n\n${request.userMessage}" } ?: request.userMessage
+        contents += user.toByteArray()
         // Erst die eingebaute Vorlagen-Erkennung von llama.cpp, sonst eigene Formate nach Modellfamilie (ChatFormats).
         val prompt = LlamaNative.applyTemplate(h, roles.toTypedArray(), contents.toTypedArray())
             ?: ChatFormats.format(
@@ -96,18 +101,22 @@ class LlamaCppEngine : LlmEngine {
             finish(); close(); return@callbackFlow
         }
         val s = request.sampling
+        val filter = ThinkingFilter()
         val reason = LlamaNative.generate(
             h, prompt, s.temperature.toFloat(), s.topP.toFloat(), s.topK, s.seed,
             s.repetitionPenalty.toFloat(), s.presencePenalty.toFloat(), s.penaltyWindow, request.maxNewTokens ?: 1024,
             object : LlamaNative.Callback {
                 override fun onBytes(bytes: ByteArray) {
+                    val text = filter.push(String(bytes, Charsets.UTF_8))
+                    if (text.isEmpty()) return
                     if (first == null) first = (System.nanoTime() - start) / 1_000_000
                     chunks++
-                    trySend(GenerationEvent.Token(String(bytes, Charsets.UTF_8)))
+                    trySend(GenerationEvent.Token(text))
                 }
                 override fun onPromptDone(promptTokens: Int, reusedTokens: Int) = Unit
             },
         )
+        filter.flush().takeIf { it.isNotEmpty() }?.let { chunks++; trySend(GenerationEvent.Token(it)) }
         when {
             reason.startsWith("error:") -> trySend(GenerationEvent.Error(EngineError.GenerationFailed(reason.removePrefix("error:"))))
             reason == "context" && chunks == 0 -> trySend(GenerationEvent.Error(EngineError.ContextOverflow("Der Verlauf passt nicht mehr in den Kontext.")))

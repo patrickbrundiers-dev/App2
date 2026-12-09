@@ -10,6 +10,9 @@ import java.time.LocalDate
 /** Speichert den Beziehungsstand je Charakter; die Regeln liegen in [RelationshipRules]. */
 class RelationshipRepository(private val db: SqlDb, private val clock: () -> Long = System::currentTimeMillis) {
 
+    /** Beziehungssystem 2.0 (ADR-042): Gesprächssteuerung mit Ereignissen. Dieses Repository bleibt die Anzeige-Projektion. */
+    val engine: RelationshipEngine by lazy { RelationshipEngine(db, this, clock) }
+
     fun get(characterId: CharacterId): RelationshipState =
         db.query(
             "SELECT stage, familiarity, trust, affection, conversation_days, last_day, gained_today, proposed, quiet_until FROM relationship_state WHERE character_id = ?",

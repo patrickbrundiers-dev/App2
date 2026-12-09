@@ -102,11 +102,15 @@ class PromptBuilderTest {
     @Test
     fun knownFactsAreListedOnlyWhenPresent() {
         val base = PromptInput("r", PromptBuilder.VERA_DEFAULT, ConversationKind.COMPANION, history = emptyList(), userMessage = "Hi")
-        val without = PromptBuilder().build(base).request.systemPrompt
-        assertFalse("Was du sicher weißt" in without)
-        val with = PromptBuilder().build(base.copy(knownFacts = listOf("Lieblingsgetränk: Apfelschorle", " "))).request.systemPrompt
+        val without = PromptBuilder().build(base).request
+        assertFalse("Was du sicher weißt" in without.systemPrompt)
+        assertEquals(null, without.turnContext)
+        val req = PromptBuilder().build(base.copy(knownFacts = listOf("Lieblingsgetränk: Apfelschorle", " "))).request
+        val with = req.turnContext!!
         assertTrue("- Lieblingsgetränk: Apfelschorle" in with)
         assertEquals(1, with.lines().count { it.startsWith("- ") })
+        // Der Systemprompt bleibt gleich, egal welche Erinnerungen passen (Präfix-Cache).
+        assertEquals(without.systemPrompt, req.systemPrompt)
     }
 
     @Test
