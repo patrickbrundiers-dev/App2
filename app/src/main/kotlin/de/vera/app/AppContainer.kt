@@ -31,6 +31,7 @@ class AppContainer(context: Context) {
     val characters = Characters(appContext, database)
     /** Navigation 2.0: Favoriten, Anheften, Archiv, gesehen (docs/NAVIGATION_2_PHASE_A_B.md). */
     val navPrefs = de.vera.app.data.NavPrefs(appContext)
+    val userSelf = de.vera.app.data.UserSelf(appContext)
     val directory by lazy { de.vera.app.data.Directory(characters, database, navPrefs, appScope) }
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)

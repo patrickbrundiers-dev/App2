@@ -129,6 +129,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Charakter-Zentrale 3.0: Romantik je Figur. Global erlaubt bleibt Voraussetzung; aus = auch kein Intimmodus. */
     @Volatile private var figureRomance = true
+    /** Figur, für die die Schalter gelten (wird zu Beginn von [load] gesetzt). */
+    @Volatile private var figureId: CharacterId? = null
     /** Fest gesperrter Erwachsenenbereich je Figur (mitgelieferte Figuren, CharacterSettings.adultLocked). */
     @Volatile private var figureAdult = true
 
@@ -141,7 +143,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun applyIntimacy() {
         val st = intimacy()
         consent.updateSettings(st)
-        _state.update { it.copy(romanceEnabled = st.romanceEnabled, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
+        _state.update { it.copy(romanceEnabled = st.romanceEnabled && adult?.roleGate?.romanceAllowed != false, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
     }
 
     private fun setFigureRomance(on: Boolean) {
@@ -214,7 +216,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             // Namensänderungen im Profil sofort übernehmen.
             container.characters.list.collect { list ->
-                val id = _state.value.characterId ?: return@collect
+                // Während load() steht im Zustand noch die alte Figur: sonst bekäme die neue Figur deren Romantik-Schalter
+                // (Gerätebefund 2026-12-09: „Romantik“-Chip bei Mitsy).
+                val id = figureId ?: _state.value.characterId ?: return@collect
                 list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name, characterAge = c.age) } }
                 // Profil gespeichert: Romantik je Figur neu lesen (Charakter-Zentrale 3.0).
                 runCatching { database.use { it.characterSettings.get(id) } }.getOrNull()
@@ -224,6 +228,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun load(id: CharacterId) {
+        figureId = id
         stop()
         cancelOpening()
         _state.update { it.copy(loading = true) }
@@ -254,7 +259,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val st = intimacy()
             _state.value = ChatUiState(
                 intimacyMode = consent.mode,
-                romanceEnabled = st.romanceEnabled,
+                romanceEnabled = st.romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                 adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged,
                 characterAge = record?.age,
                 relationship = relationship,
@@ -644,7 +649,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     requestId = requestId,
                     character = brief(character),
                     kind = ConversationKind.COMPANION,
-                    userAddress = character?.userAddress,
+                    userAddress = character?.userAddress ?: container.userSelf.state.value.name,
+                    userGender = container.userSelf.state.value.gender,
                     history = recent.map { ChatMessage(it.role, it.text) },
                     userMessage = de.vera.app.notify.Proactive.instruction(slot),
                 ),
@@ -980,7 +986,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         character = brief(character),
                         kind = s.kind,
                         scene = s.scene.takeIf { s.kind == ConversationKind.ROLEPLAY },
-                        userAddress = character?.userAddress,
+                        userAddress = character?.userAddress ?: container.userSelf.state.value.name,
+                        userGender = container.userSelf.state.value.gender,
                         history = history,
                         userMessage = trimmed,
                         knownFacts = memory.second,
@@ -1116,7 +1123,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val lastVariant = openingPrefs.getInt("last_" + id.value, 0).takeIf { it > 0 }
         val variant = if (msgs.isEmpty()) de.vera.character.Opening.choose(settings, lastVariant) { kotlin.random.Random.nextInt(it) }
         else de.vera.character.Opening.variants(settings).firstOrNull { it.number == lastVariant } ?: de.vera.character.Opening.variants(settings).firstOrNull()
-        val plan = de.vera.character.Opening.plan(settings, s.characterName, record?.userAddress, variant) ?: return
+        val plan = de.vera.character.Opening.plan(settings, s.characterName, record?.userAddress ?: container.userSelf.state.value.name, variant) ?: return
         if (msgs.isEmpty()) {
             if (plan.onlyFirst && openingPrefs.getBoolean(id.value, false)) return
             val sceneId = de.vera.character.Opening.SCENE_PREFIX + UUID.randomUUID()
@@ -1168,7 +1175,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 requestId = requestId,
                                 character = brief(record),
                                 kind = ConversationKind.COMPANION,
-                                userAddress = record?.userAddress,
+                                userAddress = record?.userAddress ?: container.userSelf.state.value.name,
+                                userGender = container.userSelf.state.value.gender,
                                 history = emptyList(),
                                 userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
                                 characterLines = compiled.lines,
