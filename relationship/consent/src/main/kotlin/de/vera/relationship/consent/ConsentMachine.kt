@@ -102,6 +102,8 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
 
     /** In diesem Zug wurde „langsamer“ gesagt: die nächste Modellantwort darf nicht steigen. */
     private var slowedThisTurn = false
+    /** Diese Runde hat der Nutzer schon angehoben: Das Modell darf in derselben Antwort nicht noch eine Stufe drauflegen. */
+    private var raisedByUserThisTurn = false
 
     /** Aktiver Szenenrahmen (nur im Arbeitsspeicher, nie gespeichert). */
     var envelope: SceneEnvelope? = null
@@ -189,8 +191,9 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
      * Ohne Rahmen bleibt alles wie es ist ([clamp]-Verhalten). Gibt die neue Stufe zurück.
      */
     fun onModelLevel(proposed: IntimacyMode?): IntimacyMode {
-        val slowed = slowedThisTurn
+        val slowed = slowedThisTurn || raisedByUserThisTurn
         slowedThisTurn = false
+        raisedByUserThisTurn = false
         val env = envelope ?: return clamp(proposed)
         if (proposed == null || !mode.isEscalated || proposed.rank < 0) return mode
         val target = when {
@@ -202,6 +205,22 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         if (target.isAdult && !(settings.adultIntimateEnabled && settings.adultOnlyAcknowledged && env.participants.allClearlyAdult)) return mode
         set(target, env.sceneId)
         return mode
+    }
+
+    /**
+     * Tempo-Auftrag §3.2: Der Nutzer sagt selbst klar, dass er mehr möchte ([ConsentPhrases.wantsMore]). Dann eine Stufe
+     * höher, nie über die Grenze der Szene, nie nach „langsamer“ in derselben Runde und nie ohne laufende Szene.
+     * Gibt die neue Stufe zurück oder null, wenn nichts geändert wurde.
+     */
+    fun onUserWantsMore(): IntimacyMode? {
+        val env = envelope ?: return null
+        if (!mode.isEscalated || slowedThisTurn) return null
+        if (mode.rank >= env.ceiling.rank) return null
+        val target = IntimacyMode.LADDER[mode.rank + 1]
+        if (target.isAdult && !(settings.adultIntimateEnabled && settings.adultOnlyAcknowledged && env.participants.allClearlyAdult)) return null
+        set(target, env.sceneId)
+        raisedByUserThisTurn = true
+        return target
     }
 
     /** „Nur nach Rückfrage“-Thema für die laufende Szene bestätigt (Tipp des Nutzers). */

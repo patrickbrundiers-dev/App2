@@ -169,6 +169,16 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
         Text(overviewLine(s, prefs.values, items), style = MaterialTheme.typography.bodySmall)
     }
     if (s.enabled && tab == Tab.BEHAVIOR) {
+        // Tempo-Auftrag §3.1/§7: drei Profile, Standard „Ausgewogen“. Nie Zustimmung, keine Grenze ändert sich.
+        Section("Tempo")
+        val tempo = de.vera.relationship.consent.Tempo.of(s.sceneStyle)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            de.vera.relationship.consent.Tempo.entries.forEach { t ->
+                FilterChip(tempo == t, { s = s.copy(sceneStyle = s.sceneStyle.copy(pace = t.pace)) }, label = { Text(t.label) })
+            }
+        }
+        Text(tempo.about + " Das Tempo ist nie eine Zustimmung, Stopp wirkt immer.", style = MaterialTheme.typography.labelSmall)
+
         Section("Ausdruck in Szenen")
         Text("Ohne Auswahl leitet VERA den Ausdruck aus der Persönlichkeit ab.", style = MaterialTheme.typography.labelSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -189,7 +199,6 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
         Section("Erzählweise")
         val st = s.sceneStyle
         fun style(f: (AdultSceneStyle) -> AdultSceneStyle) { s = s.copy(sceneStyle = f(st)) }
-        ChipRow("Tempo", listOf(null to "Standard", "langsam" to "langsam", "mittel" to "mittel", "zuegig" to "zügig"), st.pace) { v -> style { it.copy(pace = v) } }
         ChipRow("Länge", listOf(null to "Standard", "kurz" to "kurz", "mittel" to "mittel", "lang" to "lang"), st.length) { v -> style { it.copy(length = v) } }
         ChipRow("Sicht", listOf(null to "Standard", "ich" to "Ich", "du" to "Du", "dritte" to "Er/Sie"), st.perspective) { v -> style { it.copy(perspective = v) } }
         CheckRow("An gemerkte Szenen anknüpfen", st.continuity) { on -> style { it.copy(continuity = on) } }
