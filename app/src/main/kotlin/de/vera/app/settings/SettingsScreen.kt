@@ -42,18 +42,6 @@ fun SettingsScreen(container: AppContainer, onBack: (() -> Unit)?, onOpen: (Sett
         Entry("Sie meldet sich von selbst", "Morgens und abends eine Nachricht von ihr (Benachrichtigung)") { onOpen(SettingsTarget.NOTIFY) }
         Entry("Modelle", "Importieren, laden, Rechenweg, Kontext, Test-Engine") { onOpen(SettingsTarget.MODELS) }
         Entry("Messen", "Ressourcen, Benchmark, Datenbank-Test") { onOpen(SettingsTarget.MEASURE) }
-        Section("Anzeige")
-        val navState by container.navPrefs.state.collectAsState()
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Nachrichtenvorschau verbergen", style = MaterialTheme.typography.bodyLarge)
-                Text("Chatliste und Startseite zeigen dann keinen Nachrichtentext", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Switch(checked = navState.hidePreviews, onCheckedChange = container.navPrefs::setHidePreviews)
-        }
         Section("Daten")
         Entry("Datenschutz und Sicherung", "Berechtigungen, Sicherung erstellen und einspielen") { onOpen(SettingsTarget.PRIVACY) }
     }
