@@ -323,3 +323,30 @@ class DetailsTest {
         assertEquals(Area.IDENTITY, Area.of(Category.DETAILS))
     }
 }
+
+class TraitComparisonTest {
+    @Test fun `Varianten fuer Auswahl, Stufe und Text`() {
+        val s = CharacterSettings().with("humor.haeufigkeit", "oft").with("sprache.emojis", "gern")
+        val emojis = TraitComparison.variants(s, Catalog.find("sprache.emojis")!!)
+        assertEquals(listOf("ohne Einstellung", "keine", "selten", "gern"), emojis.map { it.label })
+        assertEquals(null, emojis[0].settings.single("sprache.emojis"))
+        assertEquals("oft", emojis[1].settings.single("humor.haeufigkeit"), "andere Einstellungen bleiben")
+        val scale = TraitComparison.variants(s, Catalog.find("gespraech.menge")!!)
+        assertEquals(3, scale.size)
+        assertEquals(-2, scale[1].settings.scale("gespraech.menge"))
+        assertTrue(TraitComparison.variants(s, Catalog.find("eigenschaften")!!).size <= TraitComparison.MAX_VARIANTS)
+        assertEquals(1, TraitComparison.variants(s, Catalog.find("humor.tabu")!!).size)
+    }
+
+    @Test fun `Varianten erzeugen unterschiedliche Prompts`() {
+        val v = TraitComparison.variants(CharacterSettings(), Catalog.find("sprache.emojis")!!)
+        val styles = v.map { ProfileCompiler.compile(it.settings).style.emojis }
+        assertEquals(styles.size, styles.distinct().size)
+    }
+
+    @Test fun `Schalter sind nicht testbar, Testnachricht passt`() {
+        assertTrue(TraitComparison.testableTraits(Area.MEMORY).isEmpty())
+        assertTrue(TraitComparison.testableTraits(Area.HUMOR).isNotEmpty())
+        assertTrue("Geister" in TraitComparison.suggestedMessage(Catalog.find("humor.art")!!))
+    }
+}
