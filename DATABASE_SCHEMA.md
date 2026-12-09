@@ -278,4 +278,12 @@ Room-Schemaexport ins Repo (`memory/data/schemas/`), jede Version mit `Migration
 
 **Stand 2026-12-09:** Umgesetzt ist SQLCipher ohne Room (ADR-028), Migrationen in `core/memory/.../Schema.kt`, je Version getestet. v7 = Charaktereditor 2.0 (ADR-038): `character_traits(character_id, trait_key, trait_value JSON, source, enabled)`, `character_rules`, `character_versions`, Spalte `characters.preset_id`. v8 ist für das Beziehungssystem 2.0 vorgesehen, v9 ff. für den Erwachsenenbereich.
 
+**v9 = Erwachsenenbereich 2.0 (ADR-040):**
+- `character_adult_settings(character_id PK, enabled, max_mode, initiative, initiative_kinds, expression_keys, expression_text, scene_style JSON, learning_enabled, learning_auto_kinds, remember_default, updated_at)` – fehlt der Datensatz, ist der Bereich für die Figur aus.
+- `character_adult_items(item_id PK, character_id, kind LIKE|DISLIKE|UNWANTED|HARD_LIMIT|ASK_FIRST|ALLOWED, category, label, terms, status ACTIVE|PROPOSED|REJECTED|REVOKED, source MANUAL|USER_CONFIRMED|LEARNED_AUTO|SCENE_TEMP, confidence, evidence_scenes, created_at, updated_at)`. CHECK: Grenzen nur `MANUAL`/`USER_CONFIRMED`; `LEARNED_AUTO` nur `LIKE`/`DISLIKE`.
+- `adult_scenes(scene_id PK, character_id, conversation_id, status ACTIVE|PAUSED|ENDED, last_mode, ceiling, setting_text, participants, state_text, memory_consent NONE|SUMMARY, started_at, ended_at)`. CHECK: `state_text` nur bei `memory_consent = 'SUMMARY'`. Die Zustimmung selbst (Szenenrahmen) wird nie gespeichert.
+- `messages` neu aufgebaut mit Stufe `EROTIC_ADULT` und Spalte `adult_scene_id` (Index `idx_msg_scene`); `memory_items_intimate.scene_id` (Index `idx_mii_scene`).
+- Löschen einer Szene entfernt Nachrichten, Szenenerinnerungen (Suchindex über Trigger) und Lernbelege und schreibt einen Eintrag in `deletion_log`.
+- Vor jeder Migration legt die App eine Kopie der Datenbankdatei an (`vera-unlesbar-vor-update-v<alt>.db`, nur die neueste bleibt).
+
 **v10 (2026-12-09, ADR-045):** Rollensystem 3.1. `custom_relationship_roles` (eigene Rollen mit Eignungsklasse, `CHECK is_family = 0 OR adult_class = 'FAMILY'`), `relationship_edges` (Beziehungsnetz je Storyline `branch_id`, Knoten `user` oder Figuren-ID, gerichtet, `UNIQUE(branch_id, from_node, to_node)`), `relationship_events.edge_id` und `.other_character_id`. Kanten werden beim Löschen einer Figur in `ChatRepository.deleteCharacter` mitgelöscht.
