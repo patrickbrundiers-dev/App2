@@ -205,3 +205,109 @@ class CenterTest {
         assertTrue(ProfileCompiler.explainRules(s).first().startsWith("Deine festen Verhaltensmuster"))
     }
 }
+
+class CenterStep4Test {
+    @Test fun `typische Situationen landen im Prompt und im Bereich Reaktionen`() {
+        val s = CharacterSettings().with("reaktion.lob", "verlegen").with("reaktion.pause", "neckt")
+        val lines = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("verlegen" in lines, lines)
+        assertTrue("ohne Vorwurf" in lines, lines)
+        assertEquals(Area.REACTIONS, Area.of(Category.REACTIONS))
+        val explained = ProfileCompiler.explain(s, Category.REACTIONS).joinToString(" ")
+        assertTrue("verlegen" in explained && "neckst" in explained, explained)
+    }
+
+    @Test fun `neue Kommunikationsschluessel wirken`() {
+        val s = CharacterSettings().with("sprache.verboten", "Schatz, Baby").with("sprache.register", "locker").with("sprache.redewendungen", "Na, du?")
+        val text = ProfileCompiler.explain(s, Category.COMMUNICATION).joinToString(" ")
+        assertTrue("nie: Schatz, Baby" in text, text)
+        assertTrue("umgangssprachlich" in text, text)
+        assertTrue("Na, du?" in text, text)
+    }
+
+    @Test fun `neue Eigenschaften, Humor und Missverstaendnisse`() {
+        val s = CharacterSettings().with("eigenschaften", "optimistisch", "selbstkritisch").with("humor.deine_witze", "kontert")
+            .with("konflikt.missverstaendnis", "fragt")
+        val text = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("optimistisch" in text && "selbstkritisch" in text, text)
+        assertTrue("eigenen Spruch" in text, text)
+        assertTrue("wie es gemeint war" in text, text)
+    }
+}
+
+class FigureSwitchesTest {
+    @Test fun `ohne Wert ist alles an und Temperatur unveraendert`() {
+        val s = CharacterSettings()
+        assertTrue(FigureSwitches.memory(s) && FigureSwitches.diary(s) && FigureSwitches.learning(s) && FigureSwitches.dailyMood(s))
+        assertEquals(0.7, FigureSwitches.temperature(s, 0.7))
+    }
+
+    @Test fun `Schalter aus und Kreativitaet in Grenzen`() {
+        val s = CharacterSettings().with("gedaechtnis.merken", "aus").with("gedaechtnis.tagebuch", "aus").with("ki.kreativitaet", "kreativ")
+        assertTrue(!FigureSwitches.memory(s) && !FigureSwitches.diary(s) && FigureSwitches.learning(s))
+        assertEquals(0.9, FigureSwitches.temperature(s, 0.7), 1e-9)
+        assertEquals(1.1, FigureSwitches.temperature(s, 1.0), 1e-9)
+        assertEquals(0.3, FigureSwitches.temperature(CharacterSettings().with("ki.kreativitaet", "ruhig"), 0.4), 1e-9)
+    }
+
+    @Test fun `Schalter landen nicht im Prompt`() {
+        val s = CharacterSettings().with("gedaechtnis.merken", "aus").with("ki.kreativitaet", "ruhig")
+        val c = ProfileCompiler.compile(s)
+        assertTrue(c.lines.none { "aus" == it || "ruhig" in it }, c.lines.toString())
+        assertTrue(ProfileCompiler.explain(s, Category.MEMORY_SWITCHES).isEmpty())
+    }
+}
+
+class FigureRomanceNotifyTest {
+    @Test fun `Romantik aus fuer die Figur lehnt ab, auch wenn global erlaubt`() {
+        val s = CharacterSettings().with("romantik.figur", "aus").with("romantik.flirt", "deutlich")
+        assertTrue(!FigureSwitches.romance(s))
+        val text = ProfileCompiler.compile(s, ProfileCompiler.Context(romanceAllowed = true)).lines.joinToString(" ")
+        assertTrue("keine Romantik" in text && "flirtest" !in text, text)
+    }
+
+    @Test fun `Romantik erlaubt allein erzeugt keine Zeile`() {
+        val s = CharacterSettings().with("romantik.figur", "an")
+        assertTrue(FigureSwitches.romance(s))
+        assertTrue(ProfileCompiler.explain(s, Category.ROMANCE, ProfileCompiler.Context(romanceAllowed = true)).isEmpty())
+    }
+
+    @Test fun `Melden je Figur und Zeitfenster`() {
+        assertTrue(FigureSwitches.notify(CharacterSettings(), "morgen"))
+        val abends = CharacterSettings().with("melden.zeit", "abend")
+        assertTrue(!FigureSwitches.notify(abends, "morgen") && FigureSwitches.notify(abends, "abend"))
+        assertTrue(!FigureSwitches.notify(CharacterSettings().with("melden.aktiv", "aus"), "abend"))
+    }
+}
+
+class OwnTemplatesTest {
+    @Test fun `Vorlagen hin und zurueck, kaputte Eintraege werden uebersprungen`() {
+        val s = CharacterSettings(presetId = "vera").with("humor.art", "trocken").with("reaktion.lob", "verlegen")
+        val text = OwnTemplates.encode(listOf(OwnTemplate("a", "Meine Ruhige", 5L, s)))
+        val back = OwnTemplates.decode(text)
+        assertEquals(1, back.size)
+        assertEquals("Meine Ruhige", back[0].name)
+        assertEquals(listOf("trocken"), back[0].settings.multi("humor.art"))
+        assertEquals(null, back[0].settings.presetId)
+        val broken = text.dropLast(1) + ",{\"id\":\"b\"}]"
+        assertEquals(1, OwnTemplates.decode(broken).size)
+        assertTrue(OwnTemplates.decode("kein json").isEmpty())
+    }
+}
+
+class PreviewSituationsTest {
+    @Test fun `zehn Situationen, Flirt nur mit Romantik`() {
+        assertEquals(10, PreviewSituations.ALL.size)
+        assertEquals(9, PreviewSituations.available(false).size)
+        assertTrue(PreviewSituations.available(true).any { it.label == "Flirt" })
+    }
+}
+
+class PublicShortTextTest {
+    @Test fun `Kurzbeschreibung geht nicht in den Prompt und wird auf 120 Zeichen gekuerzt`() {
+        val s = CharacterSettings().with("identitaet.kurz", "x".repeat(200))
+        assertTrue(ProfileCompiler.compile(s).lines.none { "xxx" in it })
+        assertEquals(120, Catalog.find("identitaet.kurz")!!.sanitize(listOf("y".repeat(200)))!!.single().length)
+        assertEquals(Area.IDENTITY, Area.of(Category.PUBLIC))
+    }
+}
