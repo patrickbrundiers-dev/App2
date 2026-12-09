@@ -4,6 +4,7 @@
 
 ### 2026-12-09 – GGUF-Fix (ADR-039)
 - Behoben: Große Gemma-4-Modelle (GGUF) zeigten `<|channel>thought` vor jeder Antwort.
+- Nach dem Senden schließt sich die Tastatur.
 - Schneller: Bei GGUF-Modellen bleibt der Anfang des Prompts von Nachricht zu Nachricht gleich, daher muss nur noch die neue Nachricht ausgewertet werden statt alles.
 
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 2: Domain-Modell (ADR-037)
