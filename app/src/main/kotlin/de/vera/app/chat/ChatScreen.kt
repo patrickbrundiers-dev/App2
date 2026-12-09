@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
@@ -252,6 +254,9 @@ fun ChatScreen(
                 modifier = Modifier.padding(horizontal = 12.dp).clickable { container.speechInput.clearError(); container.voice.clearError() },
             )
         }
+        // Wunsch Patrick 2026-12-09: nach dem Senden die Tastatur schließen.
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focus = LocalFocusManager.current
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = input,
@@ -276,7 +281,7 @@ fun ChatScreen(
                 OutlinedButton(onClick = vm::stop, modifier = Modifier.padding(start = 8.dp)) { Text("Stopp") }
             } else {
                 Button(
-                    onClick = { vm.send(input); input = "" },
+                    onClick = { vm.send(input); input = ""; keyboard?.hide(); focus.clearFocus() },
                     enabled = input.isNotBlank() && ready && !state.loading,
                     modifier = Modifier.padding(start = 8.dp),
                 ) { Text("Senden") }

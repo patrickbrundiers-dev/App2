@@ -111,6 +111,12 @@ data class GenerationRequest(
     val userMessage: String,
     val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
     val maxNewTokens: Int? = null,
+    /**
+     * Hintergrund nur für diese Antwort (Erinnerungen und Tagebuch, die zur Nachricht passen). Er wechselt von Nachricht
+     * zu Nachricht und steht deshalb nicht im [systemPrompt], damit Laufzeiten mit Präfix-Cache den Anfang behalten
+     * können. Jede Laufzeit entscheidet, wo er im Prompt landet.
+     */
+    val turnContext: String? = null,
 )
 
 sealed interface GenerationEvent {
