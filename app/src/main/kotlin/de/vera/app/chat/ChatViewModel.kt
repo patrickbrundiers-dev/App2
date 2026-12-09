@@ -884,6 +884,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val engine = container.activeEngine
         var initiativeOffered = false
         var answerMode = mode
+        // Szenario 1.0 Paket 3: höchstens eine ausgewogene Eigeninitiative im Handy-Chat (nie Nähe, nie Szene).
+        var balanced: de.vera.relationship.domain.BalancedInitiative.Initiative? = null
+        var initiativeLines: List<String> = emptyList()
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -927,6 +930,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val rel = bond.display
                     // Szenario 1.1: ernster Moment = kaum Emojis, keine Gedanken (Prompt und Prüfung im Code).
                     serious = de.vera.relationship.domain.SeriousTurn.detect(trimmed, bond.model.conflicts.any { it.isOpen })
+                    // Szenario 1.0 Paket 3 (Konzept §6): nur im Handy-Chat, nie in Treffen, Rollenspiel oder 18+-Szene,
+                    // nie nach einem Stopp im selben Gespräch. Fehler hier dürfen den Zug nie verhindern.
+                    balanced = runCatching {
+                        planInitiative(h, characterId, s.kind, trimmed, figure, bond.model, lastDay, serious, modeBefore.isEscalated || mode.isEscalated)
+                    }.getOrNull()
+                    initiativeLines = listOfNotNull(balanced?.line)
                     maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled, adult?.roleGate)
                     // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
                     val a = adult
@@ -999,7 +1008,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         userMessage = trimmed,
                         knownFacts = memory.second,
                         modeInstructions = relationshipLines + moodLines + modeInstructions,
-                        turnLines = diaryLines,
+                        turnLines = diaryLines + initiativeLines,
                         styleHints = memory.third,
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
@@ -1078,6 +1087,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
                     container.voice.speak(answerId, answer.text, answer.intimacy.name, _state.value.characterId?.value)
                 }
+                if (answer != null && answer.error == null && answer.text.isNotBlank() && s.kind != ConversationKind.ROLEPLAY) {
+                    runCatching { noteInitiativeReply(characterId, balanced) }
+                }
                 if (answer != null && answer.error == null && answer.text.isNotBlank()) {
                     val sc = answer.sceneId
                     container.appScope.launch {
@@ -1112,6 +1124,60 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private var openingJob: Job? = null
     @Volatile private var openingRequestId: String? = null
+    // ------------------------------------------------------------------ Szenario 1.0 Paket 3: Eigeninitiative
+
+    private val initiativePrefs by lazy { container.appContext.getSharedPreferences("vera_initiative", android.content.Context.MODE_PRIVATE) }
+
+    private fun initiativeMemory(id: CharacterId) =
+        de.vera.relationship.domain.BalancedInitiative.Memory.decode(initiativePrefs.getString(id.value, null))
+
+    /** Plant die Initiative für diesen Zug und zählt die Nutzernachricht im Initiative-Gedächtnis der Figur. */
+    private fun planInitiative(
+        h: de.vera.app.data.VeraDatabase.Handle,
+        id: CharacterId,
+        kind: ConversationKind,
+        text: String,
+        figure: de.vera.character.CharacterSettings,
+        model: de.vera.relationship.domain.RelationshipModel,
+        lastDay: LocalDate?,
+        serious: Boolean,
+        escalated: Boolean,
+    ): de.vera.relationship.domain.BalancedInitiative.Initiative? {
+        if (kind == ConversationKind.ROLEPLAY) return null
+        val now = System.currentTimeMillis()
+        val bi = de.vera.relationship.domain.BalancedInitiative
+        val memory = bi.onUserMessage(initiativeMemory(id), text, now)
+        initiativePrefs.edit().putString(id.value, memory.encode()).apply()
+        val gapDays = if (lastDay == null) 0L else java.time.temporal.ChronoUnit.DAYS.between(lastDay, LocalDate.now()).coerceAtLeast(0)
+        val scenes = h.scenarios.list(id)
+            .filter { it.status == de.vera.scenario.ScenarioStatus.PAUSED || it.status == de.vera.scenario.ScenarioStatus.ENDED }
+            .map { de.vera.relationship.domain.BalancedInitiative.SceneRef(it.id, it.title, it.type, it.updatedAt) }
+        val interestDef = de.vera.character.Catalog.find("interessen")
+        val roleGate = adult?.roleGate
+        val romance = intimacy().romanceEnabled && roleGate?.romanceAllowed != false && !figure.friendshipOnly
+        return bi.plan(
+            de.vera.relationship.domain.BalancedInitiative.Input(
+                userText = text, now = now, hour = java.time.LocalTime.now().hour, gapDays = gapDays, memory = memory,
+                serious = serious,
+                sadMood = _state.value.mood.let { it == de.vera.relationship.state.DayMood.LOW || it == de.vera.relationship.state.DayMood.HURT },
+                meetupActive = h.scenarios.active(id) != null,
+                adultSceneActive = consent.envelope != null || escalated || stoppedEarlier,
+                promiseChosen = de.vera.relationship.domain.InitiativePlanner.pick(model.threads, text, gapDays, now) != null,
+                scenes = scenes,
+                interests = figure.multi("interessen").mapNotNull { interestDef?.option(it)?.label },
+                vorschlaege = figure.single("eigen.vorschlaege"),
+                themen = figure.single("eigen.themen"),
+                initiativeKinds = figure.multi("eigen.initiative"),
+                romanceAllowed = romance,
+            ),
+        )
+    }
+
+    private fun noteInitiativeReply(id: CharacterId, offered: de.vera.relationship.domain.BalancedInitiative.Initiative?) {
+        val m = de.vera.relationship.domain.BalancedInitiative.onReply(initiativeMemory(id), offered, System.currentTimeMillis())
+        initiativePrefs.edit().putString(id.value, m.encode()).apply()
+    }
+
     private val openingPrefs by lazy { container.appContext.getSharedPreferences("vera_einstieg", android.content.Context.MODE_PRIVATE) }
 
     /**

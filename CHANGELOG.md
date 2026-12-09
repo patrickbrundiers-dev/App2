@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Szenario 1.0, Paket 3: ausgewogene Eigeninitiative im Handy-Chat
+- Figuren bringen ab und zu von sich aus etwas ein: ein eigenes Thema, eine Idee für ein erfundenes gemeinsames Erlebnis (Café, Spaziergang, Filmabend …) oder eine Erinnerung an ein pausiertes Treffen. Höchstens eins je Antwort, gesteuert über die vorhandenen Werte „Eigene Vorschläge“, „Bringt eigene Themen ein“ und „Gesprächsinitiative“.
+- Grenzen im Code: höchstens ein Treffen-Vorschlag am Tag und je 20 Nachrichten, dieselbe Idee frühestens nach 7 Tagen, nach einem Nein 3 Tage Pause. Keine Initiative bei ernsten Themen, gedrückter Stimmung, Fragen, in Treffen, Rollenspiel oder Nähe-Szenen.
+- Vorschläge sind immer als ausgedachte Szene gerahmt, nie als echtes Treffen; ohne Romantik-Freigabe freundschaftlich.
+- Benachrichtigungen mit Druck oder Schuldgefühlen werden zur Laufzeit verworfen, dann gilt die neutrale Vorlage.
+
 ### 2026-12-09 – Szenario 1.1, Paket 2b: mehr Emojis und innere Gedanken
 - Emojis: neue Stufe „lebhaft“ (vielfältig, auch mehrere, keine Ketten). Ohne Einstellung gilt jetzt „ausgewogen“ (gern zwei oder drei, nicht in jeder Nachricht) statt „höchstens eins“. Mehr als drei Emojis hintereinander kürzt die App auf drei.
 - Innere Gedanken `((…))` in allen Gesprächsarten, nicht mehr nur im Rollenspiel. Einstellung „Innere Gedanken“: aus / gelegentlich (Standard) / häufiger. Anzeige auf eigener Zeile mit 💭.

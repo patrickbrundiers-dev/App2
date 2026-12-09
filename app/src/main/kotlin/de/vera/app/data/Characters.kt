@@ -232,6 +232,8 @@ class Characters(private val context: Context, private val database: VeraDatabas
         val c = _list.value.firstOrNull { it.id == id }
         database.use { it.chat.deleteCharacter(id) }
         withContext(Dispatchers.IO) {
+            // Szenario 1.0 Paket 3: Initiative-Gedächtnis der Figur (ChatViewModel, vera_initiative).
+            context.getSharedPreferences("vera_initiative", android.content.Context.MODE_PRIVATE).edit().remove(id.value).apply()
             c?.avatarFile?.let { File(dir, it).delete() }
             Expression.entries.forEach { expressionFile(id, it).delete() }
             // Galerie der Figur (Gallery, files/galerie/<id>/)
