@@ -311,3 +311,42 @@ class PublicShortTextTest {
         assertEquals(Area.IDENTITY, Area.of(Category.PUBLIC))
     }
 }
+
+class DetailsTest {
+    @Test fun `Steckbrief und Zeitspruenge`() {
+        val s = CharacterSettings().with("identitaet.spitzname", "Lu").with("identitaet.ziele", "eigenes Atelier").with("rollenspiel.zeitspruenge", "ja")
+        val plain = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("dein Spitzname: Lu" in plain && "deine Ziele: eigenes Atelier" in plain, plain)
+        assertTrue("Zeitsprung" !in plain, plain)
+        val rp = ProfileCompiler.compile(s, ProfileCompiler.Context(roleplay = true)).lines.joinToString(" ")
+        assertTrue("Zeitsprung" in rp, rp)
+        assertEquals(Area.IDENTITY, Area.of(Category.DETAILS))
+    }
+}
+
+class TraitComparisonTest {
+    @Test fun `Varianten fuer Auswahl, Stufe und Text`() {
+        val s = CharacterSettings().with("humor.haeufigkeit", "oft").with("sprache.emojis", "gern")
+        val emojis = TraitComparison.variants(s, Catalog.find("sprache.emojis")!!)
+        assertEquals(listOf("ohne Einstellung", "keine", "selten", "gern"), emojis.map { it.label })
+        assertEquals(null, emojis[0].settings.single("sprache.emojis"))
+        assertEquals("oft", emojis[1].settings.single("humor.haeufigkeit"), "andere Einstellungen bleiben")
+        val scale = TraitComparison.variants(s, Catalog.find("gespraech.menge")!!)
+        assertEquals(3, scale.size)
+        assertEquals(-2, scale[1].settings.scale("gespraech.menge"))
+        assertTrue(TraitComparison.variants(s, Catalog.find("eigenschaften")!!).size <= TraitComparison.MAX_VARIANTS)
+        assertEquals(1, TraitComparison.variants(s, Catalog.find("humor.tabu")!!).size)
+    }
+
+    @Test fun `Varianten erzeugen unterschiedliche Prompts`() {
+        val v = TraitComparison.variants(CharacterSettings(), Catalog.find("sprache.emojis")!!)
+        val styles = v.map { ProfileCompiler.compile(it.settings).style.emojis }
+        assertEquals(styles.size, styles.distinct().size)
+    }
+
+    @Test fun `Schalter sind nicht testbar, Testnachricht passt`() {
+        assertTrue(TraitComparison.testableTraits(Area.MEMORY).isEmpty())
+        assertTrue(TraitComparison.testableTraits(Area.HUMOR).isNotEmpty())
+        assertTrue("Geister" in TraitComparison.suggestedMessage(Catalog.find("humor.art")!!))
+    }
+}

@@ -38,6 +38,9 @@ import de.vera.app.AppContainer
 import de.vera.character.CharacterSettings
 import de.vera.character.FigureSwitches
 import de.vera.character.PreviewSituations
+import de.vera.character.Area
+import de.vera.character.Catalog
+import de.vera.character.TraitComparison
 import de.vera.character.ProfileCompiler
 import de.vera.core.model.ConversationKind
 import kotlinx.coroutines.Job
@@ -70,11 +73,47 @@ fun CharacterPreview(
     var running by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var showPrompt by remember { mutableStateOf(false) }
+    var compareMode by remember { mutableStateOf(false) }
+    var compareArea by remember { mutableStateOf(Area.HUMOR) }
+    var compareKey by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     val compiled = remember(settings, romanceAllowed) {
         ProfileCompiler.compile(settings, ProfileCompiler.Context(romanceAllowed = romanceAllowed && FigureSwitches.romance(settings)))
     }
     DisposableEffect(Unit) {
         onDispose { running?.let { id -> scope.launch { engine.cancel(id) } }; job?.cancel() }
+    }
+
+    /** Eine Antwort mit genau diesen Einstellungen; [onText] bekommt den bisherigen Text während des Schreibens. */
+    suspend fun generate(cfg: CharacterSettings, text: String, requestId: String, onText: (String) -> Unit): String {
+        val c = ProfileCompiler.compile(cfg, ProfileCompiler.Context(romanceAllowed = romanceAllowed && FigureSwitches.romance(cfg)))
+        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+            PromptInput(
+                requestId = requestId,
+                character = CharacterBrief(name.ifBlank { "VERA" }, (listOf(description) + profileLines).filter { it.isNotBlank() }.joinToString("\n")),
+                kind = ConversationKind.COMPANION,
+                userAddress = userAddress,
+                history = emptyList(),
+                userMessage = text,
+                characterLines = c.lines,
+                characterStyle = c.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
+                // Gleicher Startwert (seed) für alle Läufe: Unterschiede kommen dann von der Einstellung, nicht vom Zufall.
+                sampling = SamplingParams.CHAT_DEFAULT.let { d -> d.copy(temperature = FigureSwitches.temperature(cfg, d.temperature)) },
+            ),
+        )
+        val out = StringBuilder()
+        var failure: String? = null
+        engine.generate(built.request).collect { e ->
+            when (e) {
+                is GenerationEvent.Token -> { out.append(e.text); onText(out.toString()) }
+                is GenerationEvent.Error -> failure = e.error.message ?: "Fehler beim Erzeugen"
+                is GenerationEvent.Truncate -> { out.setLength(e.keepChars.coerceAtMost(out.length)); onText(out.toString()) }
+                else -> Unit
+            }
+        }
+        failure?.let { throw IllegalStateException(it) }
+        return HumanStyle.polish(out.toString())
     }
 
     fun run() {
@@ -84,32 +123,27 @@ fun CharacterPreview(
         error = null
         running = requestId
         job = scope.launch {
-            runCatching {
-                val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
-                val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = CharacterBrief(name.ifBlank { "VERA" }, (listOf(description) + profileLines).filter { it.isNotBlank() }.joinToString("\n")),
-                        kind = ConversationKind.COMPANION,
-                        userAddress = userAddress,
-                        history = emptyList(),
-                        userMessage = text,
-                        characterLines = compiled.lines,
-                        characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
-                        sampling = SamplingParams.CHAT_DEFAULT.let { d -> d.copy(temperature = FigureSwitches.temperature(settings, d.temperature)) },
-                    ),
-                )
-                val out = StringBuilder()
-                engine.generate(built.request).collect { e ->
-                    when (e) {
-                        is GenerationEvent.Token -> { out.append(e.text); answer = out.toString() }
-                        is GenerationEvent.Error -> error = e.error.message ?: "Fehler beim Erzeugen"
-                        is GenerationEvent.Truncate -> { out.setLength(e.keepChars.coerceAtMost(out.length)); answer = out.toString() }
-                        is GenerationEvent.Done -> answer = HumanStyle.polish(out.toString())
-                        else -> Unit
-                    }
+            runCatching { answer = generate(settings, text, requestId) { answer = it } }
+                .onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message ?: it.javaClass.simpleName }
+            running = null
+        }
+    }
+
+    fun compare(def: de.vera.character.TraitDef) {
+        val text = message.trim().ifEmpty { return }
+        val variants = TraitComparison.variants(settings, def)
+        results = variants.map { it.label to "" }
+        error = null
+        job = scope.launch {
+            variants.forEachIndexed { i, v ->
+                val requestId = "preview-" + UUID.randomUUID()
+                running = requestId
+                val r = runCatching {
+                    generate(v.settings, text, requestId) { partial -> results = results.toMutableList().also { l -> l[i] = v.label to partial } }
                 }
-            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message ?: it.javaClass.simpleName }
+                if (r.exceptionOrNull() is kotlinx.coroutines.CancellationException) { running = null; return@launch }
+                results = results.toMutableList().also { l -> l[i] = v.label to (r.getOrNull() ?: "(Fehler: ${r.exceptionOrNull()?.message})") }
+            }
             running = null
         }
     }
@@ -128,15 +162,56 @@ fun CharacterPreview(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !compareMode, onClick = { compareMode = false }, label = { Text("Eine Antwort") })
+            FilterChip(selected = compareMode, onClick = { compareMode = true }, label = { Text("Eigenschaft vergleichen") })
+        }
+        if (compareMode) {
+            Text(
+                "Wähl eine Eigenschaft. Sie antwortet auf dieselbe Nachricht einmal mit jedem Wert, alles andere bleibt gleich.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Bereich", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Area.entries.filter { TraitComparison.testableTraits(it).isNotEmpty() }.forEach { a ->
+                    FilterChip(selected = compareArea == a, onClick = { compareArea = a; compareKey = null; results = emptyList() }, label = { Text(a.label) })
+                }
+            }
+            Text("Eigenschaft", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TraitComparison.testableTraits(compareArea).forEach { d ->
+                    FilterChip(selected = compareKey == d.key, onClick = {
+                        compareKey = d.key
+                        results = emptyList()
+                        message = TraitComparison.suggestedMessage(d)
+                    }, label = { Text(d.label) })
+                }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             situations.forEach { s -> FilterChip(selected = message == s.message, onClick = { message = s.message }, label = { Text(s.label) }) }
         }
         OutlinedTextField(message, { message = it.take(500) }, label = { Text("Deine Testnachricht") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = ready && running == null && message.isNotBlank(), onClick = { run() }) { Text("Antwort testen") }
-            if (running != null) OutlinedButton(onClick = { running?.let { id -> scope.launch { engine.cancel(id) } } }) { Text("Stopp") }
+            val def = compareKey?.let { Catalog.find(it) }
+            if (compareMode) Button(enabled = ready && running == null && message.isNotBlank() && def != null, onClick = { def?.let(::compare) }) {
+                Text(def?.let { "Vergleichen (${TraitComparison.variants(settings, it).size} Antworten)" } ?: "Erst eine Eigenschaft wählen")
+            } else Button(enabled = ready && running == null && message.isNotBlank(), onClick = { run() }) { Text("Antwort testen") }
+            if (running != null) OutlinedButton(onClick = { job?.cancel(); running?.let { id -> scope.launch { engine.cancel(id) } }; running = null }) { Text("Stopp") }
         }
-        answer?.let { a ->
+        if (compareMode) results.forEach { (label, text) ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(text.ifBlank { "…" }, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (compareMode && results.isNotEmpty() && running == null) Text(
+            "Alle Antworten nutzen denselben Startwert, Unterschiede kommen also von der Einstellung. Ein kleines Modell zeigt nicht jede Feinheit.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!compareMode) answer?.let { a ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text(name.ifBlank { "Sie" }, style = MaterialTheme.typography.titleSmall)

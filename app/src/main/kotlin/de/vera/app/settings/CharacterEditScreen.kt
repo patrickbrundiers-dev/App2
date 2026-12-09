@@ -290,12 +290,12 @@ fun CharacterEditScreen(
                                 !notifySt.enabled -> "aus für alle"
                                 else -> "an"
                             }
-                            Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
+                            Area.ADULT -> if (!saved) "erst nach dem Speichern" else if ((original.age ?: 0) < 18) "braucht ein Alter ab 18" else "geschützt, mit Fingerabdruck"
                             Area.ROMANCE -> if (!romanceAllowed) "aus: für alle ausgeschaltet" else if (settings.single("romantik.figur") == "aus") "aus für diese Figur" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
-                        Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT) { areaName = a.name }) {
+                        Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT || saved) { areaName = a.name }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(a.label + if (changed(a)) " ●" else "", style = MaterialTheme.typography.titleMedium)
@@ -322,7 +322,9 @@ fun CharacterEditScreen(
                     description, { description = it }, label = { Text("Eigene Worte (geht so an die KI)") },
                     placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
                 )
+                CategorySection(Category.DETAILS, settings, { s -> settings = s })
                 CategorySection(Category.PUBLIC, settings, { s -> settings = s }, initiallyOpen = true)
+                Explain(ProfileCompiler.explain(settings, Category.DETAILS))
                 Text(
                     "Ohne Altersangabe bleibt der Intimmodus gesperrt. Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -496,7 +498,7 @@ fun CharacterEditScreen(
                 TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
             }
-            Area.ADULT -> Unit
+            Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
             else -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Categories(area)

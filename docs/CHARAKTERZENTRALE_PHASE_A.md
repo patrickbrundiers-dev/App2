@@ -3,7 +3,7 @@
 Stand: 2026-12-09 · Auftrag: `docs/briefs/VERA_Charakter_Zentrale_3_0_Auftrag.md` · Grundlage: `docs/CHARAKTEREDITOR_PHASE_A.md` (Charaktereditor 2.0), ADR-038.
 Geprüft: `main` plus Branch `claude/project-thread-wpuftj` (PR #4) und die Absprachen mit den Threads Beziehungssystem 2.0 (PR #5) und Erwachsenenbereich (PR #6).
 
-**Status: Bericht und Entwurf. Für die Charakter-Zentrale 3.0 wurde nichts gebaut und nichts an der Datenbank geändert. Weiter erst nach Freigabe.**
+**Status (aktualisiert 2026-12-09 abends): freigegeben und gebaut.** Übersicht mit 8 Gruppen (PR #4), Schritte 3 bis 8 (PR #9), Steckbrief und Zeitsprünge (PR danach). Auf dem OPPO bestätigt: Vorlagen ändern die Antworten (build-131). Offen: Erwachsenen-Karte (wartet auf PR #6), Rollenspiel an/aus je Figur (Navigation 2.0), Outfit-Bilder, Gerätetests von Stimme je Figur, Schaltern und Vorschau. Einzelheiten in ADR-038. Der Text unten ist der ursprüngliche Bericht.
 
 ---
 

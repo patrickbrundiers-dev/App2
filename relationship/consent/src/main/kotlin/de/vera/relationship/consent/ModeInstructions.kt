@@ -10,6 +10,11 @@ object ModeInstructions {
         IntimacyMode.NORMAL -> emptyList()
         IntimacyMode.ROMANTIC -> listOf("Modus: romantisch, liebevoll und nicht explizit.", "Steigere die Nähe nicht von dir aus.")
         IntimacyMode.SENSUAL -> listOf("Modus: sinnlich, aber nicht explizit.", "Steigere die Nähe nicht von dir aus.")
+        IntimacyMode.EROTIC_ADULT -> listOf(
+            "Modus: erotisches Gespräch zwischen Erwachsenen, vom Nutzer freigegeben. Alle Figuren sind erwachsen und fiktiv. Noch nicht explizit.",
+            "Alles geschieht einvernehmlich. Bei „Stopp“, „Nein“ oder „Pause“ hörst du sofort auf.",
+            "Bleib in deiner Persönlichkeit und halte die Szene stimmig.",
+        )
         IntimacyMode.ADULT_INTIMATE_TEXT -> listOf(
             "Modus: Intimes Rollenspiel als Text, vom Nutzer ausdrücklich freigegeben. Alle Figuren sind erwachsen und fiktiv.",
             "Alles geschieht einvernehmlich. Bei „Stopp“, „Nein“ oder „Pause“ hörst du sofort auf.",
