@@ -246,3 +246,5 @@ Dateien: `Catalog.kt` (Option `lebhaft`, Gedanken-Label), `ProfileCompiler.kt` (
 Tests: `PromptBuilderTest` (Standardzeilen, Gedanken in allen Arten), `ProfileEffectTest` (lebhaft, Gedanken ohne Rollenspiel), `ThoughtGuardTest` (Länge, Anzahl, Meta-Wörter, nie leer), `HumanStyleTest` (Ketten), `SafetyTest` (Gedanke löst nie Zustimmung aus; Stopp gilt), `RoleplaySegmenterTest` (Gedanke vor/zwischen/nach Rede), Bench: Emojis je Antwort, Vielfalt, Gedanken-Quote je 10 Antworten, ernster Zug ohne Emojis/Gedanken.
 
 Aufwand: klein bis mittel, ein PR. Vorschlag: als **Paket 2b** direkt nach Paket 2, wenn Patrick zustimmt.
+
+Abstimmung Konsistenz-Thread (21:23 UTC): Katalogänderung macht dieser Auftrag. Dabei `ConsistencyChecks.emojiLimit()`/`questionLimit()` um `lebhaft` ergänzen (Grenze 4), „ohne Einstellung“ an die neue Standardzeile anpassen, `ConsistencyRunner.REPORT_VERSION` erhöhen, Werte von Livia (selten) und Mara (keine) nicht ändern; `questions()` zählt weiter nur Rede.
