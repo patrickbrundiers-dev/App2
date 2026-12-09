@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Szenario- und Interaktionssystem 1.0, Paket 2 (Kern und Speicherung)
+- Schema v12: neue Tabelle `scenarios` für fiktive Treffen, je Treffen ein eigenes Gespräch. Alte Chats bleiben unverändert, es werden keine Szenarien erfunden.
+- Zustandsmaschine (laufend, pausiert, beendet, archiviert) mit Ablehnung unzulässiger Wechsel im Code. Ein Szenario speichert nie Nähe-Stufe oder Zustimmung.
+- Nach App-Start oder wiederhergestellter Sicherung sind laufende Treffen pausiert. Das Hauptgespräch einer Figur ist nie ein Treffen.
+- Fix: Ein längeres Rollenspiel wird beim „Neuen Gespräch“ nicht mehr als echtes gemeinsames Erlebnis gespeichert, sondern als Fiktion. Alte Einträge „Gemeinsames Rollenspiel“ gelten ebenfalls als Fiktion.
+- Fix: Wechsel der Gesprächsart beendet eine laufende Nähe-Szene (Stopp, ohne Nachfrage).
+- Noch ohne Bedienung im Chat (kommt in Paket 4).
+
 ### 2026-12-09 – Charakter-System 5.0, Paket 2a und Konsistenz-Benchmark 10/25/50
 - Messen-Tab: neuer „Konsistenz-Test“ mit Livia und der neutralen Testfigur Mara über 10, 25 oder 50 Züge (1 Zug = deine Nachricht plus ihre Antwort), 1 bis 3 Seeds. Läuft nur im Speicher und berührt keine echten Figuren, Chats oder Erinnerungen.
 - Gemessen werden Rückbezug, Korrektur, Eingeständnis statt Erfindung, Anrede, Fragen, Emojis, Länge, Promptgröße, Zeit und die Wiederholungsquote (nur Messung, kein Wächter). Antworttexte kommen nur auf ausdrücklichen Wunsch in den Export.

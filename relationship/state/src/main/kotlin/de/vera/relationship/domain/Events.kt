@@ -30,6 +30,11 @@ enum class EventType(
     INSIDE_JOKE("Insider", 1),
     RITUAL_CANDIDATE("Mögliches Ritual", 1, needsConfirmation = true),
     MILESTONE("Meilenstein", 3, needsConfirmation = true),
+    /**
+     * Szenario 1.0 (Fix R1): ein gemeinsames fiktives Erlebnis (Treffen, Rollenspiel). Zählt für die gemeinsame Geschichte,
+     * wird aber nie als reales Erlebnis dargestellt („Was ihr wirklich gemeinsam hattet“).
+     */
+    FICTIONAL_SCENE("Gemeinsame Geschichte (fiktiv)", 2),
 }
 
 enum class EventSource { RULE, MODEL, USER }
@@ -62,6 +67,17 @@ data class RelEvent(
 ) {
     val isActive: Boolean get() = status == ValidationStatus.ACCEPTED
     val inTimeline: Boolean get() = isActive && importance >= 2
+
+    /**
+     * Fiktion statt realem Erlebnis. Alte Einträge (vor Szenario 1.0) trugen ein Rollenspiel als SHARED_EXPERIENCE
+     * „Gemeinsames Rollenspiel“ ein; die gelten beim Lesen ebenfalls als Fiktion (Konzept E5).
+     */
+    val isFiction: Boolean get() = type == EventType.FICTIONAL_SCENE ||
+        (type == EventType.SHARED_EXPERIENCE && description.trim() == LEGACY_ROLEPLAY_DESCRIPTION)
+
+    companion object {
+        const val LEGACY_ROLEPLAY_DESCRIPTION = "Gemeinsames Rollenspiel"
+    }
 }
 
 /** Alles, was die Prüfung über die aktuelle Nachricht und den Zustand wissen muss. */

@@ -286,6 +286,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setKind(kind: ConversationKind) {
+        if (kind == _state.value.kind) return
+        // Szenario 1.0 (Fix R3): Ein Moduswechsel beendet eine laufende Nähe-Szene zuerst, ohne Merken-Frage und ohne
+        // Nachklang (abgestimmt mit dem Erwachsenenbereich: stopScene, nicht endScene). Keine Zustimmung geht mit.
+        if (consent.envelope != null) stopScene()
         _state.update { it.copy(kind = kind) }
         saveConversation()
     }
@@ -599,7 +603,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val r = database.use { h ->
                 h.chat.clearConversation(conv)
-                if (experience && characterId != null) h.relationship.engine.sharedExperience(characterId, "Gemeinsames Rollenspiel", romance).display else null
+                if (experience && characterId != null) h.relationship.engine.sharedExperience(characterId, "Gemeinsames Rollenspiel", romance, fiction = true).display else null
             }
             r?.let { rs -> _state.update { it.copy(relationship = rs) } }
             // „Neues Gespräch“ ist ein ausdrücklich neuer Verlauf: der Chat-Einstieg darf wieder kommen.

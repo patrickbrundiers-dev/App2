@@ -61,7 +61,9 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     /** Aktuelles Gespräch des Charakters (das zuletzt benutzte), sonst ein neues. */
     fun currentConversation(characterId: CharacterId, defaultKind: String = "COMPANION"): ConversationRecord =
         db.query(
-            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE character_id = ? ORDER BY updated_at DESC LIMIT 1",
+            // Szenario 1.0: Gespräche von Treffen sind nie das Hauptgespräch (sie werden nur bewusst über das Szenario geöffnet).
+            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE character_id = ? " +
+                "AND conversation_id NOT IN (SELECT conversation_id FROM scenarios) ORDER BY updated_at DESC LIMIT 1",
             characterId.value,
         ) { ConversationRecord(it.string(0)!!, CharacterId(it.string(1)!!), it.string(2)!!, it.string(3)!!, it.long(4)!!.toInt(), it.long(5)!!) }
             .firstOrNull() ?: newConversation(characterId, defaultKind)
@@ -168,7 +170,8 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
                     WHERE z.character_id = c.character_id AND y.message_id NOT LIKE 'opening-%')
                FROM conversations c
                LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id AND message_id NOT LIKE 'opening-%')
-               WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id ORDER BY c2.updated_at DESC LIMIT 1)
+               WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id
+                   AND c2.conversation_id NOT IN (SELECT conversation_id FROM scenarios) ORDER BY c2.updated_at DESC LIMIT 1)
                ORDER BY coalesce(m.created_at, 0) DESC""",
         ) {
             ChatSummary(

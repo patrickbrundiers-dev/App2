@@ -70,10 +70,16 @@ object RelationshipContext {
             add(3, "Dein Gegenüber hatte gesagt: „${it.description}“. Frag beiläufig nach, wie es gelaufen ist, wenn es passt.")
         }
 
-        val memories = i.timeline.filter { it.isActive && it.type in REMEMBERED }.take(3)
+        // Szenario 1.0 (Fix R1): Fiktion steht nie unter „wirklich gemeinsam“, sondern getrennt und als Fiktion markiert.
+        val memories = i.timeline.filter { it.isActive && it.type in REMEMBERED && !it.isFiction }.take(3)
         if (memories.isNotEmpty()) {
             add(6, "Was ihr wirklich gemeinsam hattet (nur darauf beziehen, nichts dazuerfinden): " +
                 memories.joinToString("; ") { "${it.description.ifBlank { it.type.label }} (${ago(it.createdAt, i.today, i.zone)})" } + ".")
+        }
+        val stories = i.timeline.filter { it.isActive && it.isFiction }.take(2)
+        if (stories.isNotEmpty()) {
+            add(6, "Aus eurer gemeinsamen Geschichte (erfunden, nicht wirklich passiert; nie als echtes Treffen ausgeben): " +
+                stories.joinToString("; ") { "${it.description.ifBlank { it.type.label }} (${ago(it.createdAt, i.today, i.zone)})" } + ".")
         }
 
         add(7, notable(m))
