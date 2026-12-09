@@ -22,6 +22,10 @@ class BackupManager(private val context: Context, private val database: de.vera.
     suspend fun export(target: Uri, password: String): BackupArchive.Summary = withContext(Dispatchers.IO) {
         // Datenbank vollständig in die Hauptdatei schreiben und ihren Schlüssel mitnehmen (ADR-028):
         // Der Keystore-Schlüssel des Geräts überlebt keine Neuinstallation.
+        // Entscheidung E6 (ADR-040): Gibt es 18+-Daten, geht eine Sicherung nur mit Passwort.
+        if (password.isEmpty() && hasAdultData()) {
+            throw BackupArchive.BackupException("Es gibt Daten aus dem geschützten 18+-Bereich. Eine Sicherung geht dann nur mit Passwort.")
+        }
         val dbKey = if (database.file.exists()) { database.checkpoint(); database.keys.getOrCreate().key } else null
         val out = context.contentResolver.openOutputStream(target, "wt")
             ?: throw BackupArchive.BackupException("Die Zieldatei konnte nicht geöffnet werden.")
@@ -36,6 +40,10 @@ class BackupManager(private val context: Context, private val database: de.vera.
             )
         }.also { dbKey?.fill(0) }
     }
+
+    /** Gibt es 18+-Daten in der Datenbank? */
+    suspend fun hasAdultData(): Boolean =
+        database.file.exists() && runCatching { database.use { it.adult.hasAdultData() } }.getOrDefault(true)
 
     suspend fun restore(source: Uri, password: String): BackupArchive.Summary = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(source)
