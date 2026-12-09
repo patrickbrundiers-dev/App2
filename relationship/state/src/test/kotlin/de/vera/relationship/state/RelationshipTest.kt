@@ -23,9 +23,9 @@ class RelationshipTest {
     fun stageNeverRisesBySelfOnlyProposed() {
         val s = chatDays(RelationshipState(), 3, romance = false)
         assertEquals(Stage.STRANGERS, s.stage)
-        assertEquals(Stage.ACQUAINTANCES, s.proposed)
+        assertEquals(Stage.FIRST_CONTACT, s.proposed)
         val accepted = RelationshipRules.accept(s)
-        assertEquals(Stage.ACQUAINTANCES, accepted.stage)
+        assertEquals(Stage.FIRST_CONTACT, accepted.stage)
         assertNull(accepted.proposed)
     }
 
@@ -59,7 +59,7 @@ class RelationshipTest {
         val nextDay = RelationshipRules.apply(declined, RelationshipEvent.Message(d0.plusDays(3)), false)
         assertNull(nextDay.proposed)
         val later = RelationshipRules.apply(nextDay, RelationshipEvent.Message(d0.plusDays(10)), false)
-        assertEquals(Stage.ACQUAINTANCES, later.proposed)
+        assertEquals(Stage.FIRST_CONTACT, later.proposed)
     }
 
     @Test
@@ -83,7 +83,28 @@ class RelationshipTest {
     @Test
     fun promptMentionsProposalOnlyWhenOpen() {
         val s = RelationshipRules.startAt(Stage.FRIENDS, false)
-        assertEquals(2, RelationshipRules.promptLines(s).size)
-        assertEquals(3, RelationshipRules.promptLines(s.copy(proposed = Stage.CLOSE_FRIENDS)).size)
+        assertEquals(3, RelationshipRules.promptLines(s).size)
+        assertEquals(4, RelationshipRules.promptLines(s.copy(proposed = Stage.GOOD_FRIENDS)).size)
+        assertEquals(2, RelationshipRules.promptLines(RelationshipState()).size, "Fremde: keine Vorschläge")
+    }
+
+    @Test
+    fun stagesAreOrderedAndReachableOverWeeks() {
+        val e = Stage.entries
+        for (i in 1 until e.size) {
+            val a = e[i - 1]; val b = e[i]
+            assertTrue(b.familiarity >= a.familiarity && b.trust >= a.trust && b.affection >= a.affection && b.days > a.days, "$a → $b")
+            assertTrue(!a.needsRomance || b.needsRomance, "Romantik bleibt ab $a nötig")
+        }
+        assertEquals(12, e.size)
+        // Jemand, der jeden Tag schreibt, Persönliches teilt und 👍 gibt, kommt mit Romantik über die Wochen bis ganz oben.
+        var s = RelationshipState()
+        var day = 0L
+        repeat(80) {
+            s = RelationshipRules.apply(s, RelationshipEvent.Message(d0.plusDays(day++)), true)
+            listOf(RelationshipEvent.SharedPersonal, RelationshipEvent.SharedExperience, RelationshipEvent.Liked).forEach { ev -> s = RelationshipRules.apply(s, ev, true) }
+            if (s.proposed != null) s = RelationshipRules.accept(s)
+        }
+        assertEquals(Stage.SOULMATES, s.stage)
     }
 }
