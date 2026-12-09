@@ -539,6 +539,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var relationshipLines: List<String> = emptyList()
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
+                var profile: de.vera.character.ProfileCompiler.Compiled? = null
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
@@ -570,6 +571,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         )
                     }
                     _state.update { it.copy(relationship = rel, mood = mood.mood) }
+                    // Charaktereditor 2.0 (ADR-038). Ohne Nutzernachricht kompiliert, damit der Systemprompt
+                    // von Zug zu Zug gleich bleibt (Präfix-Cache der Engines).
+                    profile = de.vera.character.ProfileCompiler.compile(
+                        h.characterSettings.get(characterId),
+                        de.vera.character.ProfileCompiler.Context(
+                            roleplay = s.kind == ConversationKind.ROLEPLAY,
+                            romanceAllowed = container.intimacy.settings.value.romanceEnabled,
+                        ),
+                    )
                     moodLines = MoodRules.promptLines(mood)
                     // Gesprächstagebuch: die letzten Einträge und thematisch passende (Vorschlag 3).
                     diaryLines = DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
@@ -596,6 +606,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         knownFacts = memory.second,
                         modeInstructions = relationshipLines + moodLines + diaryLines + modeInstructions,
                         styleHints = memory.third,
+                        characterLines = profile?.lines.orEmpty(),
+                        characterStyle = profile?.style.toPromptStyle(),
                     ),
                 )
                 windowStart += built.droppedMessages
@@ -670,3 +682,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun updateMessage(id: String, transform: (UiMessage) -> UiMessage) =
         _state.update { s -> s.copy(messages = s.messages.map { if (it.id == id) transform(it) else it }) }
 }
+
+/** Stil aus dem Charaktereditor 2.0 in die Form des PromptBuilders bringen. */
+private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(): de.vera.ai.prompt.CharacterStyle =
+    if (this == null) de.vera.ai.prompt.CharacterStyle() else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length)
