@@ -1,0 +1,96 @@
+package de.vera.relationship.consent
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Tempo-Auftrag §8: Pflichttests 1–4, 6, 13 auf Logikebene. Nur neutrale Testsätze. */
+class TempoTest {
+    private val allOn = IntimacySettings(romanceEnabled = true, adultIntimateEnabled = true, adultOnlyAcknowledged = true)
+    private val adults = SceneParticipants(mapOf("Figur" to 29, "Ich" to 35))
+
+    private fun scene(ceiling: IntimacyMode, settings: IntimacySettings = allOn) = ConsentMachine(settings).also {
+        it.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "c1", ceiling, adults, startedAt = 1L), IntimacyMode.ROMANTIC))
+    }
+
+    @Test
+    fun clearWishesAreRecognisedHesitationIsNot() {
+        listOf("Komm näher", "Ja, mehr Nähe bitte", "Küss mich").forEach { assertTrue(ConsentPhrases.wantsToStart(it), it) }
+        listOf("Lass uns weitergehen", "Ich möchte mehr", "Mehr davon").forEach { assertTrue(ConsentPhrases.wantsMore(it), it) }
+        listOf(
+            "Vielleicht später mehr Nähe", "Komm näher, aber langsam", "Nein, nicht weitergehen", "Ich weiß nicht 😅",
+            "Stopp, mach weiter mit der Geschichte", "Erzähl weiter", "Wie war dein Tag?", "",
+        ).forEach { assertFalse(ConsentPhrases.wantsMore(it), it) }
+        assertFalse(ConsentPhrases.wantsToStart("Mach weiter"), "„mach weiter“ startet nie, nur in einer laufenden Szene")
+    }
+
+    @Test
+    fun wishRaisesOneStepNeverAboveCeilingAndModelCannotStackOnTop() {
+        val m = scene(IntimacyMode.SENSUAL)
+        assertEquals(IntimacyMode.SENSUAL, m.onUserWantsMore())
+        // Modell will in derselben Antwort noch höher: bleibt.
+        assertEquals(IntimacyMode.SENSUAL, m.onModelLevel(IntimacyMode.EROTIC_ADULT))
+        assertNull(m.onUserWantsMore(), "Grenze erreicht")
+        assertEquals(IntimacyMode.SENSUAL, m.mode)
+    }
+
+    @Test
+    fun noRaiseWithoutSceneAfterStopOrWithoutAdultSwitch() {
+        assertNull(ConsentMachine(allOn).onUserWantsMore(), "ohne Szene nichts")
+        val stopped = scene(IntimacyMode.ADULT_INTIMATE_TEXT).also { it.onUserText("Stopp") }
+        assertNull(stopped.onUserWantsMore())
+        val noAdult = scene(IntimacyMode.ADULT_INTIMATE_TEXT, allOn.copy(adultIntimateEnabled = false))
+        repeat(4) { noAdult.onUserWantsMore() }
+        assertFalse(noAdult.mode.isAdult, "18+-Stufen nie ohne Intimmodus")
+    }
+
+    @Test
+    fun slowerInSameTurnBlocksRaise() {
+        val m = scene(IntimacyMode.ADULT_INTIMATE_TEXT)
+        m.onUserWantsMore()
+        m.onModelLevel(null)
+        m.onUserText("bitte langsamer")
+        assertNull(m.onUserWantsMore())
+    }
+
+    @Test
+    fun tempoIsOnlyAPreferenceAndDefaultsToBalanced() {
+        assertEquals(Tempo.BALANCED, Tempo.of(null))
+        assertEquals(Tempo.BALANCED, Tempo.of(AdultSceneStyle(pace = "mittel")))
+        Tempo.entries.forEach { assertEquals(it, Tempo.of(AdultSceneStyle(pace = it.pace))) }
+        assertFalse(Tempo.SLOW.userWishCounts)
+        // Tempo hat keinen Einfluss auf die Grenze.
+        val s = AdultCharacterSettings(true, IntimacyMode.SENSUAL)
+        val gate = de.vera.relationship.roles.RoleGate.evaluate(de.vera.relationship.roles.RoleGate.Input(de.vera.relationship.roles.AdultClass.ELIGIBLE))
+        assertEquals(
+            AdultPolicy.effectiveCeiling(allOn, s, IntimacyMode.ADULT_INTIMATE_TEXT, gate),
+            AdultPolicy.effectiveCeiling(allOn, s.copy(sceneStyle = AdultSceneStyle(pace = "zuegig")), IntimacyMode.ADULT_INTIMATE_TEXT, gate),
+        )
+    }
+
+    @Test
+    fun directLetsInitiativeAskEarlierButNeverWhenOffOrDeclined() {
+        val direct = InitiativeBudget(InitiativeLevel.RARE, InitiativeBudget.MIN_MESSAGES_DIRECT)
+        repeat(2) { direct.onMessage() }
+        assertTrue(direct.mayInitiateNow())
+        direct.onDeclined()
+        assertFalse(direct.mayInitiateNow())
+        val off = InitiativeBudget(InitiativeLevel.OFF, InitiativeBudget.MIN_MESSAGES_DIRECT).also { b -> repeat(10) { b.onMessage() } }
+        assertFalse(off.mayInitiateNow())
+    }
+
+    @Test
+    fun promptHasNoRepeatRuleAndStaysInBudget() {
+        val lines = AdultContextBuilder.build(
+            AdultContextBuilder.Input(
+                AdultPolicy.Result.Allowed(IntimacyMode.SENSUAL, emptyList()), IntimacyMode.ROMANTIC, emptyList(),
+                BoundaryChecker(emptyList(), emptyList()), emptyList(), style = AdultSceneStyle(pace = "zuegig"),
+            ),
+        )
+        assertTrue(AdultContextBuilder.NO_REPEAT in lines)
+        assertTrue(lines.any { it.startsWith("Tempo: direkt") })
+        assertTrue(lines.sumOf { it.length } <= AdultContextBuilder.MAX_CHARS)
+    }
+}
