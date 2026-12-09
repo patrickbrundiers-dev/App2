@@ -162,11 +162,13 @@ class AdultSession(
      * Vorschau für die Profilseite („So wirkt es“, Auftrag §13): der geschützte Block, wie ihn das Modell in einer Szene
      * auf der höchsten Stufe bekäme. Erzeugt keinen Modelltext.
      */
-    fun preview(global: IntimacySettings): List<String> {
+    fun preview(global: IntimacySettings, atMost: IntimacyMode? = null): List<String> {
         val s = settings?.takeIf { it.enabled } ?: return emptyList()
+        // Probelauf (3.0 §13): höchstens die angegebene Stufe, nie über der gespeicherten Grenze.
+        val mode = atMost?.takeIf { it.rank < s.maxMode.rank } ?: s.maxMode
         return AdultContextBuilder.build(
             AdultContextBuilder.Input(
-                AdultPolicy.Result.Allowed(s.maxMode, emptyList()), s.maxMode, AdultExpressionCompiler.compile(traits, s), boundaries(global),
+                AdultPolicy.Result.Allowed(mode, emptyList()), mode, AdultExpressionCompiler.compile(traits, s), boundaries(global),
                 items.filter { it.isActive }, style = s.sceneStyle,
             ),
         )

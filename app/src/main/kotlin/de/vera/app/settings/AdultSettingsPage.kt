@@ -110,6 +110,8 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
     var prefs by remember { mutableStateOf<Map<String, AdultPref>>(emptyMap()) }
     var editPref by remember { mutableStateOf<AdultCatalog.Entry?>(null) }
     var tab by remember { mutableStateOf(Tab.OVERVIEW) }
+    var probe by remember { mutableStateOf<String?>(null) }
+    var probing by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         container.database.use { h ->
@@ -234,6 +236,15 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("So wirkt es (Vorschau)") }
         Text("Zeigt die Hinweise, die $characterName in einer Szene bekommt. Es wird nichts erzeugt und nichts gespeichert.", style = MaterialTheme.typography.labelSmall)
+        // Probelauf (3.0 §13): eine harmlose Situation auf Stufe „romantisch“. Nur im Speicher, nicht im Verlauf, nicht im Protokoll.
+        OutlinedButton(enabled = !probing, onClick = {
+            probing = true
+            scope.launch {
+                probe = runCatching { runProbe(container, characterId, global) }.getOrElse { "Probelauf nicht möglich: ${it.message}" }
+                probing = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (probing) "Probelauf läuft …" else "Probelauf (harmlose Situation)") }
+        Text("$characterName antwortet einmal auf „${PROBE_MESSAGE}“, höchstens romantisch. Die Antwort wird nirgends gespeichert.", style = MaterialTheme.typography.labelSmall)
     }
     if (saved.enabled && tab == Tab.PREFS) {
         val proposed = items.filter { it.status == AdultItemStatus.PROPOSED }
@@ -369,6 +380,14 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
                 }) { Text("Speichern") }
             },
             dismissButton = { TextButton(onClick = { editMemory = null }) { Text("Abbrechen") } },
+        )
+    }
+    probe?.let { text ->
+        AlertDialog(
+            onDismissRequest = { probe = null },
+            title = { Text("Probelauf") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(text, style = MaterialTheme.typography.bodyMedium) } },
+            confirmButton = { TextButton(onClick = { probe = null }) { Text("Schließen") } },
         )
     }
     preview?.let { lines ->
@@ -582,4 +601,38 @@ private fun PrefDialog(entry: AdultCatalog.Entry, current: AdultPref?, onDismiss
         confirmButton = { TextButton(onClick = { onSave(rating, weight, note.trim()) }) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+private const val PROBE_MESSAGE = "*setzt sich abends neben dich aufs Sofa* Na, wie war dein Tag?"
+
+/** Eine Antwort ohne Verlauf, ohne Speichern. Läuft nur mit geladenem Modell. */
+private suspend fun runProbe(container: AppContainer, id: CharacterId, global: de.vera.relationship.consent.IntimacySettings): String {
+    val st = container.activeEngine.state.value
+    if (st !is de.vera.ai.engine.EngineState.Ready) return "Lade zuerst ein Modell (Tab „Modelle“)."
+    val c = container.characters.list.value.firstOrNull { it.id == id }
+    val lines = container.database.use { h ->
+        de.vera.memory.AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles).preview(global, IntimacyMode.ROMANTIC)
+    }
+    if (lines.isEmpty()) return "Der Erwachsenenbereich ist für diese Figur aus."
+    val window = container.lastLoadConfig?.maxContextTokens ?: de.vera.ai.prompt.ContextBudget().contextWindow
+    val built = de.vera.ai.prompt.PromptBuilder(budget = de.vera.ai.prompt.ContextBudget(contextWindow = window)).build(
+        de.vera.ai.prompt.PromptInput(
+            requestId = "probe-" + UUID.randomUUID(),
+            character = c?.let { de.vera.ai.prompt.CharacterBrief(it.name, listOf(it.description).plus(it.profile.promptLines(it.age)).filter { l -> l.isNotBlank() }.joinToString("\n")) }
+                ?: de.vera.ai.prompt.PromptBuilder.VERA_DEFAULT,
+            kind = de.vera.core.model.ConversationKind.NORMAL,
+            history = emptyList(),
+            userMessage = PROBE_MESSAGE,
+            protectedLines = lines,
+        ),
+    )
+    val out = StringBuilder()
+    container.activeEngine.generate(built.request).collect { e ->
+        when (e) {
+            is de.vera.ai.engine.GenerationEvent.Token -> out.append(e.text)
+            is de.vera.ai.engine.GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+            else -> Unit
+        }
+    }
+    return ModelMarkers.parse(de.vera.ai.parser.HumanStyle.polish(out.toString())).text.trim().ifEmpty { "(keine Antwort)" }
 }

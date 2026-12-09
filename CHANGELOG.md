@@ -9,6 +9,8 @@
 - Nach „Beenden“ gibt es einen kurzen, ruhigen Nachklang (abschaltbar, nie nach Stopp).
 - Lernvorschläge zeigen „bisher → neu“ und werden nur mit deinem Tipp gespeichert. Vorlieben sind nie eine Zustimmung.
 - Szenen werden standardmäßig nicht mehr gemerkt.
+- In der Vorschau gibt es einen Probelauf: Die Figur antwortet einmal auf eine harmlose Situation, höchstens romantisch, ohne Speichern.
+- Im Messen-Tab gibt es drei Opt-in-Tests „Szenen-Regeln“ (BM-K1 bis K3): fragt statt anzufangen, hält eine harte Grenze, ruhiger Nachklang. Im Bericht stehen nur Ja/Nein-Ergebnisse.
 
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 6: Eigeninitiative und Beziehungstests (ADR-044)
 - VERA greift ein offenes Versprechen höchstens einmal auf: am nächsten Tag oder wenn du selbst davon anfängst, nicht in jeder Antwort.
