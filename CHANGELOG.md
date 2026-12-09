@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Charakter-System 4.0: Import mit Vorschau, Testmatrix (ADR-046)
+- Import zeigt erst eine Vorschau. Bei gleichem Namen wählst du „Als neue Figur“ oder „Ersetzen“. Ersetzen legt den alten Stand als Version ab und lässt Bild, Verlauf, Gedächtnis, Beziehung und 18+ unberührt.
+- Klare Fehler bei leerer, zu großer, kaputter oder neuerer Datei. Die Datei wird nicht mehr still abgeschnitten.
+- Ein Import hebt nie etwas an: kein 18+, keine Zustimmung, keine Rolle. Feste Sperren bleiben.
+- Neuer Test: Jede Einstellung der Zentrale verändert nachweislich den Systemprompt.
+- JSON-Schema `schemas/vera_figur.v1.schema.json`, Testdateien in `tests/fixtures/figuren/`.
+
+### 2026-12-09 – Über dich, mitgelieferte Figuren, Chat-Einstieg
+- „Über dich“ unter „Ich und Einstellungen“: Name und Geschlecht gelten global. Ohne Angabe nimmt keine Figur ein Geschlecht an.
+- Mitgelieferte Figuren unter „＋“:
+  - Nika
+  - Mitsy: fest nur Freundschaft
+  - Livia
+  - Yui: ohne Erwachsenenbereich
+- Chat-Einstieg je Figur: Intro, Startszene und erste Nachricht, bis zu drei Varianten.
+
 ### 2026-12-09 – Erwachsenenbereich 3.0 (Schema v11)
 - Kein Szenen-Dialog mehr: Fragt die Figur nach mehr Nähe, reicht ein klares Ja im Chat oder der Knopf „Ja ♥“. „Mehr Nähe ♥“ startet es selbst. Das Alter deiner eigenen Rolle fragt VERA einmal und merkt es sich.
 - „langsamer“ nimmt eine Stufe zurück, „möchte ich nicht“, „anderes Thema“ und Stopp beenden sofort.

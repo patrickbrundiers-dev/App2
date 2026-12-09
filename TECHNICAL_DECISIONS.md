@@ -331,3 +331,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Entscheidung:** Feste Rollen im Code (`RoleCatalog`, Paket `de.vera.relationship.roles` in `:relationship:consent`), eigene Rollen und Kanten in Schema v10 (`custom_relationship_roles`, `relationship_edges`). Jede Rolle hat eine Eignungsklasse (FAMILY, MINOR_CONTEXT, UNCLEAR, POWER_REVIEW, ELIGIBLE). `RoleGate` fasst Rolle, Freitext und Familiengraph zusammen und wird bei jeder Antwort neu berechnet, nie gespeichert.
 - **Nicht verhandelbar:** Familien-, Verwandtschafts-, Stief-, Schwieger-, Adoptiv-, Pflege- und Paten-Rollen sowie Schul- und Kindheitsrollen sind nie romantisch und nie 18+. Unklare und fehlende Rollen sperren 18+. Machtgefälle braucht die Bestätigung „außerhalb des Berufs, auf Augenhöhe“. Durchsetzung in `AdultPolicy` (Schritt 2b), `NearnessPolicy`, `FamilyGuard` (Szenentext, Nachricht, Antwort) und per DB-`CHECK`; nicht im Prompt.
 - **Folgen:** Bestehende Figuren haben keine Rolle; 18+ ist für sie pausiert, bis eine Rolle gewählt ist. Romantik ohne 18+ bleibt. Wird eine Rolle ungeeignet, schaltet `RoleStore` den 18+-Bereich der Figur aus (Daten bleiben).
+
+## ADR-046 – Charakter-System 4.0: Import mit Vorschau und Aktualisieren, Sperren unverlierbar
+
+- **Kontext:** Bisher speicherte der Import sofort als neue Figur. Große Dateien wurden still abgeschnitten. Eine Aktualisierung einer bestehenden Figur gab es nicht. Feste Sperren für mitgelieferte Figuren (nur Freundschaft, kein 18+) dürfen durch keinen Weg verloren gehen.
+- **Entscheidung:**
+  - Der Import läuft in zwei Schritten: lesen mit Vorschau (`ImportPreview`), dann bestätigen.
+  - „Ersetzen“ läuft über `CharacterSettingsRepository.replaceFrom` in einer Transaktion. Vorher wird eine Version „Vor Import“ abgelegt. Bild, Verlauf, Gedächtnis, Beziehung, Rolle und 18+ bleiben.
+  - Sperren liegen als reservierte Schlüssel in `character_traits`, ohne Migration. `save` setzt sie nie zurück.
+  - Das Format hat keine Felder für Zustimmung, Rolle oder 18+. Unbekannte Felder werden ignoriert.
+- **Folgen:** Kein stilles Überschreiben und kein Teilimport. Eine Sperre entfernt nur, wer die Exportdatei von Hand bearbeitet und sie als **neue** Figur importiert. Beim Ersetzen bleibt die Sperre der bestehenden Figur.
+

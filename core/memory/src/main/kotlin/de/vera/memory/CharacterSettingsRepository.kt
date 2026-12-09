@@ -131,6 +131,24 @@ class CharacterSettingsRepository(private val db: SqlDb, private val clock: () -
         save(newId, portable.settings, versionLabel = "Angelegt", character = record)
     }
 
+    /**
+     * Import als Aktualisierung einer bestehenden Figur (Charakter-System 4.0 §4.3): legt vorher den alten Stand als
+     * Version „Vor Import“ ab, übernimmt Profil und Einstellungen in einer Transaktion. Bild, Verlauf, Gedächtnis,
+     * Beziehung, Rolle und 18+-Bereich bleiben unberührt; Sperren bleiben (siehe [save]). false = Figur nicht gefunden.
+     */
+    fun replaceFrom(id: CharacterId, portable: PortableCharacter, chat: ChatRepository): Boolean = db.transaction {
+        val current = chat.character(id) ?: return@transaction false
+        val now = clock()
+        db.execute(
+            "INSERT INTO character_versions(character_id, created_at, label, snapshot) VALUES (?,?,?,?)",
+            id.value, now, "Vor Import", ProfileCodec.encode(current.toPortable(get(id))),
+        )
+        val updated = current.withPortable(portable)
+        chat.upsertCharacter(updated)
+        save(id, portable.settings, versionLabel = "Import", character = updated)
+        true
+    }
+
     /** Dupliziert eine Figur: Profil und Einstellungen, nicht Bild, Verlauf, Gedächtnis oder Beziehung. */
     fun duplicate(from: CharacterId, newId: CharacterId, newName: String, sortOrder: Int, chat: ChatRepository): Boolean {
         val source = chat.character(from) ?: return false

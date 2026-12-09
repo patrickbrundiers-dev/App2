@@ -155,19 +155,34 @@ class Characters(private val context: Context, private val database: VeraDatabas
         }
     }
 
-    /** Importiert eine Figur als neue Figur. Rückgabe: Fehlertext oder Hinweise. */
-    suspend fun import(uri: Uri): ImportResult {
+    /** Liest eine Importdatei, ohne etwas zu speichern (Charakter-System 4.0: erst Vorschau, dann bestätigen). */
+    suspend fun readImport(uri: Uri): ImportResult {
         val text = withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(MAX_IMPORT_BYTES).toByteArray().decodeToString() } }.getOrNull()
-        } ?: return ImportResult.Failed("Die Datei ließ sich nicht lesen.")
-        val result = ProfileCodec.decode(text)
-        if (result is ImportResult.Ok) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    // Ein Byte mehr lesen als erlaubt: so wird eine zu große Datei erkannt statt still abgeschnitten.
+                    val bytes = ByteArray(MAX_IMPORT_BYTES + 1)
+                    var n = 0
+                    while (n < bytes.size) { val r = input.read(bytes, n, bytes.size - n); if (r < 0) break; n += r }
+                    if (n > MAX_IMPORT_BYTES) null else bytes.copyOf(n).decodeToString()
+                }
+            }.getOrNull()
+        } ?: return ImportResult.Failed("Die Datei ließ sich nicht lesen oder ist zu groß (höchstens 256 KB).")
+        return ProfileCodec.decode(text)
+    }
+
+    /** Speichert einen gelesenen Import: als neue Figur oder, mit [replace], als Aktualisierung (alter Stand bleibt als Version). */
+    suspend fun commitImport(character: de.vera.character.PortableCharacter, replace: CharacterId? = null): CharacterId? {
+        val id = if (replace != null) {
+            replace.takeIf { database.use { h -> h.characterSettings.replaceFrom(replace, character, h.chat) } }
+        } else {
             val newId = draft().id
             val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
-            database.use { h -> h.characterSettings.create(newId, result.character, order, h.chat) }
-            refresh()
+            database.use { h -> h.characterSettings.create(newId, character, order, h.chat) }
+            newId
         }
-        return result
+        refresh()
+        return id
     }
 
     // ------------------------------------------------------------ Charakter-Zentrale 3.0: eigene Vorlagen

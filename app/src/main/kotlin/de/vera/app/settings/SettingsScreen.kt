@@ -113,19 +113,62 @@ private fun SetAsideSection(container: AppContainer) {
     }
 }
 
-/** Figur aus einer „.vera-figur“-Datei als neue Figur anlegen (Charaktereditor 2.0, ADR-038). */
+/**
+ * Figur aus einer „.vera-figur“-Datei importieren (ADR-038, Charakter-System 4.0): erst lesen und eine Vorschau zeigen,
+ * dann als neue Figur anlegen oder eine gleichnamige ersetzen. Fehler ändern nichts an bestehenden Figuren.
+ */
 @Composable
 private fun ImportCharacterEntry(container: AppContainer) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<de.vera.character.ImportPreview?>(null) }
+    val list by container.characters.list.collectAsState()
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            result = when (val r = container.characters.import(uri)) {
-                is de.vera.character.ImportResult.Ok -> "„${r.character.name}“ importiert." + if (r.notes.isNotEmpty()) " " + r.notes.joinToString(" ") else ""
-                is de.vera.character.ImportResult.Failed -> r.reason
+            result = null
+            when (val r = container.characters.readImport(uri)) {
+                is de.vera.character.ImportResult.Ok -> preview = de.vera.character.ImportPreview.of(r, list.map { it.name })
+                is de.vera.character.ImportResult.Failed -> result = "Import nicht möglich: " + r.reason
             }
         }
     }
-    Entry("Figur importieren", "Aus einer exportierten Datei (.vera-figur), ohne Gedächtnis und Verlauf") { launcher.launch(arrayOf("*/*")) }
+    Entry("Figur importieren", "Aus einer exportierten Datei (.vera-figur), ohne Gedächtnis, Verlauf und 18+-Bereich") { launcher.launch(arrayOf("*/*")) }
     result?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp)) }
+    preview?.let { p ->
+        val same = list.firstOrNull { it.name.equals(p.character.name, ignoreCase = true) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Figur importieren?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    p.summary.forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall) }
+                    if (p.notes.isNotEmpty() || p.conflicts.isNotEmpty()) {
+                        Text("Hinweise", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                        (p.notes + p.conflicts).take(12).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    if (same != null) Text(
+                        "Es gibt schon eine Figur „${same.name}“. Ersetzen übernimmt Profil und Einstellungen; Bild, Verlauf, Gedächtnis, Beziehung " +
+                            "und 18+-Bereich bleiben, der alte Stand bleibt als Version „Vor Import“.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.foundation.layout.Row {
+                    if (same != null) TextButton(onClick = {
+                        preview = null
+                        scope.launch { result = if (container.characters.commitImport(p.character, same.id) != null) "„${same.name}“ aktualisiert." else "Import konnte nicht abgeschlossen werden." }
+                    }) { Text("Ersetzen") }
+                    TextButton(onClick = {
+                        preview = null
+                        scope.launch {
+                            result = runCatching { container.characters.commitImport(p.character) }.getOrNull()
+                                ?.let { "„${p.character.name}“ als neue Figur angelegt." } ?: "Import konnte nicht abgeschlossen werden."
+                        }
+                    }) { Text(if (same != null) "Als neue Figur" else "Importieren") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text("Abbrechen") } },
+        )
+    }
 }
