@@ -29,6 +29,9 @@ class AppContainer(context: Context) {
     /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
     val database = VeraDatabase(appContext)
     val characters = Characters(appContext, database)
+    /** Navigation 2.0: Favoriten, Anheften, Archiv, gesehen (docs/NAVIGATION_2_PHASE_A_B.md). */
+    val navPrefs = de.vera.app.data.NavPrefs(appContext)
+    val directory by lazy { de.vera.app.data.Directory(characters, database, navPrefs, appScope) }
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)
     /** Zählt hoch, wenn 18+-Einstellungen einer Figur gespeichert werden; der Chat lädt sie dann neu (ADR-040). */
