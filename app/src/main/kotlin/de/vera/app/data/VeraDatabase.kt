@@ -57,25 +57,94 @@ class VeraDatabase(private val context: Context) {
     private fun open(): Handle {
         System.loadLibrary("sqlcipher")
         file.parentFile?.mkdirs()
-        val raw = try {
-            openWithKey()
-        } catch (t: Throwable) {
-            if (!file.exists()) throw t
-            // Schlüssel passt nicht (z. B. nach Neuinstallation ohne Sicherung): Datei nicht löschen, sondern
-            // beiseitelegen. Eine spätere Wiederherstellung mit passender Sicherung bleibt möglich.
-            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-            val aside = File(file.parentFile, "vera-unlesbar-$stamp.db")
-            file.renameTo(aside)
-            File(file.path + "-wal").delete(); File(file.path + "-shm").delete()
-            notice = "Die bisherige Datenbank ließ sich nicht öffnen (${t.javaClass.simpleName}) und wurde als ${aside.name} beiseitegelegt. VERA hat eine neue angelegt."
-            openWithKey()
-        }
+        val raw = openOrSetAside()
         val db = SqlCipherDb(raw)
         Schema.migrate(db)
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
         return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db))
+    }
+
+    /**
+     * Öffnet die Datenbank. Beiseitegelegt wird sie nur noch, wenn SQLCipher sicher meldet, dass der Schlüssel
+     * nicht passt („file is not a database“, z. B. nach Neuinstallation ohne Sicherung). Alle anderen Fehler
+     * (Datei gesperrt, Speicher voll, Keystore kurz nicht erreichbar …) werden bis zu dreimal wiederholt und dann
+     * gemeldet, ohne die Datei anzufassen. Vorher (bis Build 77) wurde bei jedem Fehler eine neue Datenbank angelegt.
+     */
+    private fun openOrSetAside(): SQLiteDatabase {
+        var last: Throwable? = null
+        repeat(3) { attempt ->
+            try {
+                return openWithKey()
+            } catch (t: Throwable) {
+                last = t
+                if (!file.exists()) throw t
+                if (isWrongKey(t)) {
+                    val aside = setAside()
+                    notice = "Die bisherige Datenbank passt nicht zum Schlüssel (${t.message}) und wurde als ${aside.name} beiseitegelegt. VERA hat eine neue angelegt."
+                    return openWithKey()
+                }
+                Thread.sleep(300L * (attempt + 1))
+            }
+        }
+        val t = last!!
+        notice = "Die Datenbank ließ sich gerade nicht öffnen (${t.javaClass.simpleName}: ${t.message}). Sie wurde nicht verändert. Bitte VERA neu starten."
+        throw t
+    }
+
+    private fun isWrongKey(t: Throwable): Boolean {
+        val m = generateSequence(t) { it.cause }.mapNotNull { it.message?.lowercase() }.joinToString(" | ")
+        return "file is not a database" in m || "code 26" in m || "sqlite_notadb" in m
+    }
+
+    /** Legt die Datei samt WAL beiseite (die WAL enthält die jüngsten Änderungen und darf nicht verloren gehen). */
+    private fun setAside(): File {
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+        val aside = File(file.parentFile, "vera-unlesbar-$stamp.db")
+        file.renameTo(aside)
+        File(file.path + "-wal").let { if (it.exists()) it.renameTo(File(aside.path + "-wal")) }
+        File(file.path + "-shm").delete()
+        return aside
+    }
+
+    /** Beiseitegelegte Datenbanken (neueste zuerst), z. B. „vera-unlesbar-20261209-152311.db“. */
+    fun setAsideFiles(): List<File> =
+        file.parentFile?.listFiles { f -> f.name.startsWith("vera-unlesbar-") && f.name.endsWith(".db") }.orEmpty().sortedByDescending { it.name }
+
+    /**
+     * Holt eine beiseitegelegte Datenbank zurück: zuerst Probe-Öffnen mit dem aktuellen Schlüssel, dann Tausch.
+     * Die aktuelle Datenbank wird nicht gelöscht, sondern als „vera-ersetzt-…“ aufgehoben.
+     * Gibt die Zahl der Nachrichten in der zurückgeholten Datei zurück. Danach muss die App neu starten.
+     */
+    suspend fun restoreSetAside(aside: File): Long = mutex.withLock {
+        withContext(io) {
+            System.loadLibrary("sqlcipher")
+            val messages = probe(aside)
+            handle?.db?.raw?.close(); handle = null
+            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+            val replaced = File(file.parentFile, "vera-ersetzt-$stamp.db")
+            if (file.exists()) file.renameTo(replaced)
+            File(file.path + "-wal").let { if (it.exists()) it.renameTo(File(replaced.path + "-wal")) }
+            File(file.path + "-shm").delete()
+            aside.renameTo(file)
+            File(aside.path + "-wal").let { if (it.exists()) it.renameTo(File(file.path + "-wal")) }
+            File(aside.path + "-shm").delete()
+            notice = null
+            messages
+        }
+    }
+
+    /** Öffnet eine Datei probeweise mit dem aktuellen Schlüssel und zählt die Nachrichten; wirft, wenn es nicht geht. */
+    private fun probe(f: File): Long {
+        val key = keys.getOrCreate().key
+        val password = "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray()
+        key.fill(0)
+        val db = SQLiteDatabase.openDatabase(f.path, password, null, SQLiteDatabase.OPEN_READWRITE, null, null)
+        password.fill(0)
+        return try {
+            db.rawQuery("SELECT count(*) FROM messages", arrayOf<String>()).use { it.moveToFirst(); it.getLong(0) }
+        } finally { db.close() }
     }
 
     private fun openWithKey(): SQLiteDatabase {
