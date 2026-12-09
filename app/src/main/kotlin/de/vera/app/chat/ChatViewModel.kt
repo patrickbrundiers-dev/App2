@@ -181,7 +181,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             container.adultRevision.collect { rev ->
                 if (rev == 0) return@collect
                 val id = _state.value.characterId ?: return@collect
-                runCatching { database.use { h -> AdultSession.load(h.adult, h.characterSettings, id, h.chat) } }.getOrNull()?.let { adult = it }
+                runCatching { database.use { h -> AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles) } }.getOrNull()?.let { adult = it }
                 refreshAdultState()
             }
         }
@@ -224,7 +224,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 relationship = turn.display
                 // Nach Neustart oder Figurwechsel läuft keine Szene mehr.
                 h.adult.scenes(id).filter { it.status != "ENDED" }.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
-                adult = AdultSession.load(h.adult, h.characterSettings, id, h.chat)
+                adult = AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles)
                 // Rollenprüfung (Rollensystem 3.1): Familien- und Schulrollen nie Romantik.
                 maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, intimacy().romanceEnabled, adult?.roleGate)
                 Triple(c, m, m.filter { it.role == "ASSISTANT" }.mapNotNull { x -> h.style.ratingOf(x.messageId)?.let { x.messageId to it } }.toMap())

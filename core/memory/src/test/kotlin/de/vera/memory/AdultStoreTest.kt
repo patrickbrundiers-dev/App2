@@ -46,7 +46,7 @@ class AdultStoreTest {
         }
         JdbcDb("jdbc:sqlite:${file.path}").use { db ->
             Schema.migrate(db)
-            assertEquals(9, Schema.currentVersion(db))
+            assertEquals(Schema.VERSION, Schema.currentVersion(db))
             val msgs = ChatRepository(db).messages(db.query("SELECT conversation_id FROM conversations") { it.string(0)!! }.single())
             assertEquals(listOf("Hallo" to "NORMAL", "Hi" to "ROMANTIC"), msgs.map { it.text to it.intimacy })
             assertTrue(msgs.all { it.adultSceneId == null })

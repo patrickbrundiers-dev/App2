@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 9
+    const val VERSION = 10
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -441,7 +441,61 @@ object Schema {
         "CREATE INDEX idx_msg_scene ON messages(adult_scene_id)",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9)
+    /**
+     * v10: Rollen- und Beziehungssystem 3.1 (docs/ROLLENSYSTEM_3_1_PHASE_A_B.md §B3). Feste Rollen liegen im Code
+     * (`RoleCatalog`), hier nur eigene Rollen und die Kanten des Beziehungsnetzes je Storyline. Die Familienkennzeichnung
+     * ist per CHECK an die Klasse gebunden; beim Lesen wird trotzdem neu eingestuft, die strengere Klasse gewinnt.
+     */
+    private val V10 = listOf(
+        """CREATE TABLE custom_relationship_roles (
+            role_id TEXT PRIMARY KEY CHECK (role_id LIKE 'custom.%'),
+            name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+            category TEXT NOT NULL CHECK (category IN ('WOHNEN','FAMILIE','FREUNDSCHAFT','ARBEIT','BILDUNG','PARTNERSCHAFT','ALLTAG','FANTASIE')),
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 300),
+            aliases TEXT NOT NULL DEFAULT '' CHECK (length(aliases) <= 200),
+            expectations TEXT NOT NULL DEFAULT '' CHECK (length(expectations) <= 300),
+            comm_style TEXT NOT NULL DEFAULT '' CHECK (length(comm_style) <= 200),
+            social_distance TEXT NOT NULL DEFAULT 'MITTEL' CHECK (social_distance IN ('NAH','MITTEL','FERN')),
+            history_hint TEXT NOT NULL DEFAULT '' CHECK (length(history_hint) <= 300),
+            is_family INTEGER NOT NULL CHECK (is_family IN (0,1)),
+            is_professional INTEGER NOT NULL CHECK (is_professional IN (0,1)),
+            adult_class TEXT NOT NULL CHECK (adult_class IN ('FAMILY','MINOR_CONTEXT','UNCLEAR','POWER_REVIEW','ELIGIBLE')),
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            CHECK (is_family = 0 OR adult_class = 'FAMILY'),
+            CHECK (category <> 'FAMILIE' OR is_family = 1)
+        )""",
+        """CREATE TABLE relationship_edges (
+            edge_id TEXT PRIMARY KEY,
+            branch_id TEXT NOT NULL DEFAULT '',
+            from_node TEXT NOT NULL,
+            to_node TEXT NOT NULL,
+            role_id TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '' CHECK (length(label) <= 80),
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 300),
+            status TEXT NOT NULL DEFAULT 'AKTIV' CHECK (status IN ('AKTIV','FRUEHER','ENTFREMDET','GETRENNT')),
+            since_text TEXT NOT NULL DEFAULT '' CHECK (length(since_text) <= 80),
+            contact_frequency TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (contact_frequency IN ('UNBEKANNT','TAEGLICH','WOECHENTLICH','MONATLICH','SELTEN')),
+            closeness TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (closeness IN ('UNBEKANNT','GERING','MITTEL','HOCH')),
+            trust TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (trust IN ('UNBEKANNT','GERING','MITTEL','HOCH')),
+            comm_style TEXT NOT NULL DEFAULT '' CHECK (length(comm_style) <= 200),
+            shared_history TEXT NOT NULL DEFAULT '' CHECK (length(shared_history) <= 500),
+            boundaries TEXT NOT NULL DEFAULT '' CHECK (length(boundaries) <= 300),
+            power_ack INTEGER NOT NULL DEFAULT 0 CHECK (power_ack IN (0,1)),
+            open_questions TEXT NOT NULL DEFAULT '' CHECK (length(open_questions) <= 300),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            CHECK (from_node <> to_node),
+            UNIQUE (branch_id, from_node, to_node)
+        )""",
+        "CREATE INDEX idx_edges_to ON relationship_edges(branch_id, to_node)",
+        "ALTER TABLE relationship_events ADD COLUMN edge_id TEXT",
+        "ALTER TABLE relationship_events ADD COLUMN other_character_id TEXT",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

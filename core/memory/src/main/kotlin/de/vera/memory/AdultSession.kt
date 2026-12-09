@@ -224,11 +224,15 @@ class AdultSession(
         const val FAMILY_CATEGORY = "familie"
 
         /** [chat] liefert den Freitext der Figur für die Rollenprüfung. Ohne ihn bleibt 18+ gesperrt. */
-        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId, chat: ChatRepository? = null): AdultSession =
+        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId, chat: ChatRepository? = null, roles: RoleStore? = null): AdultSession =
             AdultSession(
                 id, store.settings(id), store.items(id),
                 settingsRepo.get(id).values.filterValues { it.enabled }.mapValues { it.value.values }.filterValues { it.isNotEmpty() },
-                roleGate = chat?.let { RoleGates.forCharacter(it.character(id)) },
+                roleGate = when {
+                    roles != null -> roles.gate(id, chat?.character(id))
+                    chat != null -> RoleGates.forCharacter(chat.character(id))
+                    else -> null
+                },
             )
     }
 }
