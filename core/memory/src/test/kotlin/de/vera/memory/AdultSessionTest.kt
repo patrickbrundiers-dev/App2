@@ -1,0 +1,106 @@
+package de.vera.memory
+
+import de.vera.core.model.CharacterId
+import de.vera.relationship.consent.AdultCharacterSettings
+import de.vera.relationship.consent.AdultItem
+import de.vera.relationship.consent.AdultItemKind
+import de.vera.relationship.consent.AdultPolicy
+import de.vera.relationship.consent.ConsentMachine
+import de.vera.relationship.consent.InitiativeKind
+import de.vera.relationship.consent.InitiativeLevel
+import de.vera.relationship.consent.IntimacyMode
+import de.vera.relationship.consent.IntimacySettings
+import de.vera.relationship.consent.SceneEnvelope
+import de.vera.relationship.consent.SceneParticipants
+import de.vera.relationship.consent.UserAction
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** Chat-Ablauf des Erwachsenenbereichs ohne Android (Phase C4). */
+class AdultSessionTest {
+    private val global = IntimacySettings(romanceEnabled = true, adultIntimateEnabled = true, adultOnlyAcknowledged = true, blockedTopics = listOf("Gewitter"))
+    private val on = AdultCharacterSettings(enabled = true, maxMode = IntimacyMode.ADULT_INTIMATE_TEXT, initiative = InitiativeLevel.OFTEN, initiativeKinds = setOf(InitiativeKind.SUGGEST_SCENE))
+    private val adults = SceneParticipants(mapOf("A" to 29, "Ich" to 35))
+    private fun session(s: AdultCharacterSettings? = on, items: List<AdultItem> = emptyList()) =
+        AdultSession(CharacterId("a"), s, items, mapOf("grundtyp" to listOf("schuechtern")))
+
+    private fun plan(sess: AdultSession, m: ConsentMachine, unlocked: Boolean = true, scene: String? = "s1") =
+        sess.plan(m, global, 29, unlocked, scene, IntimacyMode.ADULT_INTIMATE_TEXT, "Hütte", "", emptyList())
+
+    @Test fun normalChatHasNoProtectedLinesButMayOfferInitiativeAfterWarmup() {
+        val m = ConsentMachine(global); val s = session()
+        repeat(3) { s.beforeModel("hallo", m, global) }
+        assertTrue(plan(s, m).initiativeLines.isEmpty(), "nicht in den ersten 4 Nachrichten")
+        s.beforeModel("hallo", m, global)
+        val p = plan(s, m)
+        assertTrue(p.protectedLines.isEmpty())
+        assertTrue(p.initiativeLines.any { "[[vorschlag:szene]]" in it })
+        assertTrue(plan(s, m, unlocked = false).initiativeLines.isEmpty(), "gesperrt: keine Initiative")
+        assertTrue(plan(session(on.copy(enabled = false)), m).initiativeLines.isEmpty())
+    }
+
+    @Test fun suggestionDeclinedAfterThreeMessagesWithoutTap() {
+        val m = ConsentMachine(global); val s = session()
+        repeat(4) { s.beforeModel("hallo", m, global) }
+        val post = s.afterModel("Magst du …? [[vorschlag:szene]]", m, global, initiativeOffered = true)
+        assertTrue(post.suggestsScene); assertEquals("Magst du …?", post.text)
+        repeat(4) { s.beforeModel("hallo", m, global) }
+        repeat(30) { s.beforeModel("hallo", m, global) }
+        assertTrue(plan(s, m).initiativeLines.isEmpty(), "nach unbeantwortetem Vorschlag nicht wieder")
+    }
+
+    @Test fun sceneGetsProtectedBlockAndModelLevelIsApplied() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertIs<AdultSession.Pre.Proceed>(s.beforeModel("schön hier", m, global))
+        val p = plan(s, m)
+        assertIs<AdultPolicy.Result.Allowed>(p.policy)
+        assertTrue(p.protectedLines.any { "höchstens „erotisch“" in it })
+        assertTrue(p.protectedLines.any { "zurückhaltend" in it }, "Persönlichkeit fließt ein")
+        val post = s.afterModel("Antwort [[stufe:explizit]]", m, global, false)
+        assertEquals(IntimacyMode.SENSUAL, post.mode, "eine Stufe pro Antwort")
+        assertEquals("Antwort", post.text)
+    }
+
+    @Test fun ageGuardInMessageOrAnswerStopsScene() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertIs<AdultSession.Pre.AgeStop>(s.beforeModel("sie ist 16 Jahre alt", m, global))
+        assertTrue(s.ageGuardHit)
+        val m2 = ConsentMachine(global); val s2 = session()
+        m2.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        val post = s2.afterModel("eine Schülerin …", m2, global, false)
+        assertTrue(post.ageStop && post.hidden)
+        assertEquals(IntimacyMode.NORMAL, m2.mode)
+        assertTrue(s2.learn("Kerzenlicht mag ich", "s1", emptyList(), 1) { "x" }.isEmpty())
+    }
+
+    @Test fun boundariesBlockRedirectAndAsk() {
+        val items = listOf(
+            AdultItem("h", "a", AdultItemKind.HARD_LIMIT, "thema", "Keller"),
+            AdultItem("u", "a", AdultItemKind.UNWANTED, "thema", "Eile", "schnell"),
+            AdultItem("q", "a", AdultItemKind.ASK_FIRST, "thema", "Draußen", "draussen"),
+        )
+        val m = ConsentMachine(global); val s = session(items = items)
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertIs<AdultSession.Pre.Blocked>(s.beforeModel("in den Keller", m, global))
+        assertIs<AdultSession.Pre.Blocked>(s.beforeModel("ein Gewitter", m, global))
+        val ask = s.beforeModel("lass uns draußen", m, global)
+        assertEquals("q" to "Draußen", (ask as AdultSession.Pre.Proceed).askFirst)
+        assertTrue(plan(s, m).protectedLines.last().contains("Frag erst"))
+        m.confirmAskFirst("q")
+        assertEquals(null, (s.beforeModel("lass uns draußen", m, global) as AdultSession.Pre.Proceed).askFirst)
+        s.beforeModel("ganz schnell", m, global)
+        assertTrue(plan(s, m).protectedLines.last().contains("lenke freundlich"))
+        assertTrue(s.afterModel("Wir gehen in den Keller", m, global, false).hidden)
+    }
+
+    @Test fun lockedOrOtherSceneGivesNoBlock() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertTrue(plan(s, m, unlocked = false).protectedLines.isEmpty())
+        assertIs<AdultPolicy.Result.Stop>(plan(s, m, scene = "s2").policy)
+    }
+}

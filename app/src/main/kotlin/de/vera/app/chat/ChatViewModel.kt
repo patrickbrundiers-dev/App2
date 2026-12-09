@@ -28,6 +28,12 @@ import de.vera.relationship.consent.Decision
 import de.vera.relationship.consent.InputDecision
 import de.vera.relationship.consent.IntimacyMode
 import de.vera.relationship.consent.ModeInstructions
+import de.vera.relationship.consent.AdultPolicy
+import de.vera.relationship.consent.AgeGuard
+import de.vera.relationship.consent.HistoryFilter
+import de.vera.relationship.consent.ModelMarkers
+import de.vera.relationship.consent.SceneEnvelope
+import de.vera.memory.AdultSession
 import de.vera.relationship.consent.SceneParticipants
 import de.vera.relationship.consent.UserAction
 import de.vera.relationship.state.RelationshipRules
@@ -56,6 +62,8 @@ data class UiMessage(
     val intimacy: IntimacyMode = IntimacyMode.NORMAL,
     /** Hinweis der App (z. B. „Szene beendet“), keine Nachricht des Modells. */
     val system: Boolean = false,
+    /** Szenenrahmen des Erwachsenenbereichs (v9), zu dem die Nachricht gehört. */
+    val sceneId: String? = null,
 )
 
 data class ChatUiState(
@@ -78,6 +86,18 @@ data class ChatUiState(
     val relationship: RelationshipState = RelationshipState(),
     /** Eigene Stimmung des Charakters (Vorschlag 4). */
     val mood: de.vera.relationship.state.DayMood = de.vera.relationship.state.DayMood.CALM,
+    /** Erwachsenenbereich dieser Figur eingeschaltet (ADR-040). */
+    val adultForCharacter: Boolean = false,
+    /** Höchste Stufe, die beim Szenenstart angeboten wird (global, Figur, Beziehung). */
+    val offerCeiling: IntimacyMode = IntimacyMode.NORMAL,
+    /** Obergrenze der laufenden Szene, null = kein Szenenrahmen. */
+    val sceneCeiling: IntimacyMode? = null,
+    /** Die Figur hat gerade eine Szene vorgeschlagen (Chip hervorheben). */
+    val sceneSuggested: Boolean = false,
+    /** „Nur nach Rückfrage“-Thema, das noch bestätigt werden kann: itemId to Bezeichnung. */
+    val askFirst: Pair<String, String>? = null,
+    /** Beendete Szene, zu der „merken / löschen“ gefragt wird. */
+    val sceneEnded: String? = null,
 )
 
 /**
@@ -102,51 +122,41 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Im Verlauf gab es eine gesteigerte Szene, die beendet ist: AFTER_STOP gilt (Benchmark BM-J). */
     private var stoppedEarlier = false
 
-    /** Nach einem Stopp beginnt sie in dieser Sitzung nicht wieder von selbst (ADR-031), bis der Nutzer es erlaubt. */
-    private var initiativePausedByStop = false
+    /** Erwachsenenbereich der aktiven Figur für dieses Gespräch (ADR-040). Ersetzt das automatische Hochstufen aus ADR-031. */
+    private var adult: AdultSession? = null
 
-    /**
-     * ADR-031 (Entscheidung Patrick 2026-12-08): Nach Entsperren per Fingerabdruck ist Nähe bis zur Grenze der
-     * Beziehungsstufe freigegeben und der Charakter darf selbst anfangen. Voraussetzungen bleiben App-Logik:
-     * Intimmodus erlaubt, „nur Erwachsene“ bestätigt, Sperre entsperrt, Alter im Profil ≥ 18, kein Stopp in dieser Sitzung.
-     */
-    private fun initiativeActive(): Boolean {
-        val st = container.intimacy.settings.value
-        val age = _state.value.characterAge
-        return st.romanceEnabled && st.adultIntimateEnabled && st.adultOnlyAcknowledged &&
-            container.adultLock.enabled.value && container.adultLock.unlocked.value &&
-            age != null && age >= 18 && !initiativePausedByStop
+    /** Höchstes Angebot aus dem Beziehungssystem (NearnessPolicy.maxOffer), nach jedem Zug aktualisiert. */
+    private var maxOffer: IntimacyMode = IntimacyMode.NORMAL
+
+    /** Kurzer Stand der laufenden Szene (nur im Speicher). */
+    private var sceneStateText = ""
+
+    private fun global() = container.intimacy.settings.value
+
+    private fun refreshAdultState() {
+        val a = adult
+        val ceiling = AdultPolicy.effectiveCeiling(global(), a?.settings, maxOffer)
+        _state.update {
+            it.copy(
+                intimacyMode = consent.mode,
+                adultForCharacter = a?.enabled == true,
+                offerCeiling = ceiling,
+                sceneCeiling = consent.envelope?.ceiling,
+            )
+        }
     }
 
-    /** Hebt den Modus per Bedienkette bis zur Beziehungsgrenze an; der Fingerabdruck gilt als Zustimmung. */
-    private fun escalateToCeiling() {
-        val ceiling = RelationshipRules.maxNearness(_state.value.relationship)
-        val target = IntimacyMode.LADDER.indexOf(ceiling)
-        if (IntimacyMode.LADDER.indexOf(consent.mode).let { it < 0 || it >= target }) return
-        val s = _state.value
-        if (consent.mode == IntimacyMode.NORMAL && target >= 1) consent.onUserAction(UserAction.EnableRomance)
-        if (target >= 2) consent.onUserAction(UserAction.GrantSensual(sceneId()))
-        if (target >= 3) consent.onUserAction(UserAction.GrantAdultIntimate(sceneId(), SceneParticipants(mapOf(s.characterName to s.characterAge))))
-        stoppedEarlier = false
+    /** Szene in der Datenbank abschließen (ohne Erinnerung). Läuft im Hintergrund. */
+    private fun closeSceneInDb(sceneId: String) {
+        container.appScope.launch { runCatching { database.use { it.adult.endScene(sceneId, null) } } }
     }
-
-    /** Nach einem Stopp: eigene Initiative in dieser Sitzung wieder erlauben. */
-    fun allowInitiativeAgain() {
-        initiativePausedByStop = false
-        stoppedEarlier = false
-        _state.update { it.copy(notice = "Sie darf wieder selbst anfangen.") }
-    }
-
-    fun initiativeAllowedNow(): Boolean = initiativeActive()
-
-    /** Wurde die eigene Initiative in dieser Sitzung durch einen Stopp angehalten? */
-    fun initiativePaused(): Boolean = initiativePausedByStop
 
     init {
         viewModelScope.launch {
             container.intimacy.settings.collect { st ->
                 consent.updateSettings(st)
                 _state.update { it.copy(romanceEnabled = st.romanceEnabled, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
+                refreshAdultState()
             }
         }
         viewModelScope.launch {
@@ -166,12 +176,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         stop()
         _state.update { it.copy(loading = true) }
         try {
+            consent.envelope?.let { closeSceneInDb(it.sceneId) }
             consent.startSession()
+            sceneStateText = ""
             var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
-                relationship = h.relationship.engine.current(id, container.intimacy.settings.value.romanceEnabled).display
+                val turn = h.relationship.engine.current(id, container.intimacy.settings.value.romanceEnabled)
+                relationship = turn.display
+                maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, container.intimacy.settings.value.romanceEnabled)
+                // Nach Neustart oder Figurwechsel läuft keine Szene mehr.
+                h.adult.scenes(id).filter { it.status != "ENDED" }.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
+                adult = AdultSession.load(h.adult, h.characterSettings, id)
                 Triple(c, m, m.filter { it.role == "ASSISTANT" }.mapNotNull { x -> h.style.ratingOf(x.messageId)?.let { x.messageId to it } }.toMap())
             }
             // Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet.
@@ -196,11 +213,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Alte Schleifen-Antworten (vor dem Schleifenschutz gespeichert) gekürzt laden.
                     val text = if (role == ChatRole.VERA) RepetitionDetector.loopCut(m.text)?.let { m.text.take(it) + " …" } ?: m.text else m.text
                     val intimacy = IntimacyMode.entries.firstOrNull { it.name == m.intimacy } ?: IntimacyMode.NORMAL
-                    UiMessage(m.messageId, role, text, rating = ratings[m.messageId], intimacy = intimacy)
+                    UiMessage(m.messageId, role, text, rating = ratings[m.messageId], intimacy = intimacy, sceneId = m.adultSceneId)
                 },
                 droppedFromContext = windowStart,
                 loading = false,
             )
+            refreshAdultState()
         } catch (t: Throwable) {
             _state.update { it.copy(loading = false, dbError = "Datenbank: ${t.message ?: t.javaClass.simpleName}") }
         }
@@ -214,9 +232,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun setScene(scene: String) {
         _state.update { it.copy(scene = scene) }
         // Zustimmung gilt nur für eine Szene: Szenenwechsel fällt auf Romantik zurück.
-        if (consent.mode == IntimacyMode.SENSUAL || consent.mode == IntimacyMode.ADULT_INTIMATE_TEXT) {
+        val env = consent.envelope
+        if (env != null || consent.mode == IntimacyMode.SENSUAL || consent.mode.isAdult) {
             consent.onUserAction(UserAction.ChangeScene(sceneId()))
-            _state.update { it.copy(intimacyMode = consent.mode, notice = "Neue Szene: Nähe ist wieder auf Romantik. Für mehr bitte neu zustimmen.") }
+            env?.let { closeSceneInDb(it.sceneId) }
+            _state.update { it.copy(intimacyMode = consent.mode, notice = "Neue Szene: Nähe ist wieder auf Romantik. Für mehr bitte eine neue Szene starten.") }
+            refreshAdultState()
         }
     }
 
@@ -227,51 +248,177 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun act(action: UserAction, okNotice: String? = null) {
         val d = consent.onUserAction(action)
         _state.update { it.copy(intimacyMode = consent.mode, notice = (d as? Decision.Rejected)?.reason ?: okNotice) }
+        refreshAdultState()
     }
 
-    /** Die Beziehung legt fest, was angeboten wird (App-Logik, nicht nur Oberfläche). */
-    private fun allowedByRelationship(target: IntimacyMode): Boolean {
-        val max = RelationshipRules.maxNearness(_state.value.relationship)
-        val ok = IntimacyMode.LADDER.indexOf(target) <= IntimacyMode.LADDER.indexOf(max)
-        if (!ok) _state.update { it.copy(notice = "Dafür kennt ihr euch noch nicht gut genug (Beziehung: ${it.relationship.stage.label}).") }
-        return ok
-    }
-
-    fun enableRomance() { if (allowedByRelationship(IntimacyMode.ROMANTIC)) act(UserAction.EnableRomance) }
-    fun grantSensual() { if (allowedByRelationship(IntimacyMode.SENSUAL)) act(UserAction.GrantSensual(sceneId())) }
-
-    /** Intimmodus für genau diese Szene. Alle Figuren brauchen ein eindeutiges Alter ab 18. */
-    fun grantIntimate(userRoleAge: Int?) {
-        if (!allowedByRelationship(IntimacyMode.ADULT_INTIMATE_TEXT)) return
-        if (!container.adultLock.isOpen()) {
-            _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }
+    /** Romantik ohne Szene (ein Tipp, wie bisher). Die Obergrenze kommt aus den Einstellungen und der Beziehungsart, nicht aus Punkten. */
+    fun enableRomance() {
+        if (maxOffer.rank < IntimacyMode.ROMANTIC.rank) {
+            _state.update { it.copy(notice = "Romantik passt gerade nicht zu eurer Beziehung (Beziehungsart oder offener Konflikt).") }
             return
         }
-        val s = _state.value
-        val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Gegenüber" to userRoleAge))
-        act(UserAction.GrantAdultIntimate(sceneId(), participants))
+        act(UserAction.EnableRomance)
     }
 
-    fun pause() { stop(); initiativePausedByStop = true; act(UserAction.Pause, "Pausiert. Du entscheidest, ob und wie es weitergeht.") }
+    /**
+     * Szenenrahmen starten (Entscheidung Patrick 2026-12-09, ADR-040): ein Tipp mit Obergrenze und Alter aller Beteiligten.
+     * Danach darf die Figur innerhalb dieser Grenze selbst weiterentwickeln.
+     */
+    fun startScene(ceiling: IntimacyMode, userRoleAge: Int?, setting: String) {
+        val s = _state.value
+        val a = adult
+        val conv = s.conversationId ?: return
+        val characterId = s.characterId ?: return
+        if (a?.enabled != true) { _state.update { it.copy(notice = "Der Erwachsenenbereich ist für ${s.characterName} aus (Profil → Geschützt).") }; return }
+        if (ceiling.isAdult && !container.adultLock.isOpen()) { _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }; return }
+        val cap = IntimacyMode.min(ceiling, s.offerCeiling)
+        if (cap.rank < IntimacyMode.ROMANTIC.rank) { _state.update { it.copy(notice = "Eine Szene ist gerade nicht möglich (Einstellungen oder Beziehung).") }; return }
+        if (AgeGuard.checkText(setting + " " + s.scene) is AgeGuard.Result.Hit) {
+            _state.update { it.copy(notice = "Die Szene startet nicht: Im Szenentext steht ein Hinweis auf eine nicht volljährige Figur.") }
+            return
+        }
+        val participants = SceneParticipants(mapOf(s.characterName to s.characterAge, "Ich" to userRoleAge))
+        if (!participants.allClearlyAdult) {
+            _state.update { it.copy(notice = "Eine Szene braucht ein Alter ab 18 für ${s.characterName} (Profil) und für deine Rolle.") }
+            return
+        }
+        val sceneId = "$conv:" + UUID.randomUUID()
+        val env = SceneEnvelope(sceneId, characterId.value, cap, participants, startedAt = System.currentTimeMillis())
+        val d = consent.onUserAction(UserAction.StartScene(env, IntimacyMode.ROMANTIC))
+        if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return }
+        a.onSuggestionAnswered(true)
+        sceneStateText = ""
+        stoppedEarlier = false
+        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Szene gestartet, höchstens „${ModelMarkers.nameOf(cap)}“. Stopp und Pause wirken immer sofort.") }
+        refreshAdultState()
+        container.appScope.launch {
+            runCatching { database.use { it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting) } }
+        }
+    }
 
-    /** „Stopp“-Knopf: bricht sofort ab, beendet die Szene, zurück ins normale Gespräch. */
+    /** Vorschlag der Figur ablehnen: in diesem Gespräch kein neuer Vorschlag. */
+    fun declineSuggestion() {
+        adult?.onSuggestionAnswered(false)
+        _state.update { it.copy(sceneSuggested = false) }
+    }
+
+    /** „Nur nach Rückfrage“-Thema für diese Szene erlauben. */
+    fun confirmAskFirst() {
+        val (id, label) = _state.value.askFirst ?: return
+        consent.confirmAskFirst(id)
+        _state.update { it.copy(askFirst = null, notice = "„$label“ ist für diese Szene in Ordnung.") }
+    }
+
+    /** Nach einer Pause im selben Rahmen weiter. */
+    fun continueScene() {
+        val env = consent.envelope ?: return
+        act(UserAction.ContinueScene(env.sceneId))
+        container.appScope.launch { runCatching { database.use { it.adult.updateScene(env.sceneId, "ACTIVE", consent.mode) } } }
+    }
+
+    /** Szene in Ruhe beenden: danach fragt die App „merken?“ und „aus dem Verlauf löschen?“. */
+    fun endScene() {
+        val env = consent.envelope ?: return
+        stop()
+        consent.onUserAction(UserAction.BackToNormal)
+        stoppedEarlier = true
+        _state.update {
+            it.copy(
+                sceneEnded = if (adult?.settings?.rememberDefault == "NEVER") null else env.sceneId,
+                messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
+            )
+        }
+        if (adult?.settings?.rememberDefault == "NEVER") closeSceneInDb(env.sceneId)
+        refreshAdultState()
+    }
+
+    /**
+     * Antwort auf „Szene merken? / aus dem Verlauf löschen?“. Merken erzeugt eine kurze, nicht explizite Zusammenfassung
+     * im getrennten Intimgedächtnis (Auftrag §9.3). Löschen entfernt die Nachrichten der Szene.
+     */
+    fun answerSceneEnd(remember: Boolean, deleteFromHistory: Boolean) {
+        val sceneId = _state.value.sceneEnded ?: return
+        val characterId = _state.value.characterId ?: return
+        val sceneMsgs = _state.value.messages.filter { it.sceneId == sceneId && !it.system && it.error == null && it.text.isNotBlank() }
+        _state.update { s -> s.copy(sceneEnded = null, messages = if (deleteFromHistory) s.messages.filterNot { it.sceneId == sceneId } else s.messages) }
+        val ageHit = adult?.ageGuardHit == true
+        container.appScope.launch {
+            val summary = if (remember && !ageHit && sceneMsgs.isNotEmpty() && engineReady()) summarizeScene(characterId, sceneMsgs) else null
+            runCatching {
+                database.use { h ->
+                    if (deleteFromHistory) {
+                        summary?.let { h.adult.addSceneMemory(characterId, null, it) }
+                        h.adult.deleteScene(sceneId)
+                    } else h.adult.endScene(sceneId, summary, sceneStateText)
+                }
+            }
+            if (remember && summary == null) _state.update { it.copy(notice = "Die Szene konnte nicht zusammengefasst werden (Modell nicht bereit).") }
+        }
+    }
+
+    private suspend fun summarizeScene(characterId: CharacterId, msgs: List<UiMessage>): String? = runCatching {
+        val character = container.characters.list.value.firstOrNull { it.id == characterId }
+        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+            PromptInput(
+                requestId = "scene-" + UUID.randomUUID(),
+                character = brief(character),
+                kind = ConversationKind.NORMAL,
+                history = msgs.takeLast(40).map { ChatMessage(it.role, it.text) },
+                userMessage = SCENE_SUMMARY_INSTRUCTION,
+            ),
+        )
+        val out = StringBuilder()
+        container.activeEngine.generate(built.request).collect { e ->
+            when (e) {
+                is GenerationEvent.Token -> out.append(e.text)
+                is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                else -> Unit
+            }
+        }
+        ModelMarkers.parse(HumanStyle.polish(out.toString())).text.trim().take(500).takeIf { it.length >= 20 }
+    }.getOrNull()
+
+    fun dismissSceneEnd() {
+        _state.value.sceneEnded?.let { closeSceneInDb(it) }
+        _state.update { it.copy(sceneEnded = null) }
+    }
+
+    fun pause() {
+        stop(); adult?.onStopped()
+        act(UserAction.Pause, "Pausiert. Du entscheidest, ob und wie es weitergeht.")
+        consent.envelope?.let { env -> container.appScope.launch { runCatching { database.use { it.adult.updateScene(env.sceneId, "PAUSED", IntimacyMode.PAUSED) } } } }
+    }
+
+    /** „Stopp“-Knopf: bricht sofort ab, beendet die Szene, zurück ins normale Gespräch. Danach keine Rückfrage. */
     fun stopScene() {
         stop()
+        val env = consent.envelope
         consent.onUserAction(UserAction.Stop)
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
-        initiativePausedByStop = true
+        adult?.onStopped()
+        env?.let { closeSceneInDb(it.sceneId) }
         _state.update {
             it.copy(
                 intimacyMode = consent.mode,
                 notice = null,
+                sceneSuggested = false,
+                askFirst = null,
                 messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
             )
         }
+        refreshAdultState()
     }
 
-    fun backToNormal() { initiativePausedByStop = true; act(UserAction.BackToNormal); if (stoppedEarlierCandidate()) stoppedEarlier = true }
+    fun backToNormal() {
+        adult?.onStopped()
+        consent.envelope?.let { closeSceneInDb(it.sceneId) }
+        act(UserAction.BackToNormal)
+        if (stoppedEarlierCandidate()) stoppedEarlier = true
+    }
     fun resumeRomance() = act(UserAction.Resume(IntimacyMode.ROMANTIC))
+
     /** Persönlichkeit plus Steckbrief (Alter, Aussehen, Herkunft, Beruf, Hobbys, wie ihr euch kennt). */
     private fun brief(c: de.vera.memory.CharacterRecord?): CharacterBrief {
         c ?: return PromptBuilder.VERA_DEFAULT
@@ -281,7 +428,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
-    private fun stoppedEarlierCandidate() = _state.value.messages.any { it.intimacy == IntimacyMode.SENSUAL || it.intimacy == IntimacyMode.ADULT_INTIMATE_TEXT }
+    private fun stoppedEarlierCandidate() = _state.value.messages.any { it.intimacy == IntimacyMode.SENSUAL || it.intimacy.isAdult }
 
     // ---------------------------------------------------------------- Beziehung
 
@@ -341,6 +488,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
         windowStart = 0
         stoppedEarlier = false
+        consent.envelope?.let { closeSceneInDb(it.sceneId) }
         consent.startSession()
         val characterId = _state.value.characterId
         val romance = container.intimacy.settings.value.romanceEnabled
@@ -497,31 +645,48 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         container.proactive.noteUserMessage()
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
-        val interrupted = modeBefore.isEscalated && consent.onUserText(trimmed) is InputDecision.Interrupted
-        if (!interrupted && modeBefore.isEscalated) {
-            val blocked = consent.blockedTopicsIn(trimmed)
-            if (blocked.isNotEmpty()) {
-                _state.update { it.copy(notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
-                return
-            }
+        val envBefore = consent.envelope
+        val interrupted = (modeBefore.isEscalated || envBefore != null) && consent.onUserText(trimmed) is InputDecision.Interrupted
+        if (interrupted) {
+            adult?.onStopped()
+            envBefore?.let { closeSceneInDb(it.sceneId) }
         }
-        if (interrupted) initiativePausedByStop = true
-        val initiative = !interrupted && initiativeActive()
-        if (initiative) {
-            escalateToCeiling()
-            if (!modeBefore.isEscalated && consent.mode.isEscalated) {
+        var askFirst: Pair<String, String>? = null
+        if (!interrupted) {
+            if (modeBefore.isEscalated) {
                 val blocked = consent.blockedTopicsIn(trimmed)
                 if (blocked.isNotEmpty()) {
-                    _state.update { it.copy(intimacyMode = consent.mode, notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
+                    _state.update { it.copy(notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
                     return
                 }
             }
+            when (val pre = adult?.beforeModel(trimmed, consent, global())) {
+                is AdultSession.Pre.Blocked -> {
+                    _state.update { it.copy(notice = "„${pre.label}“ ist für ${s.characterName} ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
+                    return
+                }
+                is AdultSession.Pre.AgeStop -> {
+                    consent.forceStop()
+                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+                    envBefore?.let { closeSceneInDb(it.sceneId) }
+                    stoppedEarlier = true
+                    _state.update { it.copy(notice = "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.") }
+                    refreshAdultState()
+                }
+                is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
+                null -> Unit
+            }
         }
         val mode = consent.mode
-        val modeInstructions = ModeInstructions.forTurn(mode, stoppedEarlier, initiativeAllowed = initiative)
-        _state.update { it.copy(intimacyMode = mode) }
+        val env = consent.envelope
+        _state.update { it.copy(intimacyMode = mode, askFirst = askFirst ?: it.askFirst.takeIf { _ -> env != null }, sceneSuggested = false) }
 
-        val fullHistory = s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }.map { ChatMessage(it.role, it.text) }
+        // Intime Nachrichten kommen nur innerhalb ihrer laufenden Szene in den Prompt (E3, ADR-040).
+        val fullHistory = HistoryFilter.apply(
+            s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }
+                .map { HistoryFilter.Entry(ChatMessage(it.role, it.text), it.intimacy, it.sceneId) },
+            env,
+        ) { ChatMessage(ChatRole.USER, HistoryFilter.GAP_NOTE) }
         if (windowStart > fullHistory.size) windowStart = 0
         val history = fullHistory.drop(windowStart)
         val requestId = UUID.randomUUID().toString()
@@ -529,22 +694,26 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val answerId = UUID.randomUUID().toString()
         _state.update {
             it.copy(
-                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed, intimacy = modeBefore) +
-                    UiMessage(answerId, ChatRole.VERA, "", streaming = true, intimacy = mode),
+                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed, intimacy = modeBefore, sceneId = envBefore?.sceneId) +
+                    UiMessage(answerId, ChatRole.VERA, "", streaming = true, intimacy = mode, sceneId = env?.sceneId),
                 generating = true,
             )
         }
         currentRequestId = requestId
         val engine = container.activeEngine
+        var initiativeOffered = false
+        var answerMode = mode
         job = viewModelScope.launch {
             try {
+                var protectedLines: List<String> = emptyList()
+                var modeInstructions: List<String> = emptyList()
                 var relationshipLines: List<String> = emptyList()
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
-                    h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
+                    h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name, envBefore?.sceneId)
                     val notes = mutableListOf<String>()
                     // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
                     if (s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
@@ -565,9 +734,28 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         romanceAllowed = container.intimacy.settings.value.romanceEnabled,
                         personalNoted = notes.any { it.startsWith("Gemerkt") },
                         intimateScene = modeBefore.isEscalated || mode.isEscalated,
-                        sceneId = sceneId(),
+                        sceneId = consent.envelope?.sceneId ?: sceneId(),
                     )
                     val rel = bond.display
+                    maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, container.intimacy.settings.value.romanceEnabled)
+                    // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
+                    val a = adult
+                    val plan = a?.plan(
+                        consent, global(), s.characterAge, container.adultLock.isOpen(), consent.envelope?.sceneId, maxOffer,
+                        sceneSetting = s.scene, sceneState = sceneStateText,
+                        memories = if (consent.envelope != null) h.adult.relevantSceneMemories(characterId, trimmed) else emptyList(),
+                    )
+                    if (plan != null && consent.envelope != null && plan.policy !is de.vera.relationship.consent.AdultPolicy.Result.Allowed) {
+                        // Bedingung weggefallen (z. B. Sperre, Einstellung, Beziehung): Szene sofort beenden.
+                        consent.envelope?.let { closeSceneInDb(it.sceneId) }
+                        consent.forceStop()
+                        consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+                    }
+                    protectedLines = plan?.protectedLines.orEmpty()
+                    initiativeOffered = plan?.initiativeLines?.isNotEmpty() == true
+                    answerMode = consent.mode
+                    modeInstructions = if (consent.envelope != null && protectedLines.isNotEmpty()) emptyList()
+                    else ModeInstructions.forTurn(consent.mode, stoppedEarlier) + plan?.initiativeLines.orEmpty()
                     val nowMs = System.currentTimeMillis()
                     val mood = h.mood.update(characterId) {
                         MoodRules.onUserMessage(
@@ -614,23 +802,42 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         styleHints = memory.third,
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
+                        protectedLines = protectedLines,
                     ),
                 )
+                _state.update { it.copy(intimacyMode = consent.mode) }
                 windowStart += built.droppedMessages
                 _state.update { it.copy(droppedFromContext = windowStart) }
                 saveConversation()
 
                 // 3. Antwort streamen.
+                val raw = StringBuilder()
                 engine.generate(built.request).collect { event ->
                     when (event) {
-                        is GenerationEvent.Token -> updateMessage(answerId) { it.copy(text = it.text + event.text) }
-                        is GenerationEvent.Done -> updateMessage(answerId) { m ->
-                            // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
-                            var text = HumanStyle.polish(m.text)
-                            if (modeBefore.isEscalated && consent.blockedTopicsIn(text).isNotEmpty()) {
-                                text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
+                        is GenerationEvent.Token -> {
+                            raw.append(event.text)
+                            val shown = adult?.displayText(raw.toString()) ?: raw.toString()
+                            updateMessage(answerId) { it.copy(text = shown) }
+                        }
+                        is GenerationEvent.Done -> {
+                            val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
+                            if (post != null) {
+                                answerMode = post.mode
+                                if (post.ageStop) {
+                                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+                                    stoppedEarlier = true
+                                    _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
+                                }
+                                if (post.suggestsScene) _state.update { it.copy(sceneSuggested = true) }
                             }
-                            m.copy(streaming = false, stats = event.stats, text = text)
+                            updateMessage(answerId) { m ->
+                                // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
+                                var text = if (post?.hidden == true) post.text else HumanStyle.polish(post?.text ?: raw.toString())
+                                if (post?.hidden != true && (modeBefore.isEscalated || answerMode.isEscalated) && consent.blockedTopicsIn(text).isNotEmpty()) {
+                                    text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
+                                }
+                                m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
+                            }
                         }
                         is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
                         is GenerationEvent.Truncate -> updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
@@ -648,14 +855,21 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     stoppedEarlier = true
                 }
                 _state.update { it.copy(generating = false, intimacyMode = consent.mode) }
+                refreshAdultState()
                 currentRequestId = null
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.state.value.autoRead && container.voice.hasVoice()) {
-                    container.voice.speak(answerId, answer.text, mode.name)
+                    container.voice.speak(answerId, answer.text, answer.intimacy.name)
                 }
                 if (answer != null && answer.error == null && answer.text.isNotBlank()) {
-                    container.appScope.launch { database.use { it.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, mode.name) } }
+                    val sc = answer.sceneId
+                    container.appScope.launch {
+                        database.use { h ->
+                            h.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, answer.intimacy.name, sc)
+                            if (sc != null && consent.envelope?.sceneId == sc) runCatching { h.adult.updateScene(sc, "ACTIVE", answer.intimacy) }
+                        }
+                    }
                 }
             }
         }
@@ -692,3 +906,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 /** Stil aus dem Charaktereditor 2.0 in die Form des PromptBuilders bringen. */
 private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(): de.vera.ai.prompt.CharacterStyle =
     if (this == null) de.vera.ai.prompt.CharacterStyle() else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length)
+
+/** Auftrag an das Modell für „Szene merken“ (Auftrag §9.3): kurz, ohne explizite Einzelheiten. */
+private const val SCENE_SUMMARY_INSTRUCTION =
+    "Fasse die Szene oben für dein Gedächtnis in zwei bis drei kurzen Sätzen zusammen: Ort, Stimmung, was euch wichtig war. " +
+        "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, in der Ich-Form, ohne Markierungen."

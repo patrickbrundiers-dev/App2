@@ -65,6 +65,7 @@ import de.vera.relationship.consent.IntimacyMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.remember
@@ -405,89 +406,134 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
     val unlocked by lock.unlocked.collectAsState()
     val lockOn by lock.enabled.collectAsState()
     val activity = androidx.activity.compose.LocalActivity.current
-    var askIntimate by remember { mutableStateOf(false) }
+    var askScene by remember { mutableStateOf(false) }
     val mode = state.intimacyMode
-    // Die Beziehung legt fest, was angeboten wird (docs/BEZIEHUNGSSYSTEM.md §3).
-    val max = de.vera.relationship.state.RelationshipRules.maxNearness(state.relationship)
-    fun allowed(m: IntimacyMode) = IntimacyMode.LADDER.indexOf(m) <= IntimacyMode.LADDER.indexOf(max)
-    // ADR-031: entsperrt und alles erlaubt → keine Stufen-Knöpfe, nur Stopp/Pause und ggf. „wieder erlauben“.
-    val initiative = unlocked && vm.initiativeAllowedNow()
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Nähe: " + when (mode) {
-                IntimacyMode.NORMAL -> "normal"
-                IntimacyMode.ROMANTIC -> "romantisch"
-                IntimacyMode.SENSUAL -> "sinnlich"
-                IntimacyMode.EROTIC_ADULT -> "erotisch"
-                IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"
-                IntimacyMode.PAUSED -> "pausiert"
-                IntimacyMode.STOPPED -> "beendet"
-            },
-            style = MaterialTheme.typography.labelMedium,
-        )
-        if (initiative && mode != IntimacyMode.PAUSED && mode != IntimacyMode.STOPPED) {
-            Text("· entsperrt bis „${max.let { m -> when (m) { IntimacyMode.ROMANTIC -> "romantisch"; IntimacyMode.SENSUAL -> "sinnlich"; IntimacyMode.EROTIC_ADULT -> "erotisch"; IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"; else -> "normal" } }}“", style = MaterialTheme.typography.labelSmall)
-            if (mode.isEscalated) {
-                Button(onClick = vm::stopScene) { Text("Stopp") }
-                AssistChip(onClick = vm::pause, label = { Text("Pause") })
-            }
-        } else {
-        if (unlocked && state.adultEnabled && vm.initiativePaused() && mode == IntimacyMode.NORMAL && (state.characterAge ?: 0) >= 18) {
-            AssistChip(onClick = vm::allowInitiativeAgain, label = { Text("Nähe wieder erlauben") })
-        }
-        when (mode) {
-            IntimacyMode.NORMAL -> if (allowed(IntimacyMode.ROMANTIC)) AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
-                else Text("(Romantik ab „Enge Freunde“)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IntimacyMode.ROMANTIC -> {
-                if (allowed(IntimacyMode.SENSUAL)) AssistChip(onClick = vm::grantSensual, label = { Text("Sinnlich (diese Szene)") })
-                AssistChip(onClick = vm::backToNormal, label = { Text("Normal") })
-            }
-            IntimacyMode.SENSUAL -> {
-                if (state.adultEnabled && allowed(IntimacyMode.ADULT_INTIMATE_TEXT)) {
-                    if (lockOn && !unlocked) AssistChip(onClick = { activity?.let { a -> lock.authenticate(a) { } } }, label = { Text("18+ entsperren") })
-                    else AssistChip(onClick = { askIntimate = true }, label = { Text("Intim (diese Szene) …") })
+    val inScene = state.sceneCeiling != null
+    fun name(m: IntimacyMode) = de.vera.relationship.consent.ModelMarkers.nameOf(m)
+    // Szene nur, wenn Figur, Einstellungen und Beziehung mehr als Romantik erlauben (ADR-040).
+    val sceneOffer = state.adultForCharacter && state.offerCeiling.rank >= IntimacyMode.ROMANTIC.rank
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Nähe: " + when (mode) {
+                    IntimacyMode.PAUSED -> "pausiert"
+                    IntimacyMode.STOPPED -> "beendet"
+                    else -> name(mode)
+                } + (state.sceneCeiling?.let { " · Szene bis „${name(it)}“" } ?: ""),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            when {
+                inScene && mode == IntimacyMode.PAUSED -> {
+                    AssistChip(onClick = vm::continueScene, label = { Text("Weiter") })
+                    AssistChip(onClick = vm::endScene, label = { Text("Szene beenden") })
+                    Button(onClick = vm::stopScene) { Text("Stopp") }
                 }
-                AssistChip(onClick = vm::stopScene, label = { Text("Stopp") })
-            }
-            IntimacyMode.EROTIC_ADULT, IntimacyMode.ADULT_INTIMATE_TEXT -> {
-                Button(onClick = vm::stopScene) { Text("Stopp") }
-                AssistChip(onClick = vm::pause, label = { Text("Pause") })
-            }
-            IntimacyMode.PAUSED, IntimacyMode.STOPPED -> {
-                AssistChip(onClick = vm::backToNormal, label = { Text("Normal weiter") })
-                AssistChip(onClick = vm::resumeRomance, label = { Text("Romantisch weiter") })
+                inScene -> {
+                    Button(onClick = vm::stopScene) { Text("Stopp") }
+                    AssistChip(onClick = vm::pause, label = { Text("Pause") })
+                    AssistChip(onClick = vm::endScene, label = { Text("Szene beenden") })
+                }
+                mode == IntimacyMode.PAUSED || mode == IntimacyMode.STOPPED -> {
+                    AssistChip(onClick = vm::backToNormal, label = { Text("Normal weiter") })
+                    AssistChip(onClick = vm::resumeRomance, label = { Text("Romantisch weiter") })
+                }
+                else -> {
+                    if (sceneOffer) {
+                        if (state.offerCeiling.isAdult && lockOn && !unlocked) {
+                            AssistChip(onClick = { activity?.let { a -> lock.authenticate(a) { } } }, label = { Text("18+ entsperren") })
+                        }
+                        AssistChip(
+                            onClick = { askScene = true },
+                            label = { Text(if (state.sceneSuggested) "Szene starten? ✨" else "Szene starten …") },
+                        )
+                        if (state.sceneSuggested) AssistChip(onClick = vm::declineSuggestion, label = { Text("Lieber nicht") })
+                    }
+                    if (mode == IntimacyMode.NORMAL) AssistChip(onClick = vm::enableRomance, label = { Text("Romantik") })
+                    if (mode == IntimacyMode.ROMANTIC || mode == IntimacyMode.SENSUAL) AssistChip(onClick = vm::backToNormal, label = { Text("Normal") })
+                }
             }
         }
+        state.askFirst?.let { (_, label) ->
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("„$label“ nur nach Rückfrage.", style = MaterialTheme.typography.labelSmall)
+                AssistChip(onClick = vm::confirmAskFirst, label = { Text("Für diese Szene ok") })
+            }
         }
     }
-    if (askIntimate) {
-        var age by remember { mutableStateOf("") }
-        var confirmed by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { askIntimate = false },
-            title = { Text("Intimmodus für diese Szene") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nur Text, nur zwischen erwachsenen, fiktiven Figuren, nur für diese Szene. „Stopp“, „Nein“ oder „Pause“ beenden sofort. Nach einem Neustart ist alles wieder normal.")
-                    Text("${state.characterName}: " + (state.characterAge?.let { "$it Jahre" } ?: "kein Alter im Profil, der Modus startet nicht"))
-                    OutlinedTextField(
-                        age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Alter deiner Rolle") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
+    if (askScene) SceneStartDialog(state, unlocked || !lockOn, onDismiss = { askScene = false }) { ceiling, age, setting ->
+        askScene = false
+        vm.startScene(ceiling, age, setting)
+    }
+    state.sceneEnded?.let { SceneEndDialog(onAnswer = vm::answerSceneEnd, onDismiss = vm::dismissSceneEnd) }
+}
+
+/** Szenenrahmen festlegen (Entscheidung E1): Obergrenze, Ort/Stimmung, Alter der eigenen Rolle. */
+@Composable
+private fun SceneStartDialog(state: ChatUiState, unlocked: Boolean, onDismiss: () -> Unit, onStart: (IntimacyMode, Int?, String) -> Unit) {
+    val options = IntimacyMode.LADDER.filter { it.rank >= IntimacyMode.ROMANTIC.rank && it.rank <= state.offerCeiling.rank && (unlocked || !it.isAdult) }
+    var ceiling by remember { mutableStateOf(options.lastOrNull() ?: IntimacyMode.ROMANTIC) }
+    var age by remember { mutableStateOf("") }
+    var setting by remember { mutableStateOf("") }
+    var confirmed by remember { mutableStateOf(false) }
+    val ageOk = (age.toIntOrNull() ?: 0) >= 18
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Szene mit ${state.characterName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Die Szene beginnt romantisch. ${state.characterName} darf sie selbst langsam weiterführen, aber nie über die Grenze, die du hier wählst. „Stopp“, „Nein“ oder „Pause“ wirken sofort.")
+                Text("Höchstens bis:", style = MaterialTheme.typography.labelMedium)
+                options.forEach { m ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(confirmed, { confirmed = it })
-                        Text("Alle Figuren in dieser Szene sind erwachsen und fiktiv.")
+                        RadioButton(selected = ceiling == m, onClick = { ceiling = m })
+                        Text(de.vera.relationship.consent.ModelMarkers.nameOf(m))
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = confirmed && age.isNotBlank(), onClick = { askIntimate = false; vm.grantIntimate(age.toIntOrNull()) }) { Text("Zustimmen") }
-            },
-            dismissButton = { TextButton(onClick = { askIntimate = false }) { Text("Abbrechen") } },
-        )
-    }
+                if (!unlocked && state.offerCeiling.isAdult) Text("Für „erotisch“ und „explizit“ zuerst 18+ entsperren.", style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(setting, { setting = it.take(300) }, label = { Text("Ort und Stimmung (freiwillig)") })
+                Text("${state.characterName}: " + (state.characterAge?.let { "$it Jahre" } ?: "kein Alter im Profil, die Szene startet nicht"))
+                OutlinedTextField(
+                    age, { age = it.filter(Char::isDigit).take(3) }, label = { Text("Alter deiner Rolle") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(confirmed, { confirmed = it })
+                    Text("Alle Figuren in dieser Szene sind erwachsen und fiktiv.")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = confirmed && ageOk && options.isNotEmpty(), onClick = { onStart(ceiling, age.toIntOrNull(), setting.trim()) }) { Text("Szene starten") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+/** Frage am Szenenende (Entscheidung E3): merken (kurz, ohne Details) und/oder aus dem Verlauf löschen. */
+@Composable
+private fun SceneEndDialog(onAnswer: (Boolean, Boolean) -> Unit, onDismiss: () -> Unit) {
+    var keep by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Szene beendet") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(keep, { keep = it })
+                    Text("Szene merken (kurze Zusammenfassung ohne Details, nur im geschützten Bereich)")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(delete, { delete = it })
+                    Text("Nachrichten der Szene aus dem Verlauf löschen")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAnswer(keep, delete) }) { Text("Fertig") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Nichts davon") } },
+    )
 }

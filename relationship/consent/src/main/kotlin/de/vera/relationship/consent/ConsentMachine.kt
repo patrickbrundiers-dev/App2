@@ -193,6 +193,11 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         return mode
     }
 
+    /** „Nur nach Rückfrage“-Thema für die laufende Szene bestätigt (Tipp des Nutzers). */
+    fun confirmAskFirst(itemId: String) {
+        envelope = envelope?.let { it.copy(confirmedAskFirst = it.confirmedAskFirst + itemId) }
+    }
+
     /** Altersprüfung oder harte Sicherheitsregel hat angeschlagen: Szene sofort beenden, zurück ins normale Gespräch. */
     fun forceStop() {
         envelope = null
