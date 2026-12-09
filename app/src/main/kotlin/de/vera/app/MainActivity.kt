@@ -197,6 +197,7 @@ private fun VeraRoot(container: AppContainer) {
                     onBack = { nav.back() },
                     onChat = { openChat(d.id) },
                     onSettings = { nav.push(Dest.Edit(d.id)) },
+                    onRelationshipChanged = { r -> if (d.id == activeId) chatVm.showRelationship(r) },
                 )
                 is Dest.Edit -> CharacterEditScreen(
                     container, d.id, onDone = { nav.back() },

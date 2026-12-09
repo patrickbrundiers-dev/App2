@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import de.vera.app.AppContainer
 import de.vera.app.data.Directory
-import de.vera.app.settings.RelationshipProgress
+import de.vera.app.settings.RelationshipOverview
 import de.vera.app.ui.VeraAvatar
 import de.vera.character.Category
 import de.vera.character.CharacterIndex
@@ -68,6 +68,7 @@ fun CharacterDetailScreen(
     onBack: () -> Unit,
     onChat: () -> Unit,
     onSettings: () -> Unit,
+    onRelationshipChanged: (RelationshipState) -> Unit = {},
 ) {
     val list by container.characters.list.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
@@ -142,8 +143,11 @@ fun CharacterDetailScreen(
                 p.hobbies.takeIf { it.isNotBlank() }?.let { "Hobbys: $it" },
             ))
             Section("So spricht sie", listOf(CharacterIndex.labels(settings, Category.COMMUNICATION).joinToString(", ")).filter { it.isNotBlank() })
-            relationship?.let { r ->
-                SectionCard("Ihr zwei") { RelationshipProgress(r, romance) }
+            if (relationship != null) {
+                // Beziehungsübersicht aus Beziehungssystem 2.0 Phase 5 (ADR-043): Worte, Geschichte, Vorschläge; Werte nur auf Wunsch.
+                SectionCard("Ihr zwei") {
+                    RelationshipOverview(container, id, romance, record.name, onChanged = { r -> relationship = r; onRelationshipChanged(r) })
+                }
             }
             Box(Modifier.padding(bottom = 8.dp))
         }
