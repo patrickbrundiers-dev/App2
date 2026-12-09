@@ -105,3 +105,27 @@ class RelationshipEngineTest {
         db.close()
     }
 }
+
+/** Phase 5: Daten für die Übersicht und Korrektur aus der Oberfläche. */
+class RelationshipOverviewTest {
+    private val id = CharacterId("v")
+
+    @Test fun overviewListsAndCorrects() {
+        val db = JdbcDb()
+        Schema.migrate(db)
+        ChatRepository(db).upsertCharacter(CharacterRecord(id, "VERA", "x", null, null, 27, 0))
+        var now = 1_765_000_000_000L
+        val e = RelationshipEngine(db, RelationshipRepository(db) { now }, { now }, ZoneOffset.UTC)
+        e.sharedExperience(id, "Kino", true)
+        now += 60_000
+        e.onUserMessage(id, "c", "m1", "Ich verspreche dir, morgen erzähle ich mehr", true, today = LocalDate.of(2026, 12, 9))
+        val o = e.overview(id, true)
+        assertEquals(listOf("Kino"), o.timeline.filter { it.type.name == "SHARED_EXPERIENCE" }.map { it.description })
+        assertEquals(1, o.promises.size)
+        val kino = o.timeline.first { it.description == "Kino" }
+        e.correct(id, kino.id, delete = false, romanceAllowed = true)
+        assertTrue(e.overview(id, true).timeline.none { it.id == kino.id })
+        assertEquals(Dimension.SHARED_HISTORY.start, e.overview(id, true).model.dims[Dimension.SHARED_HISTORY])
+        db.close()
+    }
+}

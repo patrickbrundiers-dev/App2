@@ -9,6 +9,11 @@
 - Intime Nachrichten kommen außerhalb ihrer Szene nicht mehr in den Prompt. Sicherungen brauchen ein Passwort, sobald es 18+-Daten gibt.
 - Vor jedem Datenbank-Update legt die App eine Kopie an.
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 5: neue Übersicht (ADR-043)
+- Beziehung in Worten (Phase und Art). Zahlen nur mit „Werte anzeigen“.
+- Eure gemeinsame Geschichte als Liste, mit „Stimmt nicht“ und „Löschen“. Vorschläge der Figur bestätigst oder verwirfst du dort.
+- Kein Fortschrittsbalken mehr in der Chat-Kopfzeile.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 4: im Chat aktiv (ADR-042)
 - Die Beziehung wächst jetzt nur noch durch erkannte Ereignisse in deinen Nachrichten: Persönliches, ehrliche Gespräche, Versprechen, respektvoller Widerspruch, Versöhnung. Nette Worte und 👍 allein ändern nichts, und Pausen kosten nichts.
 - Streit wird in Schritten geklärt. Ein „Sorry“ reicht nicht, erst eine gemeinsame Lösung schließt den Konflikt.

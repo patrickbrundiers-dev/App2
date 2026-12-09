@@ -147,15 +147,12 @@ fun ChatScreen(
             }
             Text(state.characterName, style = if (empty) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
             var showRelationship by remember { mutableStateOf(false) }
-            val progress = de.vera.relationship.state.RelationshipRules.progress(state.relationship, state.romanceEnabled)
             Column(
                 Modifier.clickable { showRelationship = true }.padding(horizontal = 48.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // W1 (ADR-043): in der Kopfzeile nur Worte, kein Fortschrittsbalken.
                 Text("Beziehung: ${state.relationship.stage.label} · Stimmung: ${state.mood.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                if (progress.next != null) {
-                    androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(4.dp))
-                }
             }
             if (showRelationship) {
                 androidx.compose.material3.AlertDialog(
@@ -163,7 +160,9 @@ fun ChatScreen(
                     title = { Text("Beziehung mit ${state.characterName}") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            de.vera.app.settings.RelationshipProgress(state.relationship, state.romanceEnabled)
+                            state.characterId?.let { cid ->
+                                de.vera.app.settings.RelationshipOverview(container, cid, state.romanceEnabled, state.characterName, onChanged = vm::showRelationship)
+                            }
                         }
                     },
                     confirmButton = { TextButton(onClick = { showRelationship = false }) { Text("Schließen") } },
