@@ -26,6 +26,8 @@ object Opening {
         val style: String?,
         /** Nur beim allerersten Gespräch zeigen. */
         val onlyFirst: Boolean,
+        /** Welche Variante (1–3); wird gemerkt, damit „zufällig“ nicht zweimal dieselbe nimmt. */
+        val variant: Int = 1,
     ) {
         /** Wird überhaupt etwas eingefügt? */
         val isEmpty: Boolean get() = scene == null && message == null && mode == Mode.FIXED
@@ -38,15 +40,36 @@ object Opening {
     fun intro(s: CharacterSettings, characterName: String, userName: String?): Intro? =
         s.single("einstieg.intro")?.let { Intro(s.single("einstieg.intro_titel")?.let { t -> resolve(t, characterName, userName) }, resolve(it, characterName, userName)) }
 
+    /** Eine Einstiegsvariante (1 = Grundeinstieg, 2 und 3 = weitere). */
+    data class Variant(val number: Int, val title: String?, val scene: String?, val message: String?)
+
+    /** Aktive Varianten mit Inhalt. Variante 1 ist immer dabei, wenn sie Inhalt hat. */
+    fun variants(s: CharacterSettings): List<Variant> = buildList {
+        add(Variant(1, s.single("einstieg.titel"), s.single("einstieg.szene"), s.single("einstieg.nachricht")))
+        for (n in 2..3) if (s.single("einstieg.v$n.aktiv") != "aus") add(Variant(n, s.single("einstieg.v$n.titel"), s.single("einstieg.v$n.szene"), s.single("einstieg.v$n.nachricht")))
+    }.filter { it.scene != null || it.message != null }
+
+    /**
+     * Welche Variante diesmal kommt: „immer dieser“ = Variante 1 (sonst die erste mit Inhalt); „zufällig“ = nie dieselbe wie
+     * [last], wenn es mehrere gibt. [random] liefert eine Zahl in 0 until n.
+     */
+    fun choose(s: CharacterSettings, last: Int?, random: (Int) -> Int): Variant? {
+        val all = variants(s)
+        if (all.isEmpty()) return null
+        if (s.single("einstieg.auswahl") != "zufall" || all.size == 1) return all.first()
+        val pool = all.filter { it.number != last }.ifEmpty { all }
+        return pool[random(pool.size).coerceIn(0, pool.size - 1)]
+    }
+
     /** Was beim Start eines leeren Gesprächs eingefügt wird. null = kein Einstieg eingerichtet. */
-    fun plan(s: CharacterSettings, characterName: String, userName: String?): Plan? {
+    fun plan(s: CharacterSettings, characterName: String, userName: String?, variant: Variant? = variants(s).firstOrNull()): Plan? {
         val sceneOn = s.single("einstieg.szene_an") != "aus"
         val messageOn = s.single("einstieg.nachricht_an") != "aus"
-        val scene = s.single("einstieg.szene")?.takeIf { sceneOn }?.let { narration(resolve(it, characterName, userName)) }?.takeIf { it.isNotBlank() }
-        val message = s.single("einstieg.nachricht")?.takeIf { messageOn }?.let { resolve(it, characterName, userName) }?.takeIf { it.isNotBlank() }
+        val scene = variant?.scene?.takeIf { sceneOn }?.let { narration(resolve(it, characterName, userName)) }?.takeIf { it.isNotBlank() }
+        val message = variant?.message?.takeIf { messageOn }?.let { resolve(it, characterName, userName) }?.takeIf { it.isNotBlank() }
         val mode = if (messageOn && s.single("einstieg.modus") == "ki") Mode.GENERATED else Mode.FIXED
         val style = s.single("einstieg.stil")?.let { Catalog.find("einstieg.stil")!!.option(it)?.prompt }
-        val plan = Plan(scene, message, s.single("einstieg.szene_position") != "nach", mode, style, s.single("einstieg.wiederholen") == "einmal")
+        val plan = Plan(scene, message, s.single("einstieg.szene_position") != "nach", mode, style, s.single("einstieg.wiederholen") == "einmal", variant?.number ?: 1)
         return plan.takeIf { !it.isEmpty }
     }
 
@@ -100,7 +123,7 @@ object Opening {
      * Hinweis. [romanceAllowed] = für diese Figur und global erlaubt; [knownBefore] = ihr kennt euch laut Beziehung/Steckbrief.
      */
     fun hints(s: CharacterSettings, romanceAllowed: Boolean, knownBefore: Boolean): List<Hint> {
-        val texts = listOfNotNull(s.single("einstieg.szene"), s.single("einstieg.nachricht"), s.single("einstieg.intro")).joinToString("\n")
+        val texts = (listOfNotNull(s.single("einstieg.intro")) + variants(s).flatMap { listOfNotNull(it.scene, it.message) }).joinToString("\n")
         if (texts.isBlank()) return emptyList()
         return buildList {
             if (INTIMATE.containsMatchIn(texts)) add(Hint(Level.WARNING, "Der Einstieg klingt intim. Er bleibt immer im normalen Gespräch und schaltet nichts frei; Intimes gehört in den Erwachsenenbereich."))

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -69,6 +70,7 @@ fun OpeningSection(
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     CategorySection(Category.OPENING, settings, onChange, initiallyOpen = true)
+    CategorySection(Category.OPENING_VARIANTS, settings, onChange, initiallyOpen = false)
     val hints = remember(settings, romanceAllowed, knownBefore) {
         Opening.hints(settings, romanceAllowed && FigureSwitches.romance(settings), knownBefore)
     }
@@ -80,7 +82,10 @@ fun OpeningSection(
         )
     }
 
-    val plan = remember(settings, name, userAddress) { Opening.plan(settings, name.ifBlank { "Sie" }, userAddress) }
+    val variants = remember(settings) { Opening.variants(settings) }
+    var shown by remember { mutableStateOf(1) }
+    val variant = variants.firstOrNull { it.number == shown } ?: variants.firstOrNull()
+    val plan = remember(settings, name, userAddress, variant) { Opening.plan(settings, name.ifBlank { "Sie" }, userAddress, variant) }
     val engine = container.activeEngine
     val engineState by engine.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -103,6 +108,14 @@ fun OpeningSection(
     if (plan == null) {
         Text("Noch kein Einstieg: Das Gespräch beginnt leer, du schreibst zuerst.", style = MaterialTheme.typography.bodySmall)
         return
+    }
+    if (variants.size > 1) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            variants.forEach { v ->
+                FilterChip(selected = v.number == variant?.number, onClick = { shown = v.number; generated = null },
+                    label = { Text(v.title?.takeIf { it.isNotBlank() } ?: "Einstieg ${v.number}") })
+            }
+        }
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

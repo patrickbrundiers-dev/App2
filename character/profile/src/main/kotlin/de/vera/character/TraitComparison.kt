@@ -10,7 +10,7 @@ object TraitComparison {
     data class Variant(val label: String, val settings: CharacterSettings)
 
     /** Kategorien ohne Wirkung auf die Antwort (Schalter in der App, reine Anzeige) sind nicht testbar. */
-    private val NOT_TESTABLE = setOf(Category.MEMORY_SWITCHES, Category.NOTIFY, Category.PUBLIC, Category.OPENING)
+    private val NOT_TESTABLE = setOf(Category.MEMORY_SWITCHES, Category.NOTIFY, Category.PUBLIC, Category.OPENING, Category.OPENING_VARIANTS)
 
     fun testable(def: TraitDef): Boolean = def.category !in NOT_TESTABLE && def.key != "romantik.figur"
 

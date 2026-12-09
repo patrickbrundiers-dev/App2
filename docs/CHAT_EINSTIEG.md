@@ -89,3 +89,12 @@ Es gibt keine eigene Statusspalte. Der Zustand steht in den Nachrichten selbst:
 1. Fertig: Intro, Startszene, feste und KI-formulierte erste Nachricht, Einmal-Logik, Editor, Vorschau, Profilseite.
 2. Als Nächstes: mehrere Einstiegsvarianten (fest oder zufällig, nie zweimal hintereinander dieselbe).
 3. Danach: Rollenprüfung, sobald Rollensystem 3.1 gemergt ist.
+
+## Nachtrag: mehrere Einstiege
+
+- Bis zu drei Einstiege je Figur: der Grundeinstieg plus „Einstieg 2“ und „Einstieg 3“ (Bereich „Weitere Einstiege“, je Name, Startszene, erste Nachricht, an/aus).
+- „Welcher Einstieg“: *immer dieser* (Grundeinstieg) oder *abwechselnd zufällig*. Zufällig nimmt nie zweimal hintereinander denselben, solange es mehr als einen gibt. Der zuletzt gezeigte steht in `vera_einstieg` (`last_<id>`), nicht in der Datenbank.
+- Position, Modus, Stil und „Wiederholen“ gelten für alle Einstiege gleich.
+- Die Hinweise (Intimes, Romantik aus, unbekannte Platzhalter) prüfen alle Einstiege.
+- Vorschau: Auswahl-Chips je Einstieg.
+- Rollen-Prüfung (Familie/Schule sperrt Romantik) folgt, sobald Rollensystem C2 (`roles.gate(id)`) in main ist.

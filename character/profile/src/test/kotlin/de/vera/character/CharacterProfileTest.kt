@@ -408,4 +408,30 @@ class OpeningTest {
         val text = ProfileCodec.encodeSettings(full)
         assertEquals(full.single("einstieg.szene"), ProfileCodec.decodeSettings(text).single("einstieg.szene"))
     }
+
+    @Test fun `Mehrere Varianten, zufaellig nie zweimal dieselbe`() {
+        val multi = full.with("einstieg.v2.szene", "Wiedersehen im Café.").with("einstieg.v3.nachricht", "Na, wieder da?")
+            .with("einstieg.auswahl", "zufall")
+        assertEquals(listOf(1, 2, 3), Opening.variants(multi).map { it.number })
+        assertEquals(listOf(1, 3), Opening.variants(multi.with("einstieg.v2.aktiv", "aus")).map { it.number })
+        repeat(20) { r ->
+            val last = r % 3 + 1
+            val v = Opening.choose(multi, last) { r % it }!!
+            assertTrue(v.number != last, "nie zweimal hintereinander dieselbe")
+        }
+        // „immer dieser“ nimmt Variante 1
+        assertEquals(1, Opening.choose(multi.with("einstieg.auswahl", "fest"), 1) { 0 }!!.number)
+        val p2 = Opening.plan(multi, "Lu", null, Opening.variants(multi)[1])!!
+        assertEquals("*Wiedersehen im Café.*", p2.scene)
+        assertEquals(null, p2.message, "Variante 2 hat keine eigene Nachricht")
+        assertEquals(2, p2.variant)
+        // nur eine Variante: auch bei „zufällig“ immer diese
+        assertEquals(1, Opening.choose(full.with("einstieg.auswahl", "zufall"), 1) { 0 }!!.number)
+        assertEquals(null, Opening.choose(CharacterSettings(), null) { 0 })
+    }
+
+    @Test fun `Hinweise pruefen auch weitere Varianten`() {
+        val s = CharacterSettings().with("einstieg.v2.nachricht", "Komm ins Bett, ich will dich nackt.")
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = false).any { it.level == Opening.Level.WARNING })
+    }
 }

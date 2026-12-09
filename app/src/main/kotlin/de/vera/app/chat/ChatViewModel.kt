@@ -1037,7 +1037,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (msgs.isNotEmpty() && !sceneOnly) return
         val record = container.characters.list.value.firstOrNull { it.id == id }
         val settings = database.use { it.characterSettings.get(id) }
-        val plan = de.vera.character.Opening.plan(settings, s.characterName, record?.userAddress) ?: return
+        // Bei leerem Gespräch neue Variante wählen (nie zweimal dieselbe bei „zufällig“); sonst die schon gezeigte weiterführen.
+        val lastVariant = openingPrefs.getInt("last_" + id.value, 0).takeIf { it > 0 }
+        val variant = if (msgs.isEmpty()) de.vera.character.Opening.choose(settings, lastVariant) { kotlin.random.Random.nextInt(it) }
+        else de.vera.character.Opening.variants(settings).firstOrNull { it.number == lastVariant } ?: de.vera.character.Opening.variants(settings).firstOrNull()
+        val plan = de.vera.character.Opening.plan(settings, s.characterName, record?.userAddress, variant) ?: return
         if (msgs.isEmpty()) {
             if (plan.onlyFirst && openingPrefs.getBoolean(id.value, false)) return
             val sceneId = de.vera.character.Opening.SCENE_PREFIX + UUID.randomUUID()
@@ -1048,7 +1052,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val parts = if (plan.sceneFirst) listOfNotNull(scene, message) else listOfNotNull(message, scene)
             if (parts.isNotEmpty()) {
                 if (!database.use { it.chat.insertOpening(conv, parts) }) return
-                openingPrefs.edit().putBoolean(id.value, true).apply()
+                openingPrefs.edit().putBoolean(id.value, true).putInt("last_" + id.value, plan.variant).apply()
                 if (_state.value.conversationId != conv) return
                 _state.update { st -> st.copy(messages = parts.map { (mid, text) -> UiMessage(mid, ChatRole.VERA, text) } + st.messages) }
             }
