@@ -21,12 +21,6 @@ class NavPrefs(context: Context) {
         /** Figur → Zeit der letzten Nachricht, die du im Chat gesehen hast. */
         val seen: Map<String, Long> = emptyMap(),
         val sort: CharacterIndex.Sort = CharacterIndex.Sort.RECENT,
-        /** Charakterübersicht als Liste statt Raster (Navigation 3.0 §4.1). */
-        val listMode: Boolean = false,
-        /** Nachrichtenvorschau in Chatliste und Home verbergen (Navigation 3.0 §14). */
-        val hidePreviews: Boolean = false,
-        /** Ausgeblendete Home-Abschnitte (Navigation 3.0 §3.2). */
-        val homeHidden: Set<String> = emptySet(),
     )
 
     private val prefs = context.getSharedPreferences("vera_nav", Context.MODE_PRIVATE)
@@ -42,9 +36,6 @@ class NavPrefs(context: Context) {
             archived = map(PREFIX_ARCHIVED),
             seen = map(PREFIX_SEEN),
             sort = CharacterIndex.Sort.entries.firstOrNull { it.name == prefs.getString(KEY_SORT, null) } ?: CharacterIndex.Sort.RECENT,
-            listMode = prefs.getBoolean(KEY_LIST, false),
-            hidePreviews = prefs.getBoolean(KEY_HIDE_PREVIEWS, false),
-            homeHidden = prefs.getStringSet(KEY_HOME_HIDDEN, emptySet()).orEmpty().toSet(),
         )
     }
 
@@ -72,13 +63,6 @@ class NavPrefs(context: Context) {
 
     fun setSort(sort: CharacterIndex.Sort) { prefs.edit().putString(KEY_SORT, sort.name).apply(); reload() }
 
-    fun setListMode(on: Boolean) { prefs.edit().putBoolean(KEY_LIST, on).apply(); reload() }
-    fun setHidePreviews(on: Boolean) { prefs.edit().putBoolean(KEY_HIDE_PREVIEWS, on).apply(); reload() }
-    fun setHomeSection(key: String, visible: Boolean) {
-        val now = _state.value.homeHidden
-        prefs.edit().putStringSet(KEY_HOME_HIDDEN, if (visible) now - key else now + key).apply(); reload()
-    }
-
     /** Einträge gelöschter Figuren entfernen. */
     fun retainOnly(ids: Set<String>) {
         val s = _state.value
@@ -96,9 +80,6 @@ class NavPrefs(context: Context) {
         const val KEY_FAV = "favorites"
         const val KEY_PIN = "pinned"
         const val KEY_SORT = "character_sort"
-        const val KEY_LIST = "character_list_mode"
-        const val KEY_HIDE_PREVIEWS = "hide_previews"
-        const val KEY_HOME_HIDDEN = "home_hidden"
         const val PREFIX_ARCHIVED = "archived_"
         const val PREFIX_SEEN = "seen_"
     }

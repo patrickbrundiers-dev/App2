@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.vera.ai.parser.ChatPreview
 import de.vera.app.AppContainer
 import de.vera.app.data.Directory
 import de.vera.app.ui.VeraAvatar
@@ -76,45 +77,21 @@ fun ChatListScreen(
 
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf(ChatFilter.ALL) }
-    var byName by rememberSaveable { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf<Directory.ChatRow?>(null) }
 
     val rows = remember(list, data, nav) { Directory.chatRows(list, data, nav) }
-    fun preview(r: Directory.ChatRow) = Directory.preview(r, unlocked, nav.hidePreviews)
+    fun preview(r: Directory.ChatRow) = ChatPreview.of(r.summary.lastText, r.summary.lastFromUser, r.summary.lastIntimate, unlocked)
     val q = CharacterIndex.norm(query)
     val matching = rows.filter { r -> q.isEmpty() || CharacterIndex.norm(r.character.name + " " + preview(r)).contains(q) }
-    val archivedCount = rows.count { it.archived }
-    val pinnedCount = rows.count { it.pinned && !it.archived }
-    val filtered = when (filter) {
-        ChatFilter.ALL -> matching.filter { !it.archived }
-        ChatFilter.PINNED -> matching.filter { it.pinned && !it.archived }
-        ChatFilter.ARCHIVED -> matching.filter { it.archived }
-    }
-    val shown = if (byName) filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.character.name }) else filtered
+    val active = matching.filter { !it.archived }
+    val archived = matching.filter { it.archived }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Chats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            if (rows.size > 1) Box {
-                TextButton(onClick = { sortMenu = true }, modifier = Modifier.semantics { contentDescription = "Sortieren" }) { Text("⇅") }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    DropdownMenuItem(text = { Text((if (!byName) "✓ " else "    ") + "Letzte Aktivität") }, onClick = { byName = false; sortMenu = false })
-                    DropdownMenuItem(text = { Text((if (byName) "✓ " else "    ") + "Name") }, onClick = { byName = true; sortMenu = false })
-                }
-            }
-            if (rows.isNotEmpty()) TextButton(onClick = { searching = !searching; if (!searching) query = "" }, modifier = Modifier.semantics { contentDescription = "Chats durchsuchen" }) { Text("🔍") }
-        }
-        if (pinnedCount > 0 || archivedCount > 0) {
-            androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item { androidx.compose.material3.FilterChip(filter == ChatFilter.ALL, { filter = ChatFilter.ALL }, label = { Text("Alle") }) }
-                if (pinnedCount > 0) item { androidx.compose.material3.FilterChip(filter == ChatFilter.PINNED, { filter = ChatFilter.PINNED }, label = { Text("Angeheftet ($pinnedCount)") }) }
-                if (archivedCount > 0 || filter == ChatFilter.ARCHIVED) item { androidx.compose.material3.FilterChip(filter == ChatFilter.ARCHIVED, { filter = ChatFilter.ARCHIVED }, label = { Text("Archiviert ($archivedCount)") }) }
-            }
+            Text(if (showArchived) "Archiviert" else "Chats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            if (showArchived) TextButton(onClick = { showArchived = false }) { Text("Zurück zu Chats") }
+            else if (rows.isNotEmpty()) TextButton(onClick = { searching = !searching; if (!searching) query = "" }, modifier = Modifier.semantics { contentDescription = "Chats durchsuchen" }) { Text("🔍") }
         }
         if (searching) {
             OutlinedTextField(
@@ -123,19 +100,12 @@ fun ChatListScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+        val shown = if (showArchived) archived else active
         when {
             !data.loaded -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("Lade Chats …", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             data.error != null && rows.isEmpty() -> Empty("Die Chats ließen sich nicht laden: ${data.error}", "Erneut versuchen") { container.directory.refreshAsync() }
             rows.isEmpty() -> Empty("💬\n\nNoch keine Gespräche.\nSuch dir jemanden aus, mit dem du reden möchtest.", "Charaktere entdecken", onDiscover)
             shown.isEmpty() && query.isNotBlank() -> Empty("Kein Chat passt zu „${query.trim()}“.", "Suche löschen") { query = "" }
-            shown.isEmpty() -> Empty(
-                when (filter) {
-                    ChatFilter.ARCHIVED -> "Keine archivierten Chats."
-                    ChatFilter.PINNED -> "Keine angehefteten Chats."
-                    ChatFilter.ALL -> "Alle Chats sind archiviert."
-                },
-                if (filter == ChatFilter.ALL) "Archiv zeigen" else "Alle Chats zeigen",
-            ) { filter = if (filter == ChatFilter.ALL) ChatFilter.ARCHIVED else ChatFilter.ALL }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(shown, key = { it.character.id.value }) { r ->
                     ChatRowItem(
@@ -149,6 +119,15 @@ fun ChatListScreen(
                         onClear = { confirmClear = r },
                     )
                     HorizontalDivider(Modifier.padding(start = 84.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+                if (!showArchived && archived.isNotEmpty()) item(key = "archiv") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { showArchived = true }.padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Archiviert (${archived.size})", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("›", style = MaterialTheme.typography.titleLarge)
+                    }
                 }
             }
         }
@@ -233,8 +212,6 @@ private fun Empty(text: String, action: String, onAction: () -> Unit) {
         Button(onClick = onAction) { Text(action) }
     }
 }
-
-private enum class ChatFilter { ALL, PINNED, ARCHIVED }
 
 /** Heute: Uhrzeit, gestern: „Gestern“, letzte 6 Tage: Wochentag, sonst Datum. */
 internal fun formatTime(at: Long?, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {

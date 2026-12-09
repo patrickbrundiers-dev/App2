@@ -68,12 +68,6 @@ class Directory(
     }
 
     companion object {
-        /** Vorschauzeile; mit „Nachrichtenvorschau verbergen“ nur ein neutraler Hinweis (Navigation 3.0 §14). */
-        fun preview(r: ChatRow, unlocked: Boolean, hide: Boolean): String = when {
-            hide -> if (r.summary.lastFromUser) "Du hast zuletzt geschrieben" else "Nachricht von ${r.character.name}"
-            else -> de.vera.ai.parser.ChatPreview.of(r.summary.lastText, r.summary.lastFromUser, r.summary.lastIntimate, unlocked)
-        }
-
         fun cards(list: List<CharacterRecord>, d: Data, nav: NavPrefs.State): List<CharacterIndex.Card> = list.map { c ->
             CharacterIndex.card(
                 CharacterIndex.Entry(

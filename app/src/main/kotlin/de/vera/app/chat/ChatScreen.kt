@@ -5,7 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,8 +77,6 @@ class ChatScroll {
     /** Zuletzt behandelte Nachrichtenzahl; -1 = noch nie angezeigt (dann einmal nach unten). */
     var handledCount = -1
     var handledLength = 0
-    /** Entwurf im Eingabefeld; bleibt beim Öffnen des Profils und beim Tabwechsel erhalten (Navigation 3.0 §7.2). Nicht im Saved State. */
-    var draft by mutableStateOf("")
 }
 
 /**
@@ -102,7 +99,7 @@ fun ChatScreen(
     val testEngine by container.useTestEngine.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
     val expressions by container.characters.expressions.collectAsState()
-    var input by scroll::draft
+    var input by rememberSaveable { mutableStateOf("") }
     val voiceState by container.voice.state.collectAsState()
     val sttState by container.speechInput.state.collectAsState()
     val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
@@ -111,7 +108,6 @@ fun ChatScreen(
     val listState = scroll.list
     val ready = engineState is EngineState.Ready || engineState is EngineState.Generating
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(Unit) { vm.refreshRelationship() }
     // Nur bei wirklich neuen Nachrichten (oder wachsendem Text) nach unten, und nur wenn man schon unten war.
@@ -209,7 +205,6 @@ fun ChatScreen(
             items(state.messages, key = { it.id }) { m ->
                 MessageBubble(
                     m,
-                    onCopy = { copyToClipboard(context, m.text, sensitive = m.intimacy != IntimacyMode.NORMAL) },
                     onRate = { reason -> vm.rate(m.id, reason) },
                     speaking = voiceState.speakingMessageId == m.id,
                     canSpeak = voiceState.voices.isNotEmpty(),
@@ -270,11 +265,9 @@ fun ChatScreen(
 }
 
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
     m: UiMessage,
-    onCopy: () -> Unit,
     onRate: (StyleRepository.Reason) -> Unit,
     speaking: Boolean = false,
     canSpeak: Boolean = false,
@@ -294,7 +287,6 @@ private fun MessageBubble(
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Column(
             Modifier.widthIn(max = 320.dp)
-                .combinedClickable(onClick = {}, onLongClick = onCopy, onLongClickLabel = "Nachricht kopieren")
                 .background(
                     if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     RoundedCornerShape(16.dp),
@@ -500,15 +492,4 @@ private fun SceneEndDialog(onAnswer: (Boolean, Boolean) -> Unit, onDismiss: () -
         confirmButton = { TextButton(onClick = { onAnswer(keep, delete) }) { Text("Fertig") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Nichts davon") } },
     )
-}
-
-/** Nachricht kopieren (langes Drücken). Intime Nachrichten werden als vertraulich markiert, damit Android sie nicht als Vorschau zeigt. */
-private fun copyToClipboard(context: android.content.Context, text: String, sensitive: Boolean) {
-    val cm = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
-    val clip = android.content.ClipData.newPlainText("VERA", text)
-    if (sensitive && android.os.Build.VERSION.SDK_INT >= 33) {
-        clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
-    }
-    cm.setPrimaryClip(clip)
-    if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, "Kopiert", android.widget.Toast.LENGTH_SHORT).show()
 }

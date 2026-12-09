@@ -140,14 +140,6 @@ private fun VeraRoot(container: AppContainer) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val d = nav.current) {
-                Dest.Home -> de.vera.app.home.HomeScreen(
-                    container,
-                    onOpenChat = openChat,
-                    onOpenProfile = { nav.push(Dest.Detail(it)) },
-                    onAllCharacters = { nav.select(Tab.CHARACTERS) },
-                    onAllChats = { nav.select(Tab.CHATS) },
-                    onNewCharacter = { nav.push(Dest.Edit(null)) },
-                )
                 Dest.ChatList -> ChatListScreen(
                     container,
                     onOpenChat = openChat,
@@ -167,7 +159,6 @@ private fun VeraRoot(container: AppContainer) {
                     onOpenChat = openChat,
                     onOpenSettings = { nav.push(Dest.Edit(it)) },
                     onNew = { nav.push(Dest.Edit(null)) },
-                    onDeleted = { id -> nav.forget(id); chatScrolls.remove(id) },
                 )
                 Dest.Settings -> SettingsScreen(container, onBack = null) { target ->
                     nav.push(
