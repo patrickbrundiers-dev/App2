@@ -74,6 +74,11 @@ data class PromptInput(
     val styleHints: List<String> = emptyList(),
     /** Kompilierter Charakterblock (Persönlichkeit, Regeln, Grenzen). Steht direkt nach der Identität. */
     val characterLines: List<String> = emptyList(),
+    /**
+     * Geschützter 18+-Block (Adult Interaction System 2.0, `AdultContextBuilder`). Nur die App-Logik füllt ihn, nur in
+     * einem aktiven Szenenrahmen; sonst leer. Steht ganz am Ende des Systemprompts.
+     */
+    val protectedLines: List<String> = emptyList(),
     val characterStyle: CharacterStyle = CharacterStyle(),
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
@@ -174,6 +179,7 @@ class PromptBuilder(
             }
         }
         input.modeInstructions.filter { it.isNotBlank() }.forEach { appendLine(it) }
+        input.protectedLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
         if (input.structuredOutput) {
             appendLine()
             appendLine(STRUCTURED_OUTPUT_INSTRUCTION)

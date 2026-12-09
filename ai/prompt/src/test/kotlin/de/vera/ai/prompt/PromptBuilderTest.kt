@@ -145,4 +145,14 @@ class PromptBuilderTest {
         // Ehrlichkeitsregel bleibt immer.
         assertTrue("gibst dich nie als realer Mensch aus" in custom)
     }
+
+    @Test
+    fun protectedLinesStandLastAndOnlyWhenGiven() {
+        val b = PromptBuilder()
+        val plain = b.systemPrompt(input(emptyList()))
+        assertFalse("GESCHUETZT" in plain)
+        val withBlock = b.systemPrompt(input(emptyList()).copy(modeInstructions = listOf("MODUS"), protectedLines = listOf("GESCHUETZT")))
+        assertTrue(withBlock.trimEnd().endsWith("GESCHUETZT"))
+        assertTrue(withBlock.indexOf("MODUS") < withBlock.indexOf("GESCHUETZT"))
+    }
 }
