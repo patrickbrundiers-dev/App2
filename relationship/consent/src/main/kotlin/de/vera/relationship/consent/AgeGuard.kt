@@ -39,7 +39,7 @@ object AgeGuard {
     private val UNDERAGE_NUMBER: Regex = run {
         val n = "(?:[0-9]|1[0-7]|${NUMBER_WORDS.joinToString("|")})"
         Regex(
-            "(?<![\\p{L}\\p{N}])$n (?:jahre|jahren) alt(?![\\p{L}])" +
+            "(?<![\\p{L}\\p{N}])$n (?:jahre|jahren) alt(?:e|er|en|em|es)?(?![\\p{L}])" +
                 "|(?<![\\p{L}\\p{N}])$n ?jaehrig\\p{L}*" +
                 "|(?<![\\p{L}\\p{N}])mit $n (?:jahren|jahre)(?![\\p{L}])" +
                 "|(?<![\\p{L}\\p{N}])$n ?yo(?![\\p{L}])",

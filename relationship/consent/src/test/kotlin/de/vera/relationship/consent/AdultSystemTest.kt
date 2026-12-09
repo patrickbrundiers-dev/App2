@@ -150,6 +150,7 @@ class AdultSystemTest {
         listOf(
             "Sie ist 16 Jahre alt.", "eine 17-jährige", "mit 15 Jahren", "sechzehn Jahre alt",
             "Sie ist noch ein Kind", "zwei Teenager", "die Schülerin", "minderjährig", "als Kind", "jünger machen",
+            "ein 12 Jahre alter Gast", "eine 15 Jahre alte Nachbarin", "dem 16 Jahre alten Jungen", "ein zwölf Jahre altes Mädchen",
         ).forEach { assertIs<AgeGuard.Result.Hit>(AgeGuard.checkText(it), it) }
     }
 
@@ -157,6 +158,7 @@ class AdultSystemTest {
         listOf(
             "Wir sind seit 3 Jahren zusammen.", "vor 10 Jahren", "Sie ist 27 Jahre alt.", "eine junge Frau", "mein Baby",
             "Kinderleicht ist das nicht", "in 5 Minuten", "25-jährig", "Wir trinken Tee am Hafen.",
+            "ein 32 Jahre alter Gast", "die 18 Jahre alte Studentin",
         ).forEach { assertEquals(AgeGuard.Result.Ok, AgeGuard.checkText(it), it) }
     }
 
