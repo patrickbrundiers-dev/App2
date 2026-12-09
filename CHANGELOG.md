@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – GGUF-Fix (ADR-039)
+- Behoben: Große Gemma-4-Modelle (GGUF) zeigten `<|channel>thought` vor jeder Antwort.
+- Nach dem Senden schließt sich die Tastatur.
+- Schneller: Bei GGUF-Modellen bleibt der Anfang des Prompts von Nachricht zu Nachricht gleich, daher muss nur noch die neue Nachricht ausgewertet werden statt alles.
+
+### 2026-12-09 – Beziehungssystem 2.0, Phase 2: Domain-Modell (ADR-037)
+- Zehn Beziehungsdimensionen, sechs Phasen und eine eigene Beziehungsart (Freundschaft, Romantik, Paar). Die 12 Stufen werden darauf abgebildet.
+- Werte wachsen nur durch geprüfte Ereignisse mit Beleg aus deiner Nachricht. Es gibt einen Tagesdeckel und keinen Verfall bei Pausen.
+- Gefühle laufen parallel und klingen ab, Konflikte haben Versöhnungsschritte (ein „Sorry“ reicht nicht). Dazu kommt eine Prüfliste gegen Schuld, Druck und Abhängigkeit.
+- Noch nicht in der App aktiv: Speicher (Phase 3) und Gesprächssteuerung (Phase 4) folgen. 24 neue Tests.
+
 ### 2026-12-09 – Charaktereditor 2.0, Phase B (ADR-038)
 - Neues Modul `:character:profile`: 15 Kategorien auf 7 Seiten, 11 Vorlagen, Export/Import einzelner Figuren („vera-figur“), Profil-Compiler mit Widerspruchsprüfung und Kontextbudget. 26 Tests.
 - Datenbank v7: Eigenschaften, eigene Wenn-Dann-Regeln und die letzten 10 Versionen je Figur; Duplizieren ohne Gedächtnis und Beziehung. 6 Tests.
