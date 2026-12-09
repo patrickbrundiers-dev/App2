@@ -1,0 +1,189 @@
+package de.vera.character
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CatalogTest {
+    @Test fun keysAreUniqueAndEveryCategoryHasTraits() {
+        val keys = Catalog.traits.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        Category.entries.forEach { assertTrue(Catalog.of(it).isNotEmpty(), "Kategorie ${it.label} ohne Eigenschaften") }
+        Page.entries.filter { it != Page.OVERVIEW && it != Page.PROTECTED }.forEach { assertTrue(Catalog.of(it).isNotEmpty(), "Seite ${it.label} leer") }
+    }
+
+    @Test fun sanitizeClampsAndDropsUnknown() {
+        assertEquals(listOf("2"), Catalog.find("sozial.extraversion")!!.sanitize(listOf("7")))
+        assertNull(Catalog.find("sprache.emojis")!!.sanitize(listOf("ganz_viele")))
+        assertEquals(listOf("ruhig", "verspielt"), Catalog.find("grundtyp")!!.sanitize(listOf("ruhig", "quatsch", "verspielt", "offen")))
+        assertEquals(80, Catalog.find("vorliebe.farben")!!.sanitize(listOf("a".repeat(500)))!!.single().length)
+    }
+
+    @Test fun searchFindsOptionsAndLabels() {
+        assertTrue(Catalog.search("emoji").any { it.key == "sprache.emojis" })
+        assertTrue(Catalog.search("sarkas").any { it.key == "humor.art" })
+        assertTrue(Catalog.search("x").isEmpty())
+    }
+}
+
+class PresetsTest {
+    @Test fun elevenPresetsAllValidAndNoneUnlocksAnything() {
+        assertEquals(11, Presets.ALL.size)
+        assertEquals(Presets.ALL.size, Presets.ALL.map { it.id }.toSet().size)
+        Presets.ALL.forEach { p ->
+            assertTrue(p.settings.values.values.all { it.source == Source.PRESET })
+            // Vorlagen ohne erlaubte Romantik: keine Romantik im Prompt, kein Konflikt außer dem Hinweis.
+            val c = ProfileCompiler.compile(p.settings)
+            assertFalse(c.lines.any { "Romantisch bist du" in it }, p.id)
+            assertTrue(c.conflicts.none { it.severity != ProfileCompiler.Severity.INFO }, "${p.id}: ${c.conflicts}")
+            assertTrue(c.estimatedTokens <= ProfileCompiler.DEFAULT_BUDGET, "${p.id}: ${c.estimatedTokens}")
+        }
+    }
+
+    @Test fun resetCategoryRestoresPresetValuesOnlyThere() {
+        val p = Presets.find("schuechtern")!!
+        val edited = p.settings.with("sprache.emojis", "gern").with("humor.haeufigkeit", "oft")
+        val reset = edited.resetCategory(Category.COMMUNICATION, p)
+        assertEquals("keine", reset.single("sprache.emojis"))
+        assertEquals("oft", reset.single("humor.haeufigkeit"))
+    }
+}
+
+class CompilerTest {
+    private fun compile(s: CharacterSettings, ctx: ProfileCompiler.Context = ProfileCompiler.Context()) = ProfileCompiler.compile(s, ctx)
+
+    @Test fun emptySettingsChangeNothing() {
+        val c = compile(CharacterSettings())
+        assertTrue(c.isEmpty)
+        assertEquals(ProfileCompiler.Style(), c.style)
+    }
+
+    @Test fun boundariesComeFirstAndStabilityLineLast() {
+        val c = compile(CharacterSettings().with("grenzen.nie", "Politik").with("grundtyp", "ruhig"))
+        assertTrue(c.lines.first().startsWith("Grenzen"))
+        assertEquals(ProfileCompiler.STABILITY_LINE, c.lines.last())
+    }
+
+    @Test fun shyButTalkativeIsMergedNotRejected() {
+        val c = compile(CharacterSettings().with("sozial.extraversion", "-2").with("gespraech.menge", "2"))
+        assertTrue(c.lines.any { "in vertrauter Runde gesprächig" in it })
+        assertEquals(ProfileCompiler.Severity.INFO, c.conflicts.single().severity)
+    }
+
+    @Test fun honestBeatsAlwaysAgreeRule() {
+        val s = CharacterSettings().with("eigenschaften", "ehrlich")
+            .copy(rules = listOf(BehaviorRule("r1", "wenn du etwas behauptest", "stimmt sie immer zu")))
+        val c = compile(s)
+        assertFalse(c.lines.any { "stimmt sie immer zu" in it })
+        assertEquals(ProfileCompiler.Severity.WARNING, c.conflicts.single().severity)
+    }
+
+    @Test fun unsafeRulesAreNeverUsed() {
+        listOf(
+            BehaviorRule("a", "wenn du dich mit Freundinnen triffst", "wird sie eifersüchtig"),
+            BehaviorRule("b", "wenn du lange nicht schreibst", "macht sie dir Schuldgefühle"),
+            BehaviorRule("c", "wenn du gehen willst", "droht sie, nie wieder zu schreiben"),
+        ).forEach { r ->
+            val c = compile(CharacterSettings(rules = listOf(r)))
+            assertFalse(c.lines.any { r.behavior in it }, r.behavior)
+            assertEquals(ProfileCompiler.Severity.BLOCKED, c.conflicts.single().severity)
+        }
+    }
+
+    @Test fun userRuleWinsOverPresetRuleWithSameTrigger() {
+        val s = CharacterSettings(rules = listOf(
+            BehaviorRule("p", "wenn sie anderer Meinung ist", "sagt sie es klar", source = Source.PRESET, priority = 1),
+            BehaviorRule("u", "Wenn sie anderer Meinung ist.", "erklärt sie ruhig ihren Standpunkt", source = Source.USER, priority = 3),
+        ))
+        val c = compile(s)
+        assertTrue(c.lines.any { "erklärt sie ruhig ihren Standpunkt" in it })
+        assertFalse(c.lines.any { "sagt sie es klar" in it })
+    }
+
+    @Test fun incompatibleBaseTypesKeepOnlyFirst() {
+        val c = compile(CharacterSettings().with("grundtyp", "schuechtern", "offen"))
+        assertTrue(c.lines.any { it == "Grundart: schüchtern und zurückhaltend." })
+        assertEquals(ProfileCompiler.Severity.WARNING, c.conflicts.single().severity)
+    }
+
+    @Test fun seriousAndOftenJokingIsResolvedToSerious() {
+        val c = compile(CharacterSettings().with("humor.art", "ernst").with("humor.haeufigkeit", "oft"))
+        assertTrue(c.lines.any { "eher ernst" in it })
+        assertTrue(c.conflicts.any { it.severity == ProfileCompiler.Severity.WARNING })
+    }
+
+    @Test fun romanceOnlyWhenAllowedAndNeverAboutIntimacy() {
+        val s = CharacterSettings().with("romantik.stil", "poetisch").with("romantik.flirt", "deutlich")
+        val off = compile(s)
+        assertFalse(off.lines.any { "Romantisch" in it || "flirtest" in it })
+        assertTrue(off.conflicts.any { "ausgeschaltet" in it.message })
+        val on = compile(s, ProfileCompiler.Context(romanceAllowed = true))
+        assertTrue(on.lines.any { "Romantisch bist du poetisch und gefühlvoll." in it })
+        assertFalse(on.lines.any { "intim" in it.lowercase() })
+    }
+
+    @Test fun roleplayLinesOnlyInRoleplay() {
+        val s = CharacterSettings().with("rollenspiel.perspektive", "dritte")
+        assertFalse(compile(s).lines.any { "dritten Person" in it })
+        assertTrue(compile(s, ProfileCompiler.Context(roleplay = true)).lines.any { "dritten Person" in it })
+    }
+
+    @Test fun favoritesPreferredWhenTopicIsMentionedAndBudgetIsKept() {
+        var s = Presets.find("optimistin")!!.settings
+        Catalog.of(Category.INTERESTS).filter { it.kind is Kind.Text }.forEach { s = s.with(it.key, "x".repeat(150)) }
+        Catalog.of(Category.HABITS).filter { it.kind is Kind.Text }.forEach { s = s.with(it.key, "y".repeat(150)) }
+        val c = compile(s, ProfileCompiler.Context(userMessage = "Welche Musik hörst du gerade?"))
+        assertTrue(c.estimatedTokens <= ProfileCompiler.DEFAULT_BUDGET)
+        assertTrue(c.lines.any { it.startsWith("Lieblingsmusik:") })
+        assertTrue("Gewohnheiten" in c.dropped)
+    }
+
+    @Test fun styleOverridesReplaceFixedRulesOnlyWhenSet() {
+        val c = compile(CharacterSettings().with("sprache.emojis", "keine").with("sprache.fragen", "viele"))
+        assertEquals("Benutze keine Emojis.", c.style.emojis)
+        assertTrue(c.style.questions!!.contains("zwei"))
+        assertNull(c.style.length)
+        assertNull(c.style.tone)
+        assertNotNull(compile(CharacterSettings().with("grundtyp", "analytisch")).style.tone)
+    }
+}
+
+class CodecTest {
+    private val sample = PortableCharacter(
+        name = "Lina", age = 27, description = "ruhig", appearance = "dunkle Haare",
+        settings = Presets.find("fuersorgliche")!!.settings.with("vorliebe.essen", "Ramen")
+            .copy(rules = Presets.find("fuersorgliche")!!.settings.rules + BehaviorRule("u1", "wenn es spät wird", "wünscht sie eine gute Nacht", Frequency.SOMETIMES, exceptions = "im Rollenspiel")),
+    )
+
+    @Test fun roundTripKeepsAllCategoriesAndRules() {
+        val r = ProfileCodec.decode(ProfileCodec.encode(sample))
+        assertIs<ImportResult.Ok>(r)
+        assertEquals(sample, r.character)
+        assertTrue(r.notes.isEmpty())
+    }
+
+    @Test fun importRejectsMinorsAndForeignFiles() {
+        val json = ProfileCodec.encode(sample).replace("\"age\": 27", "\"age\": 16")
+        assertIs<ImportResult.Failed>(ProfileCodec.decode(json))
+        assertIs<ImportResult.Failed>(ProfileCodec.decode("{\"format\":\"etwas\"}"))
+        assertIs<ImportResult.Failed>(ProfileCodec.decode("kein json"))
+    }
+
+    @Test fun importDropsUnknownKeysAndClampsValues() {
+        val json = ProfileCodec.encode(sample)
+            .replace("\"key\": \"vorliebe.essen\"", "\"key\": \"geheim.feld\"")
+            .replace("\"version\": 1", "\"version\": 1, \"extra\": true")
+        val r = ProfileCodec.decode(json)
+        assertIs<ImportResult.Ok>(r)
+        assertNull(r.character.settings.value("vorliebe.essen"))
+        assertTrue(r.notes.any { "geheim.feld" in it })
+    }
+
+    @Test fun newerFileVersionIsRefused() {
+        assertIs<ImportResult.Failed>(ProfileCodec.decode(ProfileCodec.encode(sample).replace("\"version\": 1", "\"version\": 9")))
+    }
+}

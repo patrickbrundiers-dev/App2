@@ -13,6 +13,12 @@
 - Gefühle laufen parallel und klingen ab, Konflikte haben Versöhnungsschritte (ein „Sorry“ reicht nicht). Dazu kommt eine Prüfliste gegen Schuld, Druck und Abhängigkeit.
 - Noch nicht in der App aktiv: Speicher (Phase 3) und Gesprächssteuerung (Phase 4) folgen. 24 neue Tests.
 
+### 2026-12-09 – Charaktereditor 2.0, Phase B (ADR-038)
+- Neues Modul `:character:profile`: 15 Kategorien auf 7 Seiten, 11 Vorlagen, Export/Import einzelner Figuren („vera-figur“), Profil-Compiler mit Widerspruchsprüfung und Kontextbudget. 26 Tests.
+- Datenbank v7: Eigenschaften, eigene Wenn-Dann-Regeln und die letzten 10 Versionen je Figur; Duplizieren ohne Gedächtnis und Beziehung. 6 Tests.
+- PromptBuilder: Figuren können Ton, Emojis, Rückfragen und Antwortlänge selbst festlegen; ohne Einstellung bleibt alles wie bisher.
+- Noch ohne Oberfläche (Phase C).
+
 ### 2026-12-09 – Datenbank-Fix, GGUF, Steckbrief (ADR-036)
 - Behoben: Nach dem Schließen wurde eine neue Datenbank angelegt (Schlüssel wurde im Speicher genullt). Alte Datenbanken werden automatisch umgeschlüsselt, beiseitegelegte lassen sich in ⚙ zurückholen.
 - Behoben: GGUF-Modelle mit neuer Chatvorlage (z. B. Gemma 4) – eigene Formate als Rückfall.

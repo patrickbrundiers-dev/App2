@@ -46,6 +46,7 @@ include(
     ":bench",
     ":relationship:consent",
     ":relationship:state",
+    ":character:profile",
 )
 
 // Android-Module nur, wenn ein Android-SDK vorhanden ist (lokal: Android Studio schreibt local.properties).

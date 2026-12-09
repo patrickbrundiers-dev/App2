@@ -128,4 +128,25 @@ class PromptBuilderTest {
             assertEquals(first.request.history.first(), next.request.history.first())
         }
     }
+
+    @Test
+    fun characterStyleReplacesOnlyTheRulesItSets() {
+        val base = PromptInput("r", PromptBuilder.VERA_DEFAULT, ConversationKind.COMPANION, history = emptyList(), userMessage = "Hi")
+        val default = PromptBuilder().build(base).request.systemPrompt
+        assertTrue("Höchstens ein Emoji pro Antwort" in default)
+        assertTrue("warm, locker" in default)
+        val custom = PromptBuilder().build(
+            base.copy(
+                characterLines = listOf("Grundart: ruhig und ausgeglichen."),
+                characterStyle = CharacterStyle(emojis = "Benutze keine Emojis.", tone = "Schreib natürlich, ganz in deiner eigenen Art."),
+            ),
+        ).request.systemPrompt
+        assertFalse("Höchstens ein Emoji pro Antwort" in custom)
+        assertFalse("warm, locker" in custom)
+        assertTrue("Benutze keine Emojis." in custom)
+        assertTrue("Stell höchstens eine Frage pro Antwort" in custom)
+        assertEquals(1, custom.lines().indexOf("Grundart: ruhig und ausgeglichen."))
+        // Ehrlichkeitsregel bleibt immer.
+        assertTrue("gibst dich nie als realer Mensch aus" in custom)
+    }
 }

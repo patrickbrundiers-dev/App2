@@ -5,6 +5,7 @@ plugins { alias(libs.plugins.kotlin.jvm) }
 dependencies {
     api(project(":core:model"))
     api(project(":relationship:state"))
+    api(project(":character:profile"))
     testImplementation(kotlin("test"))
     testImplementation(libs.sqlite.jdbc)
 }
