@@ -103,4 +103,39 @@ class AdultSessionTest {
         assertTrue(plan(s, m, unlocked = false).protectedLines.isEmpty())
         assertIs<AdultPolicy.Result.Stop>(plan(s, m, scene = "s2").policy)
     }
+
+    @Test fun learnsPreferenceOnlyWithCueFromUserAndNeverBoundaries() {
+        val m = ConsentMachine(global)
+        val s = session(on.copy(learningEnabled = true))
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        // Ohne Wertung in der Nutzernachricht: keine Anweisung, Markierung wird ignoriert.
+        s.beforeModel("Wir sitzen am Feuer.", m, global)
+        assertTrue(plan(s, m).protectedLines.none { "[[vorliebe" in it })
+        val ignored = s.afterModel("Schön. [[vorliebe:+tempo:langsam]]", m, global, false)
+        assertEquals("Schön.", ignored.text)
+        assertTrue(ignored.proposals.isEmpty())
+        // Mit Wertung: Anweisung im Block, Vorschlag wird als PROPOSED gelernt.
+        s.beforeModel("Langsam, genau so mag ich das.", m, global)
+        assertTrue(plan(s, m).protectedLines.any { "[[vorliebe" in it })
+        val post = s.afterModel("Gern. [[vorliebe:+tempo:langsames Tempo]]", m, global, false)
+        assertEquals("Gern.", post.text)
+        val learned = s.learn("Langsam, genau so mag ich das.", "s1", post.proposals, 1L) { "n1" }
+        assertEquals(1, learned.size)
+        assertEquals(AdultItemKind.LIKE, learned[0].kind)
+        assertEquals(de.vera.relationship.consent.AdultItemStatus.PROPOSED, learned[0].status)
+        // Gleiche Vorliebe in derselben Szene erzeugt keinen zweiten Eintrag.
+        val again = s.learn("Langsam, genau so mag ich das.", "s1", post.proposals, 2L) { "n2" }
+        assertTrue(again.all { it.itemId == "n1" })
+        assertTrue(s.items.none { it.kind.isBoundary })
+    }
+
+    @Test fun noLearningWhenSwitchedOff() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        s.beforeModel("Genau so mag ich das.", m, global)
+        assertTrue(plan(s, m).protectedLines.none { "[[vorliebe" in it })
+        val post = s.afterModel("Ja. [[vorliebe:+tempo:langsam]]", m, global, false)
+        assertTrue(post.proposals.isEmpty())
+        assertTrue(s.learn("Genau so mag ich das.", "s1", post.proposals, 1L) { "x" }.isEmpty())
+    }
 }

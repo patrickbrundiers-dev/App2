@@ -25,10 +25,14 @@ import de.vera.relationship.consent.PreferenceLearner
 class AdultSession(
     val characterId: CharacterId,
     val settings: AdultCharacterSettings?,
-    val items: List<AdultItem>,
+    items: List<AdultItem>,
     /** Eigenschaften aus dem Charaktereditor 2.0 (Schlüssel → Werte), nur lesend. */
     val traits: Map<String, List<String>>,
 ) {
+    /** Vorlieben und Grenzen dieser Figur; nach dem Lernen aktualisiert, damit kein Eintrag doppelt entsteht. */
+    var items: List<AdultItem> = items
+        private set
+
     private val budget = InitiativeBudget(settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF)
     private var suggestionOpenFor = -1
 
@@ -38,6 +42,9 @@ class AdultSession(
 
     /** Letzter Grenzen-Hinweis für die nächste Antwort (umlenken / nachfragen). */
     private var turnNotes: List<String> = emptyList()
+
+    /** Satz der letzten Nutzernachricht mit einer Wertung („mag ich“, „lieber nicht“), Beleg für das Lernen (C7). */
+    private var cueQuote: String? = null
 
     val enabled: Boolean get() = settings?.enabled == true
 
@@ -57,6 +64,7 @@ class AdultSession(
     /** Prüft die Nutzernachricht. Nur innerhalb eines gesteigerten Modus streng; im normalen Chat nur global Ausgeschlossenes. */
     fun beforeModel(text: String, consent: ConsentMachine, global: IntimacySettings): Pre {
         turnNotes = emptyList()
+        cueQuote = if (settings?.learningEnabled == true && consent.envelope != null) cueSentence(text) else null
         budget.onMessage()
         if (suggestionOpenFor >= 0 && ++suggestionOpenFor > 3) { budget.onDeclined(); suggestionOpenFor = -1 }
         val env = consent.envelope
@@ -116,7 +124,7 @@ class AdultSession(
                     if (settings?.sceneStyle?.continuity == false) emptyList() else memories,
                     initiativeAllowed = false, style = settings?.sceneStyle ?: de.vera.relationship.consent.AdultSceneStyle(),
                 ),
-            ) + turnNotes
+            ) + turnNotes + listOfNotNull(ModelMarkers.PREFERENCE_INSTRUCTION.takeIf { cueQuote != null })
         } else emptyList()
         // Vorschlag einer Szene nur im normalen Chat, wenn alles außer dem Rahmen erlaubt ist.
         val initiative = if (policy is AdultPolicy.Result.OnlyNormal && policy.reason == AdultPolicy.Reason.NO_SCENE && mayInitiate &&
@@ -144,6 +152,8 @@ class AdultSession(
         val ageStop: Boolean = false,
         val hidden: Boolean = false,
         val suggestsScene: Boolean = false,
+        /** Vorlieben-Vorschläge mit Beleg aus der Nutzernachricht, für [learn]. */
+        val proposals: List<PreferenceLearner.ModelProposal> = emptyList(),
     )
 
     /** Markierungen entfernen (auch während des Streamings). */
@@ -162,7 +172,11 @@ class AdultSession(
         val mode = if (consent.envelope != null) consent.onModelLevel(parsed.level) else consent.mode
         val suggests = initiativeOffered && (parsed.suggestsScene || parsed.suggestsRomance)
         if (suggests) { budget.onSuggestion(); suggestionOpenFor = 0 } else budget.onPlainAnswer()
-        return Post(parsed.text, mode, suggestsScene = suggests)
+        val quote = cueQuote
+        val proposals = if (quote == null || consent.envelope == null) emptyList() else parsed.preferences.map {
+            PreferenceLearner.ModelProposal(it.category, it.label, if (it.like) PreferenceLearner.Polarity.LIKE else PreferenceLearner.Polarity.DISLIKE, quote)
+        }
+        return Post(parsed.text, mode, suggestsScene = suggests, proposals = proposals)
     }
 
     // ------------------------------------------------------------------ Lernen (C7)
@@ -170,10 +184,21 @@ class AdultSession(
     /** Lernen aus der Nutzernachricht (nur Bestätigung bekannter Vorlieben und Modellvorschläge mit Beleg). */
     fun learn(userText: String, sceneId: String, proposals: List<PreferenceLearner.ModelProposal>, now: Long, newId: () -> String): List<AdultItem> {
         val s = settings ?: return emptyList()
-        return PreferenceLearner.learn(userText, proposals, PreferenceLearner.Context(characterId.value, sceneId, s, items, ageGuardHit, now, newId))
+        val changes = PreferenceLearner.learn(userText, proposals, PreferenceLearner.Context(characterId.value, sceneId, s, items, ageGuardHit, now, newId))
+        if (changes.isNotEmpty()) {
+            val ids = changes.map { it.itemId }.toSet()
+            items = items.filterNot { it.itemId in ids } + changes
+        }
+        return changes
     }
 
     companion object {
+        /** Kürzester Satz mit einer Wertung, sonst null. */
+        internal fun cueSentence(text: String): String? =
+            text.split(Regex("(?<=[.!?\\n])")).map { it.trim() }.filter { it.isNotEmpty() }
+                .filter { PreferenceLearner.polarityOfText(it) != null }
+                .minByOrNull { it.length }
+
         /** Lädt alles für eine Figur. */
         fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId): AdultSession =
             AdultSession(

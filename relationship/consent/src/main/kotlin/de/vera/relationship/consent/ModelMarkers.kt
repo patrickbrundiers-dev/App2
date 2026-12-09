@@ -7,7 +7,23 @@ package de.vera.relationship.consent
  */
 object ModelMarkers {
 
-    data class Parsed(val text: String, val level: IntimacyMode?, val suggestsScene: Boolean, val suggestsRomance: Boolean)
+    data class Parsed(
+        val text: String,
+        val level: IntimacyMode?,
+        val suggestsScene: Boolean,
+        val suggestsRomance: Boolean,
+        /** Vorlieben-Vorschläge `[[vorliebe:+tempo:langsam]]` (Phase C7). Werden nur mit Beleg aus der Nutzernachricht übernommen. */
+        val preferences: List<Preference> = emptyList(),
+    )
+
+    data class Preference(val like: Boolean, val category: String, val label: String)
+
+    private val PREF = Regex("\\[\\[\\s*vorliebe\\s*:\\s*([+-])\\s*([a-zA-ZäöüÄÖÜ]{2,20})\\s*:\\s*([^\\]]{1,80})]]", RegexOption.IGNORE_CASE)
+
+    /** Anweisung für den geschützten Block, wenn Dazulernen an ist und die Nutzernachricht eine Wertung enthält. */
+    const val PREFERENCE_INSTRUCTION =
+        "Dein Gegenüber hat gerade gesagt, was ihm gefällt oder nicht gefällt. Schreib ganz am Ende unsichtbar [[vorliebe:+kategorie:kurze Bezeichnung]] " +
+            "(oder mit - statt +, wenn es ihm nicht gefällt). Kategorien: atmosphaere, tempo, dynamik, erzaehlweise, ausdruck, thema. Nur wenn es eindeutig ist."
 
     private val MARKER = Regex("\\[\\[\\s*(stufe|vorschlag)\\s*:\\s*([^\\]]{1,30})\\s*]]", RegexOption.IGNORE_CASE)
 
@@ -43,7 +59,10 @@ object ModelMarkers {
             }
         }
         // Angebrochene Markierung am Ende (Streaming) ebenfalls entfernen.
-        val text = raw.replace(MARKER, "").replace(Regex("\\[\\[[^\\]]*$"), "").trimEnd()
-        return Parsed(text, level, scene, romance)
+        val prefs = PREF.findAll(raw).map { m ->
+            Preference(m.groupValues[1] == "+", TextMatch.normalize(m.groupValues[2]), m.groupValues[3].trim())
+        }.toList()
+        val text = raw.replace(MARKER, "").replace(PREF, "").replace(Regex("\\[\\[[^\\]]*$"), "").trimEnd()
+        return Parsed(text, level, scene, romance, prefs)
     }
 }

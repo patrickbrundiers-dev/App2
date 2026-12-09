@@ -841,6 +841,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                     _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
                                 }
                                 if (post.suggestsScene) _state.update { it.copy(sceneSuggested = true) }
+                                // Dazulernen (C7): nur in der laufenden Szene, nur mit Beleg aus deiner Nachricht, Grenzen nie.
+                                val sc = consent.envelope?.sceneId
+                                val learner = adult
+                                if (sc != null && learner != null && !post.ageStop && learner.settings?.learningEnabled == true) {
+                                    val learned = learner.learn(trimmed, sc, post.proposals, System.currentTimeMillis()) { UUID.randomUUID().toString() }
+                                    if (learned.isNotEmpty()) container.appScope.launch {
+                                        runCatching { database.use { it.adult.upsertItems(learned, fromSettingsScreen = false) } }
+                                    }
+                                }
                             }
                             updateMessage(answerId) { m ->
                                 // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).

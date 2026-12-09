@@ -34,6 +34,9 @@ object PreferenceLearner {
     private val DISLIKE_CUES = listOf("lieber nicht", "das nicht", "mag ich nicht", "gefaellt mir nicht", "bitte nicht", "weniger davon", "lass das")
     private val GENERAL_CUES = listOf("immer", "generell", "grundsaetzlich", "jedes mal", "allgemein")
 
+    /** Wertung in einem Rohtext (normalisiert intern). */
+    fun polarityOfText(raw: String): Polarity? = polarityOf(TextMatch.normalize(raw))
+
     fun polarityOf(normalized: String): Polarity? = when {
         DISLIKE_CUES.any { TextMatch.containsTerm(normalized, it) } -> Polarity.DISLIKE
         LIKE_CUES.any { TextMatch.containsTerm(normalized, it) } -> Polarity.LIKE
