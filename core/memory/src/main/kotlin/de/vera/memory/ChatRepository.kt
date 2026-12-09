@@ -117,6 +117,37 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         if (n > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', ?, ?)", n, clock())
     }
 
+    /**
+     * Navigation 2.0 (docs/NAVIGATION_2_PHASE_A_B.md §8): je Figur das aktuelle Gespräch mit letzter Nachricht und
+     * Nachrichtenzahl, in einer Abfrage. Figuren ohne Gespräch fehlen; leere Gespräche kommen mit [ChatSummary.messageCount] 0.
+     */
+    fun chatSummaries(): List<ChatSummary> =
+        db.query(
+            """SELECT c.character_id, c.conversation_id,
+                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id),
+                 m.text, m.role, m.intimacy, m.created_at,
+                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id WHERE z.character_id = c.character_id)
+               FROM conversations c
+               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id)
+               WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id ORDER BY c2.updated_at DESC LIMIT 1)
+               ORDER BY coalesce(m.created_at, 0) DESC""",
+        ) {
+            ChatSummary(
+                characterId = CharacterId(it.string(0)!!),
+                conversationId = it.string(1)!!,
+                messageCount = it.long(2)!!.toInt(),
+                lastText = it.string(3),
+                lastFromUser = it.string(4) == "USER",
+                lastIntimate = it.string(5).let { m -> m != null && m != "NORMAL" },
+                lastAt = it.long(6),
+                firstAt = it.long(7),
+            )
+        }
+
+    /** Anlegezeit je Figur (für „Neu hinzugefügt“). */
+    fun characterCreatedAt(): Map<CharacterId, Long> =
+        db.query("SELECT character_id, created_at FROM characters") { CharacterId(it.string(0)!!) to it.long(1)!! }.toMap()
+
     fun deletionLog(): List<Triple<String, Long, Long>> =
         db.query("SELECT object_type, object_count, at FROM deletion_log ORDER BY id") { Triple(it.string(0)!!, it.long(1)!!, it.long(2)!!) }
 }
