@@ -8,8 +8,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import de.vera.core.model.CharacterId
 
-/** Die drei Bereiche der unteren Leiste (Entscheidung N2). */
+/** Die vier Bereiche der unteren Leiste (Navigation 3.0 §2.1; ersetzt N2 mit drei Bereichen). */
 enum class Tab(val label: String, val icon: String) {
+    HOME("Home", "🏠"),
     CHATS("Chats", "💬"),
     CHARACTERS("Charaktere", "👥"),
     ME("Ich", "🙂"),
@@ -17,6 +18,7 @@ enum class Tab(val label: String, val icon: String) {
 
 /** Alle Ziele der App. Jedes lässt sich als Text speichern (Drehen, Prozessneustart). */
 sealed interface Dest {
+    data object Home : Dest
     data object ChatList : Dest
     data object CharacterList : Dest
     data object Settings : Dest
@@ -33,16 +35,16 @@ sealed interface Dest {
     data object Privacy : Dest
 
     /** Wurzel eines Bereichs: dort ist die untere Leiste sichtbar. */
-    val isRoot: Boolean get() = this == ChatList || this == CharacterList || this == Settings
+    val isRoot: Boolean get() = this == Home || this == ChatList || this == CharacterList || this == Settings
 
+    /*
+     * Feste Namen statt Klassennamen (R8 benennt Klassen um). Bewusst KEINE Map im Companion: Die Objekte erben von
+     * Dest, und eine Map im Companion, die diese Objekte enthält, kann beim Klassenstart zirkulär initialisiert werden
+     * (ein Eintrag wäre dann null und encode() würfe beim Speichern des Zustands, Absturz build-195).
+     */
     companion object {
-        /** Feste Namen statt Klassennamen (R8 benennt Klassen im Release um). */
-        private val SIMPLE: Map<String, Dest> = mapOf(
-            "chats" to ChatList, "characters" to CharacterList, "settings" to Settings, "memory" to Memory,
-            "intimacy" to Intimacy, "voice" to Voice, "notify" to Notify, "models" to Models, "measure" to Measure, "privacy" to Privacy,
-        )
-
         fun root(tab: Tab): Dest = when (tab) {
+            Tab.HOME -> Home
             Tab.CHATS -> ChatList
             Tab.CHARACTERS -> CharacterList
             Tab.ME -> Settings
@@ -52,7 +54,17 @@ sealed interface Dest {
             is Chat -> "chat:${d.id.value}"
             is Detail -> "detail:${d.id.value}"
             is Edit -> "edit:${d.id?.value.orEmpty()}"
-            else -> SIMPLE.entries.first { it.value == d }.key
+            Home -> "home"
+            ChatList -> "chats"
+            CharacterList -> "characters"
+            Settings -> "settings"
+            Memory -> "memory"
+            Intimacy -> "intimacy"
+            Voice -> "voice"
+            Notify -> "notify"
+            Models -> "models"
+            Measure -> "measure"
+            Privacy -> "privacy"
         }
 
         fun decode(s: String): Dest? {
@@ -61,7 +73,18 @@ sealed interface Dest {
                 "chat" -> arg.takeIf { it.isNotEmpty() }?.let { Chat(CharacterId(it)) }
                 "detail" -> arg.takeIf { it.isNotEmpty() }?.let { Detail(CharacterId(it)) }
                 "edit" -> Edit(arg.takeIf { it.isNotEmpty() }?.let(::CharacterId))
-                else -> SIMPLE[kind]
+                "home" -> Home
+                "chats" -> ChatList
+                "characters" -> CharacterList
+                "settings" -> Settings
+                "memory" -> Memory
+                "intimacy" -> Intimacy
+                "voice" -> Voice
+                "notify" -> Notify
+                "models" -> Models
+                "measure" -> Measure
+                "privacy" -> Privacy
+                else -> null
             }
         }
     }
@@ -80,7 +103,7 @@ class Navigator(initialTab: Tab, initialStacks: Map<Tab, List<Dest>>) {
     fun stack(t: Tab = tab): List<Dest> = stacks.getValue(t)
 
     /** Zurück möglich, ohne die App zu verlassen? */
-    val canGoBack: Boolean get() = stack().size > 1 || tab != Tab.CHATS
+    val canGoBack: Boolean get() = stack().size > 1 || tab != Tab.HOME
 
     fun push(d: Dest) {
         val s = stack()
@@ -98,7 +121,7 @@ class Navigator(initialTab: Tab, initialStacks: Map<Tab, List<Dest>>) {
         val s = stack()
         return when {
             s.size > 1 -> { stacks = stacks + (tab to s.dropLast(1)); true }
-            tab != Tab.CHATS -> { tab = Tab.CHATS; true }
+            tab != Tab.HOME -> { tab = Tab.HOME; true }
             else -> false
         }
     }
@@ -114,12 +137,19 @@ class Navigator(initialTab: Tab, initialStacks: Map<Tab, List<Dest>>) {
         if (s.size >= 2 && s[s.size - 2] == Dest.Chat(id) && s.last() is Dest.Detail) back() else push(Dest.Chat(id))
     }
 
+    /** Nach dem Löschen einer Figur: alle Ziele entfernen, die auf sie zeigen. */
+    fun forget(id: CharacterId) {
+        stacks = stacks.mapValues { (t, s) ->
+            s.filterNot { it == Dest.Chat(id) || it == Dest.Detail(id) || it == Dest.Edit(id) }.ifEmpty { listOf(Dest.root(t)) }
+        }
+    }
+
     companion object {
         val saver: Saver<Navigator, String> = Saver(
             save = { n -> (listOf(n.tab.name) + Tab.entries.map { t -> n.stack(t).joinToString("|") { Dest.encode(it) } }).joinToString("\n") },
             restore = { text ->
                 val lines = text.split("\n")
-                val tab = Tab.entries.firstOrNull { it.name == lines.firstOrNull() } ?: Tab.CHATS
+                val tab = Tab.entries.firstOrNull { it.name == lines.firstOrNull() } ?: Tab.HOME
                 val stacks = Tab.entries.mapIndexed { i, t -> t to lines.getOrNull(i + 1).orEmpty().split("|").mapNotNull(Dest::decode) }.toMap()
                 Navigator(tab, stacks)
             },
@@ -127,8 +157,8 @@ class Navigator(initialTab: Tab, initialStacks: Map<Tab, List<Dest>>) {
     }
 }
 
-/** Start im zuletzt benutzten Chat (Entscheidung N1); Zurück führt zur Chatliste. */
+/** Start im zuletzt benutzten Chat (Entscheidung N1); Zurück führt zu Home. */
 @Composable
 fun rememberNavigator(startChat: CharacterId?): Navigator = rememberSaveable(saver = Navigator.saver) {
-    Navigator(Tab.CHATS, mapOf(Tab.CHATS to listOfNotNull(Dest.ChatList, startChat?.let { Dest.Chat(it) })))
+    Navigator(Tab.HOME, mapOf(Tab.HOME to listOfNotNull(Dest.Home, startChat?.let { Dest.Chat(it) })))
 }
