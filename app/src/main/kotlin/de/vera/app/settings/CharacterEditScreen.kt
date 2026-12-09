@@ -524,7 +524,9 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
         rel = container.database.use { h -> h.relationship.engine.startAt(id, stage, romance).display }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
-    rel?.let { r -> RelationshipProgress(r, romance) }
+    val name = container.characters.list.collectAsState().value.firstOrNull { it.id == id }?.name ?: "Sie"
+    // Neu laden, wenn sich der Stand ändert (Startstufe, Zurücksetzen): der Schlüssel erzwingt eine frische Übersicht.
+    androidx.compose.runtime.key(rel) { RelationshipOverview(container, id, romance, name, onChanged = { rel = it }) }
     Text(
         "Hier kannst du direkt eine Stufe wählen.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

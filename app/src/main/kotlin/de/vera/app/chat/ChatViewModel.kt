@@ -295,6 +295,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Neuer Stand aus der Beziehungsübersicht (Bestätigen, Korrigieren, Vorschlag). */
+    fun showRelationship(r: RelationshipState) = _state.update { it.copy(relationship = r) }
+
     // Vorschlag der Figur (andere Beziehungsart) annehmen oder ablehnen: nur durch den Nutzer (W4, ADR-042).
     fun acceptRelationshipStep() = updateRelationship { e, id, romance -> e.acceptProposal(id, romance) }
     fun declineRelationshipStep() = updateRelationship { e, id, romance -> e.declineProposal(id, romance) }

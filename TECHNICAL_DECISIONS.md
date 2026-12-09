@@ -285,3 +285,11 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Geändert gegenüber vorher (W3):** 👍 verändert die Beziehung nicht mehr, nur noch die Stimmung. Es gibt keinen Verfall nach Pausen mehr. Ein längeres Rollenspiel zählt beim Leeren des Chats als gemeinsames Erlebnis. In Szenen mit Nähe werden nur Grenz- und Konfliktereignisse gespeichert, ohne Inhalt.
 - **Stufentexte:** Der neue Kontext beschreibt nur Phase und Rahmen. Wie die Figur Gefühle zeigt, kommt aus ihrer Persönlichkeit (Hinweis Charaktereditor). Ein Test prüft, dass die Phasentexte keine Gefühle wie „verlegen“ oder „aufgeregt“ festlegen.
 - **Tests:** 8 Domain-Tests und 6 Tests gegen echtes SQLite. `:relationship:state` hat jetzt 48 Tests, `:core:memory` 57.
+
+## ADR-043 – Beziehungssystem 2.0: Übersicht (Phase 5)
+- **W1 umgesetzt:** Profil und Chat-Dialog zeigen die Phase und die Beziehungsart in Worten. Die zehn Werte und die Phasenliste stehen hinter dem Schalter „Werte anzeigen“, Standard aus, mit dem Hinweis „keine Bewertung von dir“. In der Chat-Kopfzeile gibt es keinen Fortschrittsbalken mehr.
+- **Gemeinsame Geschichte (§7.1, §15.2):** Die Timeline zeigt gültige, wichtige Ereignisse mit Datum. „Stimmt nicht“ markiert ein Ereignis als korrigiert, „Löschen“ löscht es und leert den Text. Beides rechnet die Werte neu (ADR-041).
+- **Vorschläge:** Erlebnisse, die das Modell vorschlägt, erscheinen unter „Stimmt das?“ mit „Ja, war so“ und „Nein“. Wünscht sich die Figur eine andere Beziehungsart, gibt es dort „Ja“ und „Noch nicht“.
+- **Offene Versprechen** werden aufgelistet.
+- **Ersetzt:** `RelationshipProgress` mit den alten Schwellen und Balken.
+- **Offen:** Rituale und Vorlieben haben noch keine Oberfläche, weil es noch keine Logik gibt, die sie anlegt. Export einzeln und als Datei ist ebenfalls offen; die bestehende Sicherung enthält die ganze Datenbank.
