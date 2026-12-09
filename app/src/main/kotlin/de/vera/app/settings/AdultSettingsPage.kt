@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -82,6 +83,7 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
     var addKind by remember { mutableStateOf<AdultItemKind?>(null) }
     var editMemory by remember { mutableStateOf<AdultStore.SceneMemory?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<List<String>?>(null) }
 
     suspend fun reload() {
         container.database.use { h ->
@@ -182,6 +184,15 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
     ) { Text("18+-Einstellungen speichern") }
 
     if (saved.enabled) {
+        // Vorschau (Auftrag §13): was das Modell in einer Szene auf der höchsten Stufe zu lesen bekommt. Kein Modelltext.
+        OutlinedButton(onClick = {
+            scope.launch {
+                preview = runCatching {
+                    container.database.use { h -> de.vera.memory.AdultSession.load(h.adult, h.characterSettings, characterId).preview(global) }
+                }.getOrElse { listOf("Vorschau nicht möglich: ${it.message}") }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("So wirkt es (Vorschau)") }
+
         // ------------------------------------------------------------ Vorlieben und Grenzen
         Section("Vorlieben und Grenzen")
         val proposed = items.filter { it.status == AdultItemStatus.PROPOSED }
@@ -268,6 +279,20 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
                 }) { Text("Speichern") }
             },
             dismissButton = { TextButton(onClick = { editMemory = null }) { Text("Abbrechen") } },
+        )
+    }
+    preview?.let { lines ->
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("So wirkt es") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Diese Hinweise bekommt $characterName während einer Szene auf der höchsten Stufe (gespeicherter Stand). Persönlichkeit aus dem Profil fließt mit ein.", style = MaterialTheme.typography.labelSmall)
+                    lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("${lines.sumOf { it.length }} von 2000 Zeichen", style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { preview = null }) { Text("Schließen") } },
         )
     }
     if (confirmClear) {

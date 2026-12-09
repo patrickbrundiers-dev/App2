@@ -142,6 +142,20 @@ class AdultSession(
         }
     }
 
+    /**
+     * Vorschau für die Profilseite („So wirkt es“, Auftrag §13): der geschützte Block, wie ihn das Modell in einer Szene
+     * auf der höchsten Stufe bekäme. Erzeugt keinen Modelltext.
+     */
+    fun preview(global: IntimacySettings): List<String> {
+        val s = settings?.takeIf { it.enabled } ?: return emptyList()
+        return AdultContextBuilder.build(
+            AdultContextBuilder.Input(
+                AdultPolicy.Result.Allowed(s.maxMode, emptyList()), s.maxMode, AdultExpressionCompiler.compile(traits, s), boundaries(global),
+                items.filter { it.isActive }, style = s.sceneStyle,
+            ),
+        )
+    }
+
     // ------------------------------------------------------------------ nach dem Modell
 
     data class Post(
