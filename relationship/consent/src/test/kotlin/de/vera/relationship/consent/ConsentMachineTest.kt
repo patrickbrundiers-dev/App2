@@ -120,6 +120,10 @@ class ConsentMachineTest {
                 IntimacyMode.NORMAL -> Unit
                 IntimacyMode.ROMANTIC -> m.onUserAction(UserAction.EnableRomance)
                 IntimacyMode.SENSUAL -> { m.onUserAction(UserAction.EnableRomance); m.onUserAction(UserAction.GrantSensual("s")) }
+                IntimacyMode.EROTIC_ADULT -> {
+                    m.onUserAction(UserAction.StartScene(SceneEnvelope("s", "c", IntimacyMode.EROTIC_ADULT, adults)))
+                    m.onModelLevel(IntimacyMode.SENSUAL); m.onModelLevel(IntimacyMode.EROTIC_ADULT)
+                }
                 IntimacyMode.ADULT_INTIMATE_TEXT -> intimate(m, "s")
                 IntimacyMode.PAUSED -> m.onUserAction(UserAction.Pause)
                 IntimacyMode.STOPPED -> m.onUserAction(UserAction.Stop)

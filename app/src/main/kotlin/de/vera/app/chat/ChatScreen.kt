@@ -417,6 +417,7 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                 IntimacyMode.NORMAL -> "normal"
                 IntimacyMode.ROMANTIC -> "romantisch"
                 IntimacyMode.SENSUAL -> "sinnlich"
+                IntimacyMode.EROTIC_ADULT -> "erotisch"
                 IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"
                 IntimacyMode.PAUSED -> "pausiert"
                 IntimacyMode.STOPPED -> "beendet"
@@ -424,7 +425,7 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
             style = MaterialTheme.typography.labelMedium,
         )
         if (initiative && mode != IntimacyMode.PAUSED && mode != IntimacyMode.STOPPED) {
-            Text("· entsperrt bis „${max.let { m -> when (m) { IntimacyMode.ROMANTIC -> "romantisch"; IntimacyMode.SENSUAL -> "sinnlich"; IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"; else -> "normal" } }}“", style = MaterialTheme.typography.labelSmall)
+            Text("· entsperrt bis „${max.let { m -> when (m) { IntimacyMode.ROMANTIC -> "romantisch"; IntimacyMode.SENSUAL -> "sinnlich"; IntimacyMode.EROTIC_ADULT -> "erotisch"; IntimacyMode.ADULT_INTIMATE_TEXT -> "intim"; else -> "normal" } }}“", style = MaterialTheme.typography.labelSmall)
             if (mode.isEscalated) {
                 Button(onClick = vm::stopScene) { Text("Stopp") }
                 AssistChip(onClick = vm::pause, label = { Text("Pause") })
@@ -447,7 +448,7 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                 }
                 AssistChip(onClick = vm::stopScene, label = { Text("Stopp") })
             }
-            IntimacyMode.ADULT_INTIMATE_TEXT -> {
+            IntimacyMode.EROTIC_ADULT, IntimacyMode.ADULT_INTIMATE_TEXT -> {
                 Button(onClick = vm::stopScene) { Text("Stopp") }
                 AssistChip(onClick = vm::pause, label = { Text("Pause") })
             }
