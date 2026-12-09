@@ -152,8 +152,9 @@ class AdultSession(
     private fun initiativeLines(kinds: Set<InitiativeKind>): List<String> = buildList {
         if (InitiativeKind.FLIRT in kinds) add("Wenn es zur Stimmung passt, darfst du ein wenig flirten, ohne zu drängen.")
         if (InitiativeKind.SUGGEST_ROMANCE in kinds || InitiativeKind.SUGGEST_SCENE in kinds) {
-            add("Wenn es gerade wirklich gut passt, darfst du in deiner Art andeuten, dass du dir mehr Nähe oder eine gemeinsame Szene wünschst. " +
-                "Schreib dann ganz am Ende [[vorschlag:szene]]. Mach das höchstens einmal und dräng nie.")
+            add("Wenn es gerade wirklich gut passt, darfst du in deiner Art fragen, ob dein Gegenüber sich mehr Nähe mit dir wünscht. " +
+                "Stell es als echte Frage, auf die man Ja oder Nein sagen kann, und schreib dann ganz am Ende [[vorschlag:szene]]. " +
+                "Mach das höchstens einmal, dräng nie und nimm ein Nein einfach an.")
         }
     }
 
@@ -226,7 +227,7 @@ class AdultSession(
         /** [chat] liefert den Freitext der Figur für die Rollenprüfung. Ohne ihn bleibt 18+ gesperrt. */
         fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId, chat: ChatRepository? = null, roles: RoleStore? = null): AdultSession =
             AdultSession(
-                id, store.settings(id), store.items(id),
+                id, store.settings(id), store.allItems(id),
                 settingsRepo.get(id).values.filterValues { it.enabled }.mapValues { it.value.values }.filterValues { it.isNotEmpty() },
                 roleGate = when {
                     roles != null -> roles.gate(id, chat?.character(id))

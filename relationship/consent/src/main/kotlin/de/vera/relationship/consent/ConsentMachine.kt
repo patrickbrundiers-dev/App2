@@ -37,6 +37,8 @@ data class IntimacySettings(
     val blockedTopics: List<String> = emptyList(),
     /** Dauerhafte Speicherung intimer fiktionaler Episoden (§19.5). */
     val storeIntimateEpisodes: Boolean = false,
+    /** Alter der eigenen Rolle, einmal eingestellt (Entscheidung Patrick 2026-12-09: Ja im Gespräch). null = fehlt = keine Nähe-Szene. */
+    val userRoleAge: Int? = null,
 )
 
 /** Altersangaben aller an der Szene beteiligten Figuren (§19.2). */

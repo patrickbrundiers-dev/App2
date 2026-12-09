@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 10
+    const val VERSION = 11
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -495,7 +495,30 @@ object Schema {
         "ALTER TABLE relationship_events ADD COLUMN other_character_id TEXT",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10)
+    /**
+     * v11: Erwachsenenbereich 3.0 (docs/ERWACHSENENBEREICH_3_PHASE_A_B.md §5). Bewertungen zum Präferenzkatalog je Figur
+     * (Katalog im Code, `AdultCatalog`). Neutral = keine Zeile. Harte Grenzen nur von Hand, Lernen schreibt nie direkt hierher.
+     */
+    private val V11 = listOf(
+        """CREATE TABLE character_adult_prefs (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            pref_key TEXT NOT NULL CHECK (length(pref_key) BETWEEN 1 AND 60),
+            rating TEXT NOT NULL CHECK (rating IN ('LIKE','MAYBE','DISLIKE','HARD_LIMIT')),
+            weight INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
+            note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 200),
+            source TEXT NOT NULL CHECK (source IN ('MANUAL','USER_CONFIRMED')),
+            updated_at INTEGER NOT NULL,
+            CHECK (rating <> 'HARD_LIMIT' OR source = 'MANUAL'),
+            UNIQUE (character_id, pref_key)
+        )""",
+        "ALTER TABLE character_adult_settings ADD COLUMN aftercare_enabled INTEGER NOT NULL DEFAULT 1 CHECK (aftercare_enabled IN (0,1))",
+        "ALTER TABLE character_adult_settings ADD COLUMN ask_when_unsure INTEGER NOT NULL DEFAULT 1 CHECK (ask_when_unsure IN (0,1))",
+        "ALTER TABLE character_adult_settings ADD COLUMN version INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE character_adult_items ADD COLUMN pref_key TEXT",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {
