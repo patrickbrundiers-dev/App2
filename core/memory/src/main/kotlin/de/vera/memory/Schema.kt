@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 4
+    const val VERSION = 5
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -179,7 +179,10 @@ object Schema {
         "CREATE INDEX idx_diary_char ON diary_entries(character_id, created_at)",
     ) + fts("diary_entries")
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4)
+    /** v5: Steckbrief je Charakter (Aussehen, Herkunft, Beruf, Hobbys, wie ihr euch kennt), Wunsch Patrick 2026-12-09. */
+    private val V5 = listOf("appearance", "origin", "job", "hobbies", "backstory").map { "ALTER TABLE characters ADD COLUMN $it TEXT" }
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

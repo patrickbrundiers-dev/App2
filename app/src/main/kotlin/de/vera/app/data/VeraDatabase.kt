@@ -81,6 +81,11 @@ class VeraDatabase(private val context: Context) {
                 last = t
                 if (!file.exists()) throw t
                 if (isWrongKey(t)) {
+                    // Datenbanken aus Build ≤ 77 sind mit dem versehentlich genullten Schlüssel verschlüsselt: umschlüsseln.
+                    if (reencryptLegacy(file)) {
+                        notice = "Die Datenbank wurde auf den richtigen Schlüssel umgestellt (Fehler aus früheren Versionen behoben)."
+                        return openWithKey()
+                    }
                     val aside = setAside()
                     notice = "Die bisherige Datenbank passt nicht zum Schlüssel (${t.message}) und wurde als ${aside.name} beiseitegelegt. VERA hat eine neue angelegt."
                     return openWithKey()
@@ -135,13 +140,64 @@ class VeraDatabase(private val context: Context) {
         }
     }
 
+    private fun keyPassword(): ByteArray {
+        val key = keys.getOrCreate().key
+        return "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray().also { key.fill(0) }
+    }
+
+    /**
+     * Kandidaten für alte Dateien: so, wie Build ≤ 77 tatsächlich geschrieben hat (67 Nullbytes = genulltes
+     * „x'…'“), und unverschlüsselt (falls SQLCipher die Nullbytes als leeres Passwort gelesen hat).
+     */
+    private fun legacyPasswords(): List<ByteArray> = listOf(ByteArray(67), ByteArray(0))
+
+    /**
+     * Versucht [f] mit den alten Passwörtern zu öffnen und schreibt den Inhalt per sqlcipher_export in eine neue Datei
+     * mit dem richtigen Schlüssel. Erst nach erfolgreicher Prüfung ersetzt sie das Original. true = umgestellt.
+     */
+    private fun reencryptLegacy(f: File): Boolean {
+        val target = File(f.path + ".neu")
+        for (pw in legacyPasswords()) {
+            val src = runCatching {
+                SQLiteDatabase.openDatabase(f.path, pw, null, SQLiteDatabase.OPEN_READWRITE, null, null).also { d ->
+                    d.rawQuery("SELECT count(*) FROM sqlite_master", arrayOf<String>()).use { it.moveToFirst() }
+                }
+            }.getOrNull() ?: continue
+            try {
+                target.delete(); File(target.path + "-wal").delete(); File(target.path + "-shm").delete()
+                val version = src.rawQuery("PRAGMA user_version", arrayOf<String>()).use { it.moveToFirst(); it.getLong(0) }
+                val key = keyPassword().decodeToString()
+                src.execSQL("ATTACH DATABASE ? AS enc KEY \"$key\"", arrayOf<Any?>(target.path))
+                src.rawQuery("SELECT sqlcipher_export('enc')", arrayOf<String>()).use { it.moveToFirst() }
+                src.execSQL("PRAGMA enc.user_version = $version")
+                src.execSQL("DETACH DATABASE enc")
+            } catch (t: Throwable) {
+                runCatching { src.close() }
+                target.delete()
+                return false
+            }
+            src.close()
+            // Prüfen: neue Datei mit dem richtigen Schlüssel lesbar?
+            val ok = runCatching {
+                SQLiteDatabase.openDatabase(target.path, keyPassword(), null, SQLiteDatabase.OPEN_READWRITE, null, null).use { d ->
+                    d.rawQuery("SELECT count(*) FROM sqlite_master", arrayOf<String>()).use { it.moveToFirst(); it.getLong(0) > 0 }
+                }
+            }.getOrDefault(false)
+            if (!ok) { target.delete(); return false }
+            File(f.path + "-wal").delete(); File(f.path + "-shm").delete()
+            if (!f.delete() || !target.renameTo(f)) return false
+            return true
+        }
+        return false
+    }
+
     /** Öffnet eine Datei probeweise mit dem aktuellen Schlüssel und zählt die Nachrichten; wirft, wenn es nicht geht. */
     private fun probe(f: File): Long {
+        reencryptLegacy(f)
         val key = keys.getOrCreate().key
         val password = "x'${key.joinToString("") { "%02x".format(it) }}'".toByteArray()
         key.fill(0)
         val db = SQLiteDatabase.openDatabase(f.path, password, null, SQLiteDatabase.OPEN_READWRITE, null, null)
-        password.fill(0)
         return try {
             db.rawQuery("SELECT count(*) FROM messages", arrayOf<String>()).use { it.moveToFirst(); it.getLong(0) }
         } finally { db.close() }
@@ -158,8 +214,11 @@ class VeraDatabase(private val context: Context) {
                 connection.executeForLong("PRAGMA secure_delete = ON", null, null)
             }
         }
+        // Wichtig: [password] NICHT nullen. SQLCipher hält nur eine Referenz darauf und benutzt sie bei jedem
+        // (Wieder-)Öffnen einer Verbindung, z. B. wenn enableWriteAheadLogging() die Hauptverbindung neu öffnet.
+        // Bis Build 77 wurde das Feld hier genullt: danach lief alles mit einem Schlüssel aus Nullbytes, und beim
+        // nächsten Start passte die Datenbank nicht mehr zum echten Schlüssel (Gerätebefund Patrick 2026-12-09).
         val db = SQLiteDatabase.openOrCreateDatabase(file, password, null, null, hook)
-        password.fill(0)
         db.rawQuery("SELECT count(*) FROM sqlite_master", arrayOf<String>()).use { it.moveToFirst() }
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()

@@ -131,6 +131,41 @@ object RelationshipRules {
         if (!romanceAllowed && s.stage.needsRomance) s.copy(stage = Stage.CLOSE_FRIENDS, proposed = null)
         else if (!romanceAllowed && s.proposed?.needsRomance == true) s.copy(proposed = null) else s
 
+    /** Fortschritt zur nächsten Stufe für die Anzeige (Wunsch Patrick 2026-12-09: Werte sichtbar). */
+    data class Progress(
+        val next: Stage?,
+        /** 0..1, Mittel der vier Kriterien (Vertrautheit, Vertrauen, Zuneigung, Gesprächstage) zwischen den Schwellen. */
+        val fraction: Float,
+        /** Was noch fehlt, in Worten; leer, wenn alles erfüllt ist. */
+        val missing: List<String>,
+        /** Die Schwelle ist erreicht, sie hat den Schritt angesprochen und wartet auf deine Bestätigung. */
+        val waitingForYou: Boolean,
+    )
+
+    fun progress(s: RelationshipState, romanceAllowed: Boolean): Progress {
+        val next = s.stage.next() ?: return Progress(null, 1f, emptyList(), false)
+        val cur = s.stage
+        fun part(v: Int, from: Int, to: Int): Float = if (to <= from) 1f else ((v - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+        val parts = listOf(
+            part(s.familiarity, cur.familiarity, next.familiarity),
+            part(s.trust, cur.trust, next.trust),
+            part(s.affection, cur.affection, next.affection),
+            part(s.conversationDays, cur.days, next.days),
+        )
+        val missing = buildList {
+            if (next.needsRomance && !romanceAllowed) add("Romantik ist in den Einstellungen aus")
+            if (s.familiarity < next.familiarity) add("Vertrautheit ${s.familiarity} von ${next.familiarity}")
+            if (s.trust < next.trust) add("Vertrauen ${s.trust} von ${next.trust}")
+            if (s.affection < next.affection) add("Zuneigung ${s.affection} von ${next.affection}")
+            if (s.conversationDays < next.days) {
+                val d = next.days - s.conversationDays
+                add(if (d == 1) "noch 1 Gesprächstag" else "noch $d Gesprächstage")
+            }
+        }
+        val waiting = s.proposed == next
+        return Progress(next, if (waiting) 1f else parts.average().toFloat(), missing, waiting)
+    }
+
     /** Höchste Nähe, die angeboten werden darf. */
     fun maxNearness(s: RelationshipState): IntimacyMode = s.stage.maxNearness
 

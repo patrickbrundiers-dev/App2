@@ -158,6 +158,17 @@ Java_de_vera_ai_engine_llamacpp_LlamaNative_applyTemplate(JNIEnv *env, jobject, 
     return to_bytes(env, std::string(buf.data(), len));
 }
 
+// Rohtext der im Modell hinterlegten Chatvorlage (Jinja) oder null. Dient der App zum Erkennen der Modellfamilie,
+// wenn llama_chat_apply_template die Vorlage nicht kennt (z. B. Gemma 4 in b12939).
+JNIEXPORT jbyteArray JNICALL
+Java_de_vera_ai_engine_llamacpp_LlamaNative_chatTemplate(JNIEnv *env, jobject, jlong handle) {
+    auto *s = reinterpret_cast<Session *>(handle);
+    if (!s) return nullptr;
+    const char *tmpl = llama_model_chat_template(s->model, nullptr);
+    if (!tmpl) return nullptr;
+    return to_bytes(env, std::string(tmpl));
+}
+
 JNIEXPORT void JNICALL
 Java_de_vera_ai_engine_llamacpp_LlamaNative_cancel(JNIEnv *, jobject, jlong handle) {
     auto *s = reinterpret_cast<Session *>(handle);
