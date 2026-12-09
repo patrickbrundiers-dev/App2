@@ -2,7 +2,7 @@
 
 Stand: 2026-12-09 · Auftrag: `docs/briefs/VERA_Charakter_Voreinstellungen_Entwicklungsauftrag.md` · Geprüft: `main` (Schema v4) und PR #3 (Schema v6, noch nicht gemergt).
 
-**Status:** Phase A abgeschlossen; Vorschläge von Patrick am 2026-12-09 freigegeben („Ja, wie vorgeschlagen“). Phase B umgesetzt, siehe ADR-037. Abweichung: Kontextbudget 400 statt 300 Token, weil schon die Vorlagen allein knapp 300 brauchen.
+**Status:** Phase A abgeschlossen; Vorschläge von Patrick am 2026-12-09 freigegeben („Ja, wie vorgeschlagen“). Phase B umgesetzt, siehe ADR-038. Abweichung: Kontextbudget 400 statt 300 Token, weil schon die Vorlagen allein knapp 300 brauchen.
 
 ---
 

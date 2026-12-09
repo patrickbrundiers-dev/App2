@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### 2026-12-09 – Charaktereditor 2.0, Phase B (ADR-037)
+### 2026-12-09 – Charaktereditor 2.0, Phase B (ADR-038)
 - Neues Modul `:character:profile`: 15 Kategorien auf 7 Seiten, 11 Vorlagen, Export/Import einzelner Figuren („vera-figur“), Profil-Compiler mit Widerspruchsprüfung und Kontextbudget. 26 Tests.
 - Datenbank v7: Eigenschaften, eigene Wenn-Dann-Regeln und die letzten 10 Versionen je Figur; Duplizieren ohne Gedächtnis und Beziehung. 6 Tests.
 - PromptBuilder: Figuren können Ton, Emojis, Rückfragen und Antwortlänge selbst festlegen; ohne Einstellung bleibt alles wie bisher.
