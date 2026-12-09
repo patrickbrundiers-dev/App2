@@ -108,8 +108,29 @@ fun CharacterListScreen(
                     }
                 }
             }
-            TextButton(onClick = onNew, modifier = Modifier.semantics { contentDescription = "Neuer Charakter" }) {
-                Text("＋", style = MaterialTheme.typography.titleLarge)
+            Box {
+                var addMenu by remember { mutableStateOf(false) }
+                TextButton(onClick = { addMenu = true }, modifier = Modifier.semantics { contentDescription = "Neuer Charakter" }) {
+                    Text("＋", style = MaterialTheme.typography.titleLarge)
+                }
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    DropdownMenuItem(text = { Text("Neue Figur anlegen") }, onClick = { addMenu = false; onNew() })
+                    // Mitgelieferte Figuren: werden als neue Figur angelegt, bestehende bleiben unverändert.
+                    de.vera.character.BuiltInFigures.ALL.forEach { f ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text("Mitgeliefert: ${f.title}")
+                                    Text(f.teaser, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = {
+                                addMenu = false
+                                scope.launch { val id = container.characters.addBuiltIn(f); container.directory.refresh(); onOpenProfile(id) }
+                            },
+                        )
+                    }
+                }
             }
         }
         OutlinedTextField(

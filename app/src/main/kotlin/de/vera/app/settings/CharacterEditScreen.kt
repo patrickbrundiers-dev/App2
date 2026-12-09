@@ -258,6 +258,12 @@ fun CharacterEditScreen(
             OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
+        if (settings.friendshipOnly && (area == null || area == Area.ADULT || Category.ROMANCE in area.categories)) {
+            Text(
+                "🔒 Diese Figur ist fest als Freundschaft angelegt. Romantik und Erwachsenenbereich sind für sie dauerhaft aus und lassen sich nicht einschalten.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (previewOpen) CharacterPreview(
             container, name.trim(), description.trim(),
             de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),

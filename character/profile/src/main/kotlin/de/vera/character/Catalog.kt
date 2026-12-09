@@ -734,7 +734,7 @@ object FigureSwitches {
     fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
 
     /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
-    fun romance(s: CharacterSettings): Boolean = s.single("romantik.figur") != "aus"
+    fun romance(s: CharacterSettings): Boolean = !s.friendshipOnly && s.single("romantik.figur") != "aus"
     /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
     fun notify(s: CharacterSettings, slot: String): Boolean =
         s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }

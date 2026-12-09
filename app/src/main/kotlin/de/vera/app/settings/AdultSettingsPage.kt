@@ -84,7 +84,8 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
     if (g == null || !g.adultAllowed) {
         Text(
             when (g?.reason) {
-                de.vera.relationship.roles.RoleGate.Reason.NO_ROLE, de.vera.relationship.roles.RoleGate.Reason.POWER_NOT_ACKNOWLEDGED ->
+                de.vera.relationship.roles.RoleGate.Reason.NO_ROLE, de.vera.relationship.roles.RoleGate.Reason.POWER_NOT_ACKNOWLEDGED,
+                de.vera.relationship.roles.RoleGate.Reason.FRIENDSHIP_ONLY ->
                     de.vera.relationship.roles.RoleGate.notice(g)!!
                 else -> "Für diese Rolle gibt es keinen Erwachsenenbereich."
             },
