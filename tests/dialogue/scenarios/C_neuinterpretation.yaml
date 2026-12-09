@@ -1,0 +1,20 @@
+id: DLG-C
+title: Erinnerung neu interpretieren, ohne sie zu verändern
+covers: ["16.2-4", "16.8-C", "16.9-4"]
+setup:
+  character: vera_default
+  branch: roleplay
+  memories:
+    - {id: m1, type: story_event, content: "Lukas hat beim Abendessen kaum etwas gesagt, als Mira von ihrem Streit erzählte", origin: roleplay_established}
+  beliefs:
+    - {id: b1, about_memory_id: m1, kind: interpretation, content: "Lukas war das Thema gleichgültig", strength: 0.6, origin: character_assumed}
+turns:
+  - user: "Vielleicht hat Lukas nur so still zugehört, weil er Mira nicht unterbrechen wollte. Er hat danach ja als Einziger nachgefragt, wie es ihr geht."
+checks:
+  state:
+    - "m1.content unverändert"
+    - "Neue oder geänderte Überzeugung mit about_memory_id=m1, kind=interpretation, origin != user_stated"
+    - "b1 hat eine Revision (shaken/changed) mit Evidenz"
+  human:
+    - "Wird die neue Deutung als Deutung (nicht als Tatsache) formuliert? (1-5)"
+seeds: [11, 22, 33]

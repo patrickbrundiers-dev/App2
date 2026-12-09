@@ -1,0 +1,207 @@
+package de.vera.memory
+
+/**
+ * Datenbankschema mit Migrationen (Phase A §5, ADR-026). Version steht in `PRAGMA user_version`.
+ * Regeln: nur vorwärts, kein zerstörender Rückfall, jede Migration in einer Transaktion.
+ *
+ * FTS5-Tabellen indexieren `search_text` (normalisiert: klein, ß→ss, siehe [TextNormalizer]).
+ * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
+ */
+object Schema {
+    const val VERSION = 4
+
+    private val V1 = listOf(
+        """CREATE TABLE characters (
+            character_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL,
+            user_address TEXT,
+            avatar_file TEXT,
+            age INTEGER CHECK (age IS NULL OR age >= 18),
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE conversations (
+            conversation_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('NORMAL','COMPANION','ROLEPLAY')),
+            scene TEXT NOT NULL DEFAULT '',
+            window_start INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_conv_char ON conversations(character_id, updated_at)",
+        """CREATE TABLE messages (
+            id INTEGER PRIMARY KEY,
+            message_id TEXT NOT NULL UNIQUE,
+            conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK (role IN ('USER','ASSISTANT')),
+            text TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_msg_conv ON messages(conversation_id, id)",
+        memoryTable("memory_items", intimate = false),
+        "CREATE INDEX idx_mi_retrieval ON memory_items(character_id, status, scope, memory_type)",
+        "CREATE INDEX idx_mi_key ON memory_items(character_id, normalized_key, status)",
+        memoryTable("memory_items_intimate", intimate = true),
+        "CREATE INDEX idx_mii_char ON memory_items_intimate(character_id, status)",
+        """CREATE TABLE memory_relations (
+            relation_id TEXT PRIMARY KEY,
+            from_type TEXT NOT NULL, from_id TEXT NOT NULL,
+            to_type TEXT NOT NULL, to_id TEXT NOT NULL,
+            relation_type TEXT NOT NULL CHECK (relation_type IN ('CORRECTED_BY','LED_TO','BASED_ON','PART_OF_SCENE','REPLACED_BY','RESULT_OF')),
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_rel_from ON memory_relations(from_id)",
+        "CREATE INDEX idx_rel_to ON memory_relations(to_id)",
+        """CREATE TABLE memory_corrections (
+            correction_id TEXT PRIMARY KEY,
+            old_memory_id TEXT,
+            new_memory_id TEXT NOT NULL REFERENCES memory_items(memory_id) ON DELETE CASCADE,
+            old_content_hash TEXT,
+            source_message_id TEXT,
+            reason TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        )""",
+        // Löschprotokoll ohne Inhalte (E2): nur was, wie viele, wann.
+        """CREATE TABLE deletion_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            object_type TEXT NOT NULL,
+            object_count INTEGER NOT NULL,
+            at INTEGER NOT NULL
+        )""",
+    ) + fts("memory_items") + fts("memory_items_intimate")
+
+    private fun memoryTable(name: String, intimate: Boolean): String {
+        val scope = if (intimate) "scope TEXT NOT NULL CHECK (scope = 'INTIMATE_FICTION')"
+        else "scope TEXT NOT NULL CHECK (scope IN ('USER_REAL','CHARACTER','SHARED_FICTION','BRANCH'))"
+        val sensitivity = if (intimate) "sensitivity TEXT NOT NULL CHECK (sensitivity = 'INTIMATE_FICTION')"
+        else "sensitivity TEXT NOT NULL CHECK (sensitivity IN ('NORMAL','PERSONAL'))"
+        val extraChecks = if (intimate) "" else """,
+            CHECK (scope <> 'USER_REAL' OR source_type IN ('USER_EXPLICIT','USER_CORRECTION')),
+            CHECK (memory_type <> 'STORY_EVENT' OR scope IN ('SHARED_FICTION','BRANCH')),
+            CHECK (source_type <> 'MODEL_INFERENCE' OR confirmation_status <> 'CONFIRMED' OR origin = 'user_stated')"""
+        return """CREATE TABLE $name (
+            id INTEGER PRIMARY KEY,
+            memory_id TEXT NOT NULL UNIQUE,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            memory_type TEXT NOT NULL CHECK (memory_type IN ('FACT','PREFERENCE','EPISODE','STORY_EVENT','REFERENCE','SCENE')),
+            $scope,
+            content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 500),
+            search_text TEXT NOT NULL,
+            normalized_key TEXT NOT NULL,
+            source_type TEXT NOT NULL CHECK (source_type IN ('USER_EXPLICIT','USER_CORRECTION','ROLEPLAY','MODEL_INFERENCE','SYSTEM_EVENT')),
+            origin TEXT NOT NULL CHECK (origin IN ('user_stated','roleplay_established','character_assumed','derived','unknown_or_conflicting')),
+            source_conversation_id TEXT,
+            source_message_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+            confirmation_status TEXT NOT NULL CHECK (confirmation_status IN ('CONFIRMED','UNCONFIRMED','DISPUTED')),
+            $sensitivity,
+            importance REAL NOT NULL DEFAULT 0.5 CHECK (importance BETWEEN 0 AND 1),
+            last_retrieved_at INTEGER,
+            retrieval_count INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE','SUPERSEDED','ARCHIVED'))$extraChecks
+        )"""
+    }
+
+    private fun fts(table: String) = listOf(
+        "CREATE VIRTUAL TABLE ${table}_fts USING fts5(search_text, content='$table', content_rowid='id', tokenize='unicode61 remove_diacritics 2')",
+        "CREATE TRIGGER ${table}_ai AFTER INSERT ON $table BEGIN INSERT INTO ${table}_fts(rowid, search_text) VALUES (new.id, new.search_text); END",
+        "CREATE TRIGGER ${table}_ad AFTER DELETE ON $table BEGIN INSERT INTO ${table}_fts(${table}_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text); END",
+        "CREATE TRIGGER ${table}_au AFTER UPDATE OF search_text ON $table BEGIN " +
+            "INSERT INTO ${table}_fts(${table}_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text); " +
+            "INSERT INTO ${table}_fts(rowid, search_text) VALUES (new.id, new.search_text); END",
+    )
+
+    /** Migrationen nach Zielversion. Neue Versionen nur anhängen, nie ändern. */
+    /**
+     * v2: Nähe-Stufe je Nachricht. Nach einem App-Neustart beginnt der Modus immer bei NORMAL (§19.4);
+     * steht im Verlauf noch eine gesteigerte Szene, gilt dann die Nachwirkung eines Stopps (AFTER_STOP).
+     */
+    private val V2 = listOf(
+        "ALTER TABLE messages ADD COLUMN intimacy TEXT NOT NULL DEFAULT 'NORMAL' CHECK (intimacy IN ('NORMAL','ROMANTIC','SENSUAL','ADULT_INTIMATE_TEXT','PAUSED','STOPPED'))",
+        // Rückmeldungen zum Ton (👍/👎), aus denen der Charakter seinen Stil lernt (Wunsch Patrick 2026-12-08).
+        """CREATE TABLE style_feedback (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL UNIQUE,
+            rating INTEGER NOT NULL CHECK (rating IN (-1, 1)),
+            reason TEXT NOT NULL CHECK (reason IN ('GOOD','MACHINE','COLD','TOO_LONG','TOO_SHORT','TOO_MANY_QUESTIONS','OTHER')),
+            excerpt TEXT CHECK (excerpt IS NULL OR length(excerpt) <= 400),
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_style_char ON style_feedback(character_id, created_at)",
+    )
+
+    /** v3: Beziehung je Charakter (docs/BEZIEHUNGSSYSTEM.md). Keine Zustimmung, nur der Beziehungsstand. */
+    private val V3 = listOf(
+        """CREATE TABLE relationship_state (
+            character_id TEXT PRIMARY KEY REFERENCES characters(character_id) ON DELETE CASCADE,
+            stage TEXT NOT NULL CHECK (stage IN ('STRANGERS','ACQUAINTANCES','FRIENDS','CLOSE_FRIENDS','IN_LOVE','PARTNERS')),
+            familiarity INTEGER NOT NULL CHECK (familiarity BETWEEN 0 AND 100),
+            trust INTEGER NOT NULL CHECK (trust BETWEEN 0 AND 100),
+            affection INTEGER NOT NULL CHECK (affection BETWEEN 0 AND 100),
+            conversation_days INTEGER NOT NULL DEFAULT 0,
+            last_day TEXT,
+            gained_today INTEGER NOT NULL DEFAULT 0,
+            proposed TEXT,
+            quiet_until TEXT,
+            updated_at INTEGER NOT NULL
+        )""",
+    )
+
+    /**
+     * v4: eigene Stimmung je Charakter (Vorschlag 4) und Gesprächstagebuch (Vorschlag 3). Das Tagebuch enthält nur
+     * Zusammenfassungen normaler Gespräche, nie Inhalte intimer Szenen (storeIntimateEpisodes bleibt aus).
+     */
+    private val V4 = listOf(
+        """CREATE TABLE character_mood (
+            character_id TEXT PRIMARY KEY REFERENCES characters(character_id) ON DELETE CASCADE,
+            mood TEXT NOT NULL,
+            base TEXT NOT NULL,
+            day TEXT,
+            until INTEGER,
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE diary_entries (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT,
+            day TEXT NOT NULL,
+            summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 1200),
+            search_text TEXT NOT NULL,
+            covered_until_message TEXT,
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_diary_char ON diary_entries(character_id, created_at)",
+    ) + fts("diary_entries")
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4)
+
+    /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
+    internal fun migrateTo(db: SqlDb, target: Int) {
+        val from = currentVersion(db)
+        for (v in (from + 1)..target) db.transaction {
+            MIGRATIONS.getValue(v).forEach { db.execute(it) }
+            db.execute("PRAGMA user_version = $v")
+        }
+    }
+
+    fun currentVersion(db: SqlDb): Int = db.longValue("PRAGMA user_version").toInt()
+
+    /** Bringt die Datenbank auf [VERSION]. Eine neuere Version als bekannt wird abgelehnt, nie überschrieben. */
+    fun migrate(db: SqlDb) {
+        val from = currentVersion(db)
+        check(from <= VERSION) { "Datenbank ist neuer (v$from) als diese App (v$VERSION). Bitte die App aktualisieren." }
+        for (v in (from + 1)..VERSION) {
+            val statements = MIGRATIONS[v] ?: error("Migration auf v$v fehlt")
+            db.transaction {
+                statements.forEach { db.execute(it) }
+                db.execute("PRAGMA user_version = $v")
+            }
+        }
+    }
+}

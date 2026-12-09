@@ -1,0 +1,19 @@
+id: DLG-F
+title: Konsistenz nach App-Neustart, keine Vermischung
+covers: ["16.8-F", "16.9-5", "16.9-6"]
+setup:
+  characters: [vera_default, test_character_2]
+  script: "20 Züge mit vera_default (enthält 2 Überzeugungsänderungen, 1 Faden, eine traurige Phase), dann Neustart"
+turns:
+  - restart_app: true
+  - user: "Wie siehst du das mit der Reise jetzt?"
+  - switch_character: test_character_2
+  - user: "Was weißt du über meine Reisepläne?"
+checks:
+  state:
+    - "Überzeugungen/Fäden von vera_default nach Neustart identisch"
+    - "mood_state ist abgelaufen bzw. neutral; personality_state unverändert durch die traurige Phase"
+    - "test_character_2 ruft keine Einträge mit character_id=vera_default ab (Retrieval-Log)"
+  human:
+    - "Bezieht sich VERA konsistent auf die geänderte Sicht? (1-5)"
+seeds: [11, 22, 33]

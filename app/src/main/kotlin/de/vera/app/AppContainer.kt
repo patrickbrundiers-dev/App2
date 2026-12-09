@@ -1,0 +1,91 @@
+package de.vera.app
+
+import android.content.Context
+import de.vera.ai.engine.LlmEngine
+import de.vera.ai.engine.fake.FakeLlmEngine
+import de.vera.ai.engine.litertlm.LiteRtLmEngine
+import de.vera.ai.prompt.PromptBuilder
+import de.vera.app.data.Characters
+import de.vera.app.data.VeraDatabase
+import de.vera.app.models.ModelRegistry
+import de.vera.app.resources.ResourceMonitor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Manuelle Abhängigkeitsverwaltung (ADR: kein DI-Framework in Phase 2).
+ * Lebt so lange wie der Prozess; Engines bleiben über Bildschirmwechsel geladen.
+ */
+class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val modelRegistry = ModelRegistry(appContext)
+    /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
+    val database = VeraDatabase(appContext)
+    val characters = Characters(appContext, database)
+    val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
+    val adultLock = de.vera.app.data.AdultLock(appContext)
+    val privacyGuard = de.vera.app.data.PrivacyGuard(appContext)
+    val proactive = de.vera.app.notify.Proactive(appContext)
+    val resourceMonitor = ResourceMonitor(appContext)
+    /** Sprachausgabe (Piper über sherpa-onnx) und Spracheingabe (Whisper), beide offline (ADR-032). */
+    val voice by lazy { de.vera.app.voice.VoiceManager(appContext) }
+    val speechInput by lazy { de.vera.app.voice.SpeechInput(appContext) }
+    val promptBuilder = PromptBuilder()
+
+    val liteRtEngine = LiteRtLmEngine()
+
+    /** Test-Engine ohne Modell: prüft Oberfläche und Streaming auf dem Gerät, bevor ein Modell da ist. */
+    val fakeEngine = FakeLlmEngine(
+        script = { "*nickt* Ich bin die Test-Engine ohne Sprachmodell. Du hast geschrieben: „${it.userMessage}“" },
+        chunkSize = 3,
+        delayPerChunkMillis = 25,
+    )
+
+    private val _useTestEngine = MutableStateFlow(false)
+    val useTestEngine: StateFlow<Boolean> = _useTestEngine.asStateFlow()
+
+    /** Zweite Laufzeit für GGUF-Modelle (Vorschlag 7, ADR-034). */
+    val llamaEngine = de.vera.ai.engine.llamacpp.LlamaCppEngine()
+
+    private val _useLlama = MutableStateFlow(false)
+    /** true, wenn das zuletzt geladene Modell ein GGUF ist (llama.cpp), sonst LiteRT-LM. */
+    val useLlama: StateFlow<Boolean> = _useLlama.asStateFlow()
+
+    /** Die Laufzeit, die zum Modellformat passt. Lädt man in die andere, wird die bisherige entladen (Speicher). */
+    suspend fun engineForFormat(gguf: Boolean): LlmEngine {
+        val other: LlmEngine = if (gguf) liteRtEngine else llamaEngine
+        if (other.state.value !is de.vera.ai.engine.EngineState.NotLoaded) other.unload()
+        _useLlama.value = gguf
+        return if (gguf) llamaEngine else liteRtEngine
+    }
+
+    val modelEngine: LlmEngine get() = if (_useLlama.value) llamaEngine else liteRtEngine
+
+    val activeEngine: LlmEngine get() = if (_useTestEngine.value) fakeEngine else modelEngine
+
+    suspend fun setUseTestEngine(enabled: Boolean) {
+        if (enabled) fakeEngine.load(de.vera.ai.engine.EngineConfig(modelPath = "test")) else fakeEngine.unload()
+        _useTestEngine.value = enabled
+    }
+
+    /** Zuletzt erfolgreich verwendete Ladekonfiguration (für Neuladen mit anderer Kontextgröße, Test G). */
+    @Volatile var lastLoadConfig: de.vera.ai.engine.EngineConfig? = null
+
+    /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
+    @Volatile var lastLoadInfo: Map<String, String> = emptyMap()
+
+    /** Anzahl Ladevorgänge seit Prozessstart; der erste gilt als Kaltstart. */
+    @Volatile var loadsSinceProcessStart: Int = 0
+
+    val processStartMillis: Long = android.os.SystemClock.elapsedRealtime()
+
+    val cacheDir: String = appContext.cacheDir.absolutePath
+    val nativeLibraryDir: String = appContext.applicationInfo.nativeLibraryDir
+}

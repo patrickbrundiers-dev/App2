@@ -1,0 +1,54 @@
+# CHANGELOG
+
+## [Unreleased]
+
+### 2026-12-09 – Natürlichere Stimme (ADR-035)
+- Supertonic 3 als zweite Stimmart: Paket (.tar.bz2) direkt importieren, fünf Frauenstimmen, Deutsch ohne espeak.
+- Keine nachträgliche Tonhöhen-Verschiebung mehr, sanftere Tempo-Unterschiede je Stimmung, keine Lücken zwischen Sätzen (Erzeugen und Abspielen parallel), Ein-/Ausblenden gegen Knacken. `:ai:voice` jetzt 12 Tests.
+
+### 2026-12-08 – Gedächtnis Phase B (laufend)
+- Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht (inkl. BM-L und Neustart).
+- Neues Modul `:core:memory` (Schema v1, Gedächtnis Stufe 1, Charaktere, Verläufe, regelbasierte Erkennung), 27 Tests gegen echtes SQLite. Bericht `docs/GEDAECHTNIS_PHASE_B.md`.
+- Beziehungssystem (docs/BEZIEHUNGSSYSTEM.md, freigegeben 23:25): Stufen von Fremde bis Partnerschaft je Charakter, wachsen über Gesprächstage, Persönliches, 👍 und gemeinsame Erlebnisse; Stufenwechsel nur nach Bestätigung; Stufe begrenzt die angebotene Nähe; Startstufe im Profil. Modul `:relationship:state` (7 Tests), Schema v3.
+- Menschlicher Ton (ADR-029): neuer Prompt, Floskel-Filter, 👍/👎 mit Grund, aus dem der Charakter seinen Stil lernt; Benchmark misst Maschinen-Floskeln.
+- Nähe-Bedienung (ADR-030): Einstellungen, Nähe-Leiste im Chat, Stopp, Szenenbindung, AFTER_STOP auch nach Neustart. Schema v2.
+- llama.cpp als zweite Laufzeit (ADR-034): GGUF-Modelle (z. B. 8–12B) laufen auf der CPU, Chatvorlage aus dem Modell, KV-Cache-Wiederverwendung, Auswahl automatisch nach Dateiformat.
+- Vorschläge 2–6 (ADR-033): sie meldet sich morgens/abends von selbst, Gesprächstagebuch (Schema v4), eigene Stimmung über den Tag, mehrere Bilder je Figur nach Stimmung, mehr Schutz (Letzte Apps, Screenshots, Neu-Sperre). Stimmen und Spracherkennung nicht in der Sicherung.
+- Stimme und Sprachnachrichten (ADR-032): Piper-Frauenstimme per Import, Vorlesen (🔊 oder automatisch) mit Stimmung über Tempo, Tonhöhe, Lautstärke und Pausen; Spracheingabe mit Whisper (🎤). Alles offline über sherpa-onnx 1.13.8, neues Modul `:ai:voice` (7 Tests).
+- 18+ per Fingerabdruck bei jedem Start (ADR-031): danach darf der Charakter Nähe bis zur Beziehungsstufe selbst anstoßen; Stopp hält das für die Sitzung an, „Nähe wieder erlauben“ hebt es auf.
+- App: verschlüsselte Datenbank statt JSON, mehrere Charaktere, Gedächtnis-Ansicht, neue Oberfläche (Avatar Mitte, Technik hinter ⚙), Sicherung mit Datenbankschlüssel.
+
+### 2026-12-08 – Phase 2 (abgeschlossen)
+- Modellfreigabe Patrick 2026-12-08: Gemma 4 E4B, GPU, MTP, Kontext 8192 als Voreinstellung; zuletzt geladenes Modell wird beim App-Start automatisch geladen.
+- Schleifenschutz (ADR-027): Sampler-Strafen, App-seitige Schleifenerkennung mit Kürzung, Gesprächsfortsetzung, frische Engine pro Gespräch für Qwen3.5.
+- Sicherung/Wiederherstellung (Datenschutz-Tab): Avatar, Chatverlauf, später DB und Einstellungen als `.vera`-Datei, optional AES-256-GCM mit Passwort; Modelle ausgenommen. Chatverlauf wird jetzt gespeichert (neues JVM-Modul `:core:storage`, 5 Tests).
+- Gradle-Gerüst und Kernmodule mit Unit-Tests (`:core:model`, `:ai:engine-api`, `:ai:engine-fake`, `:ai:response-parser`, `:ai:prompt`)
+- Auftrag Fassung 4 (§18 APK-Befunde) eingearbeitet: ADR-023, `RoleplaySegmenter`, PRODUCT_REQUIREMENTS §9, Tests APK-1..4
+- Benchmark-Auftrag: `:bench` mit Testsatz (40 Prompts), Testfällen BM-A…H, Seeds, Median/Streuung, Notabbruch, JSON-Bericht (ADR-025)
+- Auftrag Fassung 7 (§21) und Gedächtnis-Detailplan: Phase-A-Bericht `docs/GEDAECHTNIS_PHASE_A.md` (nur Analyse, keine Umsetzung)
+- Auftrag Fassung 6 (§20) und Benchmark-Auftrag Fassung 2: Tests I/J0/J mit Zustimmungslogik, App-Prüfungen J/K/L, Antwort-Schwärzung
+- Auftrag Fassung 5 (§19 Intimmodus als Text): `:relationship:consent` mit Zustandsmaschine und Tests, ADR-024, Opt-in-Fall BM-I
+
+### 2026-12-08 – Phase 1, Aktualisierung 3 (Auftrag §16)
+- Neu: `CHARACTER_REASONING.md`, Dialog-Testsuite `tests/dialogue/` (A–H)
+- Datenbankschema: beliefs, belief_revisions, belief_evidence, concerns, open_threads, entities, mood_state; einheitliches `origin`
+- ADR-018 bis ADR-022 (u. a. 16 GB Planungsbasis, Builds auf GitHub Actions)
+- Konsolidierte Roadmap v3
+
+### 2026-12-08 – Abgleich mit Patricks APK-Analyse
+- Ergänzungen in `docs/PRODUCT_REQUIREMENTS.md` §7: Charakter duplizieren, lokale Charakterbibliothek (P3), Fortsetzen ab früherer Nachricht, MediaProvider-Vorabprüfung, Push-to-talk zuerst, Berechtigungs-Positivliste
+
+### 2026-12-08 – Phase 1, Aktualisierung 2 (Auftrag §15)
+- Konsolidierte Anforderungen mit Widerspruchsanalyse (`docs/PRODUCT_REQUIREMENTS.md`)
+- Neu: `CONVERSATION_AND_CHARACTERS.md`; Media Studio in `AVATAR_SYSTEM.md`
+- Datenbankschema v1 mit `character_id`, Branches und Gedächtnis 2.0
+- ADR-013 bis ADR-017, konsolidierte Roadmap und Abnahmeliste
+
+### 2026-12-08 – Entscheidungen Patrick
+- Unity verworfen, Avatar vorerst als Bild (ADR-011); nur private Nutzung (ADR-012)
+
+### 2026-12-08 – Phase 1 (Machbarkeit und Architektur)
+- Phase-1-Bericht und Architektur-, Entscheidungs-, KI-, Audio-, Avatar-, Datenbank-, Datenschutz-, Benchmark- und Lizenzdokumente angelegt
+- Planung des Beziehungsmoduls (Auftrag §14) inkl. Consent-Zustandsmaschine und Tests
+- Antwortschema `vera_response` v1 als JSON-Schema
+- Kein App-Code, keine Messungen

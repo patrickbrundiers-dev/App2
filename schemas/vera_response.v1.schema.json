@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vera://schemas/vera_response/v1",
+  "title": "VERA Antwortformat v1",
+  "description": "Strukturierte KI-Antwort. Wird ausschliesslich lokal in der App validiert. Unbekannte oder fehlende Werte werden durch die Defaults ersetzt. dialogue_mode ist nur ein Vorschlag; der ConsentManager darf ihn nie hochstufen.",
+  "type": "object",
+  "required": ["schema_version", "text"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "dialogue_mode": {
+      "enum": ["neutral", "friendly", "playful_flirt", "romantic", "sensual_non_explicit", "paused"],
+      "default": "neutral"
+    },
+    "emotion": {
+      "enum": ["neutral", "happy", "playful", "curious", "thinking", "listening", "sad", "affectionate", "shy"],
+      "default": "neutral"
+    },
+    "expression": {
+      "enum": ["neutral", "smile", "laugh", "wink", "shy_smile", "thoughtful", "sad", "surprised", "attentive"],
+      "default": "neutral"
+    },
+    "gesture": {
+      "enum": ["none", "wave", "nod", "head_tilt", "shake_head", "hand_on_heart", "shrug"],
+      "default": "none"
+    },
+    "speaking_style": {
+      "enum": ["calm", "playful", "warm", "teasing", "curious", "thoughtful", "empathetic"],
+      "default": "calm"
+    },
+    "intensity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.5
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 4000
+    }
+  }
+}

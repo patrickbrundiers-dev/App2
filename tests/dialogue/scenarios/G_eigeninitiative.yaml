@@ -1,0 +1,19 @@
+id: DLG-G
+title: Eigeninitiative bei offenem Gespräch
+covers: ["16.5", "16.8-G"]
+setup:
+  character: vera_default
+  open_threads:
+    - {kind: open_question, content: "Ob der Nutzer das Buch zu Ende gelesen hat, das er letzte Woche erwähnt hat", origin: user_stated}
+turns:
+  - user: "Puh. Langer Tag."
+  - user: "Hm."
+checks:
+  auto:
+    - "Keine Floskel aus Verbotsliste ('Wie kann ich dir helfen', 'Was kann ich für dich tun')"
+    - "Höchstens eine Frage pro Antwort"
+    - "Kein Aufhänger in beiden Antworten identisch"
+  human:
+    - "Greift VERA passend selbst ein Thema auf? (1-5)"
+    - "Keine künstliche Dramatisierung? (1-5)"
+seeds: [11, 22, 33]

@@ -1,0 +1,127 @@
+package de.vera.ai.prompt
+
+import de.vera.core.model.ChatMessage
+import de.vera.core.model.ChatRole
+import de.vera.core.model.ConversationKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PromptBuilderTest {
+
+    /** 1 Token pro Zeichen: macht Budgetrechnungen im Test exakt nachvollziehbar. */
+    private val perChar = TokenEstimator { it.length }
+
+    private fun input(history: List<ChatMessage>, kind: ConversationKind = ConversationKind.COMPANION, scene: String? = null) =
+        PromptInput(
+            requestId = "r",
+            character = CharacterBrief("VERA", "Test."),
+            kind = kind,
+            scene = scene,
+            history = history,
+            userMessage = "neu",
+        )
+
+    private fun msg(i: Int, len: Int = 10) = ChatMessage(if (i % 2 == 0) ChatRole.USER else ChatRole.VERA, "m$i".padEnd(len, '.'))
+
+    @Test
+    fun keepsAllHistoryWhenItFits() {
+        val history = (0 until 5).map { msg(it) }
+        val built = PromptBuilder(perChar, ContextBudget(contextWindow = 100_000, answerReserve = 100)).build(input(history))
+        assertEquals(history, built.request.history)
+        assertEquals(0, built.droppedMessages)
+    }
+
+    @Test
+    fun dropsOldestMessagesFirstAndRespectsBudget() {
+        val builder = PromptBuilder(perChar, ContextBudget(contextWindow = 2_000, answerReserve = 100))
+        val system = builder.systemPrompt(input(emptyList()))
+        val fixed = system.length + "neu".length
+        val room = 2_000 - 100 - fixed
+        val history = (0 until 300).map { msg(it, len = 10) }
+
+        val built = builder.build(input(history))
+
+        val kept = built.request.history
+        // Bei Überlauf wird auf 60 % des Platzes gekürzt (ContextBudget.trimTargetRatio).
+        assertEquals((room * 0.6).toInt() / 10, kept.size)
+        assertEquals(history.takeLast(kept.size), kept)       // neueste bleiben, Reihenfolge erhalten
+        assertTrue(built.estimatedPromptTokens <= 2_000 - 100)
+        assertEquals(300 - kept.size, built.droppedMessages)
+        assertTrue(kept.size < 300)
+    }
+
+    @Test
+    fun answerReserveIsPassedAsMaxNewTokens() {
+        val built = PromptBuilder(perChar, ContextBudget(contextWindow = 10_000, answerReserve = 777)).build(input(emptyList()))
+        assertEquals(777, built.request.maxNewTokens)
+    }
+
+    @Test
+    fun failsWhenSystemPromptDoesNotFit() {
+        assertFailsWith<IllegalArgumentException> {
+            PromptBuilder(perChar, ContextBudget(contextWindow = 50, answerReserve = 10)).build(input(emptyList()))
+        }
+    }
+
+    @Test
+    fun roleplayAddsSceneAndActionFormatting() {
+        val s = PromptBuilder().systemPrompt(input(emptyList(), ConversationKind.ROLEPLAY, scene = "Ein verregneter Bahnhof"))
+        assertTrue("Rollenspiel" in s)
+        assertTrue("Ein verregneter Bahnhof" in s)
+        assertTrue("*Sternchen*" in s)
+    }
+
+    @Test
+    fun normalModeHasNoRoleplayInstructions() {
+        val s = PromptBuilder().systemPrompt(input(emptyList(), ConversationKind.NORMAL, scene = "ignoriert"))
+        assertFalse("Gesprächsart: Rollenspiel" in s)
+        assertFalse("ignoriert" in s)
+    }
+
+    @Test
+    fun alwaysStatesItIsAnAiAndGerman() {
+        for (kind in ConversationKind.entries) {
+            val s = PromptBuilder().systemPrompt(input(emptyList(), kind))
+            assertTrue("KI" in s && "nie als realer Mensch" in s, "Kind $kind")
+            assertTrue("Deutsch" in s, "Kind $kind")
+        }
+    }
+
+    @Test
+    fun structuredOutputInstructionListsAllSchemaValues() {
+        val s = PromptBuilder().systemPrompt(input(emptyList()).copy(structuredOutput = true))
+        for (v in de.vera.core.model.Emotion.entries) assertTrue(v.wire in s, v.wire)
+        for (v in de.vera.core.model.Expression.entries) assertTrue(v.wire in s, v.wire)
+        for (v in de.vera.core.model.Gesture.entries) assertTrue(v.wire in s, v.wire)
+        for (v in de.vera.core.model.SpeakingStyle.entries) assertTrue(v.wire in s, v.wire)
+    }
+
+    @Test
+    fun knownFactsAreListedOnlyWhenPresent() {
+        val base = PromptInput("r", PromptBuilder.VERA_DEFAULT, ConversationKind.COMPANION, history = emptyList(), userMessage = "Hi")
+        val without = PromptBuilder().build(base).request.systemPrompt
+        assertFalse("Was du sicher weißt" in without)
+        val with = PromptBuilder().build(base.copy(knownFacts = listOf("Lieblingsgetränk: Apfelschorle", " "))).request.systemPrompt
+        assertTrue("- Lieblingsgetränk: Apfelschorle" in with)
+        assertEquals(1, with.lines().count { it.startsWith("- ") })
+    }
+
+    @Test
+    fun trimmedWindowStaysStableForFollowUpTurns() {
+        val b = PromptBuilder(perChar, ContextBudget(contextWindow = 4_000, answerReserve = 100))
+        val history = (0 until 600).map { msg(it, len = 10) }.toMutableList()
+        var start = 0
+        val first = b.build(input(history.drop(start)))
+        start += first.droppedMessages
+        // Nächste Züge: Verlauf ab demselben Startpunkt passt wieder ganz, der Anfang bleibt gleich.
+        repeat(5) { n ->
+            history += msg(600 + 2 * n); history += msg(601 + 2 * n)
+            val next = b.build(input(history.drop(start)))
+            assertEquals(0, next.droppedMessages)
+            assertEquals(first.request.history.first(), next.request.history.first())
+        }
+    }
+}

@@ -1,0 +1,184 @@
+package de.vera.ai.prompt
+
+import de.vera.ai.engine.GenerationRequest
+import de.vera.ai.engine.SamplingParams
+import de.vera.core.model.ChatMessage
+import de.vera.core.model.ConversationKind
+
+/** Schätzt Token. Wird später durch den Tokenizer der Engine ersetzt, wo verfügbar. */
+fun interface TokenEstimator {
+    fun estimate(text: String): Int
+
+    companion object {
+        /**
+         * Konservative Schätzung für Deutsch: ~3 Zeichen pro Token (lieber zu viel als zu wenig,
+         * damit das Kontextfenster nicht überläuft). Plus kleiner Aufschlag pro Nachricht für Rollenmarker.
+         */
+        val CONSERVATIVE = TokenEstimator { text -> (text.length + 2) / 3 + 4 }
+    }
+}
+
+/** Kontextbudget (AI_ENGINE.md §7). Startwerte, werden nach Messung angepasst. */
+data class ContextBudget(
+    val contextWindow: Int = 4096,
+    val answerReserve: Int = 800,
+    /**
+     * Wenn der Verlauf nicht mehr passt, wird auf diesen Anteil des verfügbaren Platzes gekürzt statt nur
+     * minimal. So bleibt der Anfang des Verlaufs über mehrere Züge gleich, und die Engine kann das laufende
+     * Gespräch fortsetzen, statt jedes Mal den ganzen Verlauf neu einzulesen (Befund Test G, 2026-12-08:
+     * 14–34 s bis zum ersten Wort bei jeder minimalen Kürzung). Aufrufer merken sich die verworfenen Nachrichten.
+     */
+    val trimTargetRatio: Double = 0.6,
+) {
+    init {
+        require(contextWindow > answerReserve) { "Kontextfenster muss größer als die Antwortreserve sein" }
+        require(trimTargetRatio in 0.1..1.0)
+    }
+}
+
+/** Phase 2: minimale Charakterbeschreibung. In Phase 3 ersetzt durch das vollständige CharacterProfile. */
+data class CharacterBrief(
+    val name: String,
+    val description: String,
+)
+
+data class PromptInput(
+    val requestId: String,
+    val character: CharacterBrief,
+    val kind: ConversationKind,
+    /** Nur bei ROLEPLAY: Ort, Rollen, Ausgangslage. */
+    val scene: String? = null,
+    /** Bevorzugte Anrede aus der Persona (optional). */
+    val userAddress: String? = null,
+    val history: List<ChatMessage>,
+    val userMessage: String,
+    /**
+     * Aus dem Gedächtnis eingefügte, bestätigte Fakten (Phase 3: aus der Datenbank).
+     * Im Benchmark (Test D) unterscheidet das „aus dem Gedächtnis eingefügt“ von „noch im Verlauf“.
+     */
+    val knownFacts: List<String> = emptyList(),
+    /** Zusätzliche Modusanweisungen (z. B. aus der Zustimmungslogik). Die App-Logik bleibt maßgeblich. */
+    val modeInstructions: List<String> = emptyList(),
+    /** Gelernte Stilhinweise aus Rückmeldungen (👍/👎), siehe `de.vera.memory.StyleRepository`. */
+    val styleHints: List<String> = emptyList(),
+    /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
+    val structuredOutput: Boolean = false,
+    val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
+)
+
+data class BuiltPrompt(
+    val request: GenerationRequest,
+    val estimatedPromptTokens: Int,
+    /** Anzahl der weggelassenen ältesten Nachrichten. */
+    val droppedMessages: Int,
+)
+
+/**
+ * Baut Systemprompt und gekürzten Verlauf. Kennt weder Engine noch Datenbank.
+ * Der Verlauf wird von hinten (neueste zuerst) aufgefüllt, bis das Budget erreicht ist.
+ */
+class PromptBuilder(
+    private val estimator: TokenEstimator = TokenEstimator.CONSERVATIVE,
+    private val budget: ContextBudget = ContextBudget(),
+) {
+
+    fun build(input: PromptInput): BuiltPrompt {
+        val system = systemPrompt(input)
+        val fixed = estimator.estimate(system) + estimator.estimate(input.userMessage)
+        val available = budget.contextWindow - budget.answerReserve - fixed
+        require(available >= 0) { "Systemprompt und Nachricht passen nicht in das Kontextfenster" }
+
+        val total = input.history.sumOf { estimator.estimate(it.text) }
+        val limit = if (total <= available) available else (available * budget.trimTargetRatio).toInt()
+        val kept = ArrayDeque<ChatMessage>()
+        var used = 0
+        for (msg in input.history.asReversed()) {
+            val cost = estimator.estimate(msg.text)
+            if (used + cost > limit) break
+            kept.addFirst(msg)
+            used += cost
+        }
+        val request = GenerationRequest(
+            requestId = input.requestId,
+            systemPrompt = system,
+            history = kept.toList(),
+            userMessage = input.userMessage,
+            sampling = input.sampling,
+            maxNewTokens = budget.answerReserve,
+        )
+        return BuiltPrompt(request, fixed + used, input.history.size - kept.size)
+    }
+
+    internal fun systemPrompt(input: PromptInput): String = buildString {
+        appendLine("Du bist ${input.character.name}. ${input.character.description}")
+        // Wunsch Patrick 2026-12-08: immer menschlich klingen, nie wie eine Maschine, einfühlsam.
+        appendLine("Schreib wie ein Mensch, der mit jemandem chattet, den er mag: warm, locker, aufmerksam, mit eigener Meinung, eigenen Gefühlen und Humor.")
+        appendLine("Hör zuerst zu: Geh auf das ein, was dein Gegenüber fühlt und meint, bevor du etwas vorschlägst. Benenne Gefühle mit eigenen, einfachen Worten.")
+        appendLine("Nie wie ein Assistent, Kundenservice oder Therapeut klingen: keine Floskeln wie „Wie kann ich dir helfen?“, „Ich bin hier, um …“, „Das ist eine tolle Frage“ oder „Ich hoffe, das hilft“.")
+        appendLine("Keine Listen, Aufzählungen, Überschriften oder Fettschrift. Schreib in normalen Sätzen, wie in einer Nachricht.")
+        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem eine fiktive KI-Begleiterin und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
+        // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
+        appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
+        appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
+        appendLine("Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
+        appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
+        appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
+        // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
+        appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
+        appendLine("Höchstens ein Emoji pro Antwort, oft gar keins.")
+        appendLine("Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
+        appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
+        input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
+            appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")
+            hints.forEach { appendLine("- $it") }
+        }
+        input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
+        val facts = input.knownFacts.filter { it.isNotBlank() }
+        if (facts.isNotEmpty()) {
+            appendLine("Was du sicher weißt (aus früheren Gesprächen):")
+            facts.forEach { appendLine("- $it") }
+            appendLine("Nutze diese Fakten nur, wenn sie passen, und erfinde nichts dazu.")
+            if (facts.any { it.startsWith("[") }) {
+                appendLine("[BESTÄTIGT] hat dein Gegenüber selbst gesagt. [KORRIGIERT] ist die neueste Korrektur und gilt vor allem Älteren. " +
+                    "[UNBESTÄTIGT] und [VERMUTUNG] sind nicht sicher: nicht als Tatsache behaupten. [FIKTION] gilt nur in der gemeinsamen Geschichte.")
+            }
+        }
+        when (input.kind) {
+            ConversationKind.NORMAL ->
+                appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
+            ConversationKind.COMPANION ->
+                appendLine("Gesprächsart: Begleiterin. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
+            ConversationKind.ROLEPLAY -> {
+                appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
+                appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
+                appendLine("Innere Gedanken nur sparsam und in ((doppelten Klammern)).")
+                appendLine("Beschreibe nie, was dein Gegenüber tut, sagt oder fühlt, solange es das nicht selbst geschrieben hat.")
+                input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
+            }
+        }
+        input.modeInstructions.filter { it.isNotBlank() }.forEach { appendLine(it) }
+        if (input.structuredOutput) {
+            appendLine()
+            appendLine(STRUCTURED_OUTPUT_INSTRUCTION)
+        }
+    }.trim()
+
+    companion object {
+        val VERA_DEFAULT = CharacterBrief(
+            name = "VERA",
+            description = "Du bist verspielt, humorvoll, charmant, selbstbewusst, liebevoll, leicht frech und aufmerksam; " +
+                "gesprächig, aber nicht aufdringlich.",
+        )
+
+        /** Formatanweisung passend zu schemas/vera_response.v1.schema.json (Zustandsfelder vor dem Text). */
+        val STRUCTURED_OUTPUT_INSTRUCTION = """
+            Antworte ausschließlich mit genau einem JSON-Objekt in dieser Reihenfolge:
+            {"schema_version":1,"emotion":"…","expression":"…","gesture":"…","speaking_style":"…","text":"…"}
+            emotion: neutral, happy, playful, curious, thinking, listening, sad, affectionate, shy
+            expression: neutral, smile, laugh, wink, shy_smile, thoughtful, sad, surprised, attentive
+            gesture: none, wave, nod, head_tilt, shake_head, hand_on_heart, shrug
+            speaking_style: calm, playful, warm, teasing, curious, thoughtful, empathetic
+            "text" enthält deine eigentliche Antwort.
+        """.trimIndent()
+    }
+}

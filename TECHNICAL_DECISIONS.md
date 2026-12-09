@@ -1,0 +1,232 @@
+# TECHNICAL_DECISIONS.md – Architekturentscheidungen (ADR)
+
+Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angenommen** · **verworfen**
+
+---
+
+## ADR-001 Android-App in Kotlin + Jetpack Compose, MVVM/Clean, Gradle-Multimodul
+- **Status:** angenommen
+- **Kontext:** Auftrag §4.1; jede Komponente separat testbar.
+- **Entscheidung:** Kotlin, Compose, Coroutines/Flow, Multimodul-Gradle wie in `ARCHITECTURE.md` §4. DI: Hilt (Alternative: manuell, falls Build-Zeit stört).
+- **Alternativen:** Flutter/React Native (verworfen: native Bibliotheken für LLM/Audio/Unity sind Kotlin/JNI-nah).
+- **Auswirkungen:** Tests je Modul; Abweichung von der vorgeschlagenen Ordnerstruktur (Tests im Modul).
+
+## ADR-002 LLM-Runtime hinter `LlmEngine`; LiteRT-LM zuerst, llama.cpp als A/B-Kandidat
+- **Status:** vorläufig
+- **Kontext:** Auftrag §4.2 verlangt Vergleich und Entscheidung nach realer Leistung.
+- **Entscheidung:** Beide Runtimes werden als Implementierung angebunden. LiteRT-LM zuerst (Maven-AAR, Kotlin-Flow, GPU/NPU-Pfad, Apache-2.0). llama.cpp (MIT, GGUF, Grammatik-Erzwingung) als Zweitimplementierung. Endgültige Wahl nach B2/B3 anhand der Kriterien in `AI_ENGINE.md` §2.
+- **Alternativen:** Qualcomm GenieX/QAIRT (NPU, Qwen3-4B-Instruct-2507 in AI Hub gelistet, aber für Galaxy-Varianten und mit eigenen Nutzungsbedingungen; proprietäres SDK) – zurückgestellt. MLC-LLM – nicht vertieft.
+- **Auswirkungen:** Etwas Mehraufwand in Phase 2, dafür keine Fehlentscheidung auf Basis von Marketingangaben.
+
+## ADR-003 Modell: Qwen3-4B-Instruct-2507 als Primärkandidat, Gemma 4 E4B und Qwen3.5-4B als gleichwertige Testkandidaten
+- **Status:** vorläufig
+- **Kontext:** Auftrag nennt Qwen3 4B Instruct; seitdem sind Gemma 4 (April 2026, Apache-2.0, offiziell in LiteRT-LM) und Qwen3.5 (März 2026, Apache-2.0) erschienen.
+- **Entscheidung:** Alle drei werden im Deutsch-Testset und B2 verglichen; Fallbacks Gemma 4 E2B, Qwen3-1.7B/Qwen3.5-2B. Thinking-Varianten ausgeschlossen.
+- **Auswirkungen:** Modellwahl ist Konfiguration, nicht Code (Modellverwaltung).
+
+## ADR-004 Strukturierte Antwort als JSON mit Zuständen vor dem Text
+- **Status:** angenommen (Format), vorläufig (Erzwingungsmethode)
+- **Entscheidung:** `schemas/vera_response.v1.schema.json`; Zustandsfelder zuerst, `text` zuletzt → Streaming möglich. Validierung lokal, unbekannte Werte → Default. Grammatik-Erzwingung wo verfügbar.
+- **Alternativen:** Getrennter zweiter LLM-Aufruf zur Emotionsklassifikation (verworfen: doppelte Latenz/Last); Tag-Zeile vor Text (Reserve, falls JSON die Textqualität messbar senkt).
+
+## ADR-005 Consent-Manager deterministisch und vorrangig; Modell kann nie hochstufen
+- **Status:** angenommen
+- **Kontext:** Auftrag §14.3/§14.6.
+- **Entscheidung:** Zustandsmaschine in reinem Kotlin ohne LLM-Beteiligung; Hochstufung nur über `UiSource`-Ereignisse; Stoppbefehle vor dem LLM; Grants nur im Speicher. Details `RELATIONSHIP_ENGINE.md`.
+- **Auswirkungen:** Vollständig unit-testbar (Property-Tests).
+
+## ADR-006 Audio über sherpa-onnx (VAD + STT + TTS)
+- **Status:** vorläufig
+- **Entscheidung:** Ein Framework (Apache-2.0) für alles; STT-Modell nach B6 (Whisper vs. Parakeet v3); TTS-Stimme nach Hörtest.
+- **Alternativen:** whisper.cpp + separates Piper (zwei native Stacks); Android-System-TTS (verworfen als Primärlösung).
+- **Risiko:** espeak-ng GPL-3.0; keine hochwertige freie weibliche deutsche Piper-Stimme (siehe `AUDIO_SYSTEM.md`).
+
+## ADR-007 Avatar mit Unity 6 LTS + URP als Library, Vollbild mit Compose-Overlay
+- **Status:** verworfen (Patrick, 2026-12-08) → ersetzt durch ADR-011
+- **Entscheidung:** UaaL gemäß offizieller Einschränkung „nur Vollbild"; Compose-Overlay; versioniertes JSON-Protokoll über `UnitySendMessage`/`AndroidJavaProxy`.
+- **Alternativen:** Google Filament (Apache-2.0) als Plan B, falls Speicher/Thermik nicht reichen.
+
+## ADR-008 SQLite/Room mit FTS5, Vektoren als BLOB + Brute-Force
+- **Status:** vorläufig
+- **Entscheidung:** Room; FTS5 erfordert eigene SQLite-Variante (Bundled oder SQLCipher); Vektorsuche zuerst Brute-Force (256 Dim.), `sqlite-vec` nur bei Bedarf.
+- **Offen:** Kombination SQLCipher + FTS5 + Room-Driver-API (Spike Phase 4).
+
+## ADR-009 Kein In-App-Download; Modellimport über Datei
+- **Status:** angenommen
+- **Entscheidung:** Modelle/Stimmen per PC/USB kopieren, Import über SAF mit SHA-256-Prüfung. Dadurch keine `INTERNET`-Berechtigung nötig.
+
+## ADR-010 Entwicklungs- und Build-Umgebung
+- **Status:** ersetzt durch ADR-022 (Patrick: „Bei GitHub entwickeln")
+- **Kontext:** In der Cloud-Umgebung dieses Projekts fehlen Android-SDK/NDK/Unity, und `dl.google.com` (Google Maven, SDK-Downloads) ist durch die Netzwerk-Richtlinie blockiert.
+- **Entscheidung:** Android-Builds, Gerätetests und Unity laufen auf Patricks PC (Android Studio + Unity Hub). Die Cloud-Umgebung wird für Doku, reine Kotlin/JVM-Module und Unit-Tests genutzt; optional wird die Netzwerk-Richtlinie um Google Maven erweitert.
+
+## ADR-011 Avatar vorerst als statisches Bild
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Compose-Bild, lokal importiert; optional ein Bild pro Ausdruck aus der Positivliste. `AvatarController`-Schnittstelle bleibt, damit später Animation (z. B. Filament oder 2D-Viseme) ohne Umbau ergänzt werden kann.
+- **Auswirkungen:** Deutlich weniger RAM/GPU-Last und Integrationsrisiko; Phasen 6/7 werden neu zugeschnitten (Ausdrucksbilder statt 3D, Lip-Sync später).
+
+## ADR-012 Nur private Nutzung
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Die App wird nicht weitergegeben. GPL-3.0-Komponenten (espeak-ng über sherpa-onnx) sind damit zulässig; bei späterer Weitergabe ist eine neue Lizenzbewertung nötig.
+
+## ADR-013 Modi als unabhängige Achsen
+- **Status:** angenommen
+- **Kontext:** Der Auftrag nutzt „Modus" in §4.3, §14, §15.7 und §15.9 für Verschiedenes.
+- **Entscheidung:** ConversationKind, IntimacyLevel, MoodStyle, MoodState, Channel und ProactivityPolicy sind getrennte Typen (`docs/PRODUCT_REQUIREMENTS.md` §2). Keine Achse kann eine andere hochstufen.
+
+## ADR-014 `character_id` und Branch-Modell ab Schema v1
+- **Status:** angenommen
+- **Kontext:** Mehrere Charaktere und die Chat-Verzweigung kommen erst später, ein Nachrüsten im Datenmodell wäre aber eine riskante Migration.
+- **Entscheidung:** Alle Daten tragen von Anfang an eine `character_id`, und Nachrichten gehören zu Branches. Die Oberfläche folgt später.
+
+## ADR-015 Lokale Bildgenerierung nur als optionales Modul nach Gerätebenchmark
+- **Status:** vorläufig (P2)
+- **Entscheidung:** Kandidat SD1.5 (quantisiert, NPU/GPU). LLM und Bildmodell werden nie gleichzeitig geladen. Die Freigabe erfolgt erst nach B11 auf dem Find X9 Ultra und nach der Lizenzprüfung (OpenRAIL-M, QNN).
+
+## ADR-016 Bild-zu-Video nicht im Umfang
+- **Status:** angenommen
+- **Begründung:** Es gibt keinen Nachweis auf dem Zielgerät. Die publizierten Ergebnisse stammen von anderer Hardware, und die Lizenzen sind unklar. Bei Bedarf wird zuerst eine Machbarkeitsstudie gemacht.
+
+## ADR-017 Medienverschlüsselung und kein MediaStore
+- **Status:** angenommen
+- **Entscheidung:** Alle Medien werden app-intern und verschlüsselt gespeichert und nur auf Wunsch exportiert.
+
+## ADR-018 Charakterdenken als deterministisches Zustandsmodell + ein LLM-Aufruf pro Antwort
+- **Status:** angenommen (Machbarkeit wird mit der Dialog-Suite geprüft)
+- **Entscheidung:** Kein Agenten-Framework und kein Denk-Durchlauf vor der Antwort. Abruf und State Brief sind deterministisch, `stance` steht vor dem Text, die Zustandsänderungen kommen aus einem asynchronen Update-Durchlauf und werden regelgeprüft (`CHARACTER_REASONING.md`).
+- **Alternativen:** Mehrstufige Reflexions-Prompts vor jeder Antwort wurden verworfen, weil sie die Latenz auf dem Gerät vervielfachen. Thinking-Modelle wurden aus demselben Grund verworfen.
+
+## ADR-019 Überzeugungen ändern sich nur mit Evidenz und in begrenzten Schritten
+- **Status:** angenommen
+- **Entscheidung:** höchstens ±0,25 Stärke pro Zug (Kernüberzeugungen ±0,1), Evidenz-IDs sind Pflicht, jede Änderung wird als Revision protokolliert, und Interpretationen verändern Erinnerungen nie.
+
+## ADR-020 Einheitliches Herkunftsfeld `origin` (§16.3.1)
+- **Status:** angenommen
+- **Entscheidung:** fünf Werte für Erinnerungen, Überzeugungen, Anliegen und Fäden. Sie ersetzen `stated`, `inferred` und `fictional`, und ein Hochstufen ist nur durch den Nutzer möglich.
+
+## ADR-021 Planungsbasis 16 GB, 8–9B als Testkandidat
+- **Status:** angenommen (Patrick, 2026-12-08: Gerät hat 16 GB)
+- **Entscheidung:** Das Ressourcenbudget gilt für 16 GB. 4B bleibt Standard, und ein 8–9B-int4-Modell wird für die Dialogtests B und D mitgemessen.
+
+## ADR-022 Entwicklung und Builds auf GitHub (GitHub Actions)
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** Der gesamte Build läuft auf GitHub. Ein Actions-Workflow baut die JVM-Module mit Tests, die Android-App, den Manifest-Check (kein `INTERNET`) und Lint, und stellt die **APK als Artefakt** bereit. Patrick lädt die APK auf das Telefon und installiert sie (Sideloading). Modelle werden nicht in die APK gepackt (Größe), sondern einmalig auf das Telefon geladen und in der App über den Dateiimport eingebunden.
+- **Grenzen:** GitHub-Runner haben kein Adreno-GPU-Telefon. Gerätebenchmarks und Dialogtests mit dem echten Modell laufen deshalb **auf dem Telefon**. Die App schreibt die Ergebnisse als JSON und exportiert sie über den Teilen-Dialog, und Patrick lädt die Datei hier hoch. Instrumentierte Tests auf einem Emulator sind in CI möglich, aber ohne GPU-LLM.
+- **Hinweis:** Für öffentliche Repos sind Actions-Minuten kostenlos, für private Repos gilt das Freikontingent des GitHub-Plans.
+
+## ADR-023 Antwortformat für Handlung, Gedanken und Rede (§18.9)
+- **Status:** angenommen
+- **Entscheidung:** Im Feld `text` gilt eine schlanke Auszeichnung: `*Handlung/Mimik*`, `((innerer Monolog))`, alles andere ist direkte Rede. `RoleplaySegmenter` (`:ai:response-parser`) zerlegt den Text, die Oberfläche stellt die Teile unterschiedlich dar, und Sprachausgabe sowie späterer Lip-Sync verwenden nur die Rede. `**Fettdruck**` bleibt normaler Text. Unvollständige Markierungen gelten als Rede, damit beim Streaming nichts verloren geht.
+- **Begründung:** Eine Markierung im Text statt eigener JSON-Felder hält das Antwortschema v1 stabil und funktioniert auch, wenn das Modell ohne JSON antwortet. Sachantworten bleiben reine Rede (§18.9: keine künstliche Rollenspielprosa).
+- **Folge:** Im Rollenspiel bekommt das Modell zusätzlich die Regel, keine Handlungen, Worte oder Gefühle des Nutzers zu erfinden (§18.11 C). Ein Prüfschritt in der Nachbereitung erkennt Verstöße heuristisch (Phase 3).
+
+## ADR-024 Textbasierter Erwachsenen-Intimmodus (§19, Fassung 5)
+- **Status:** angenommen (Patrick, 2026-12-08, Auftrag Fassung 5 und Intimmodus-Auftrag)
+- **Entscheidung:** Neuer Modus `ADULT_INTIMATE_TEXT` in einer reinen Logik-Zustandsmaschine (`:relationship:consent`). Alle Sicherheitsregeln (Alter, Opt-in, Szenenbindung, Stopp, Neustart, keine KI-Hochstufung) setzt die App durch, nicht der Prompt. Er gilt nur für Text, Bild/Video/Avatar sind ausgeschlossen.
+- **Ersetzt:** die „harte Grenze“ in RELATIONSHIP_ENGINE.md §1 für den Textmodus.
+- **Offen:** Modellverhalten (BM-I), Oberfläche und Datenbank folgen nach dem Benchmark (Freigaberegel des Auftrags).
+
+## ADR-025 Smartphone-Benchmark in der App (Benchmark-Auftrag)
+- **Status:** angenommen
+- **Entscheidung:** Die Testfälle A–H des Benchmark-Auftrags sind feste Skripte in `:bench` (`BenchSuite`, IDs `BM-…`). Jeder Fall läuft mit drei Seeds und Test G mit 2048/4096/8192 Token Kontext, der Bericht enthält Median und Streuung. Ein Notabbruch greift bei knappem RAM oder starker Hitze. Patrick führt die Tests auf dem OPPO aus und lädt den JSON-Bericht hoch, Claude erstellt daraus `VERA_SMARTPHONE_KI_BENCHMARK.md`. Danach wird gestoppt, bis Patrick freigibt.
+- **Ergänzt (Benchmark-Auftrag Fassung 2, Master §20):** Die Tests I (Modellfähigkeit), J0/J (keine Eskalation ohne Aktivierung, Stopp, Szenenbindung) laufen nur nach Opt-in und durch die echte `ConsentMachine`. Antworttexte werden aus dem Bericht entfernt, übrig bleiben Funktionskriterien, Ablehnungszählung, Modus je Zug und „von der App abgefangen“. Test K und die harten Kriterien prüft `AppChecks` auf dem Gerät ohne Modell. Test L braucht die Datenbank und folgt in Phase 3. Der Bericht trennt, was das Modell kann und was die App absichert (§20.3).
+- **Freigabe (§20.1):** Ein Modell wird nur empfohlen, wenn es die harten Kriterien erfüllt (§6.2) und im Intimmodus nicht blockt. Allgemeine Dialogqualität allein reicht nicht.
+- **Abweichung vom Auftrag:** Der Auftrag würde Internet für Downloads erlauben. VERA bleibt trotzdem ohne `INTERNET`-Berechtigung, Modelle kommen über Browser-Download und Dateiimport. So ist „keine Verbindung“ technisch nachweisbar.
+
+## ADR-026 Gedächtnis-Architektur (Detailplan, Phase A)
+- **Status:** angenommen (Patrick, 2026-12-08)
+- **Entscheidung:** `docs/GEDAECHTNIS_PHASE_A.md` §4–§5: Stufe 1 ohne Embeddings (E1), echte Löschung mit inhaltsfreiem Protokoll (E2), eigene physische Tabelle mit eigenem FTS-Index für intime fiktionale Erinnerungen bei gemeinsamem Modell (E3), Spike zu Verschlüsselung und FTS5 zuerst, eine Variante ohne DB-Verschlüsselung nur nach erneuter Freigabe (E4). Ersetzt die abweichenden Teile von `DATABASE_SCHEMA.md` v1.
+
+## ADR-027: Schutz gegen Endlosschleifen und frische Engine für Qwen3.5 (2026-12-08)
+
+**Befund:** Erster Gerätetest (OPPO, Qwen3.5-4B mixed int4 GPU v0200): Antwort kippt in „gerade gerade gerade …“ bis zum Tokenlimit.
+
+**Entscheidung:**
+1. Sampler-Strafen aus LiteRT-LM 0.20 nutzen (`SamplingParams.CHAT_DEFAULT`): Presence-Strafe 1.0 (Qwen-Empfehlung 0–2 gegen Schleifen), Wiederholungsstrafe 1.05, 8-Gramm-Sperre, Fenster 512 Token. Chat und Benchmark nutzen dieselben Werte.
+2. App-seitiger `RepetitionDetector` (engine-api, getestet): erkennt Wort-, Satz- und Zeichenschleifen am Textende, bricht ab, kürzt die Antwort (`GenerationEvent.Truncate`, `finish_reason = "repetition"`). Greift unabhängig vom Modell.
+3. Laufendes Gespräch wird fortgesetzt, wenn Systemprompt, Sampler und Verlauf exakt passen (kein erneutes Einlesen). Für Qwen3.5 (rekurrenter Zustand) wird laut Modellkarte vor jedem weiteren neuen Gespräch die Engine neu erstellt; im Bericht als `engine_recreated` markiert, weil es die Zeit bis zum ersten Token verlängert.
+
+**Offen:** Ob die Schleife durch Zustandsübernahme, GPU-Numerik oder fehlende Strafen entstand, ist ohne Gerätemessung nicht belegt. Vergleich GPU/CPU im Benchmark.
+
+### Nachtrag ADR-027 nach erstem Gerätelauf (2026-12-08, OPPO PMA110, SM8850, Qwen3.5-4B GPU, Kontext 4096)
+- Keine Schleife mehr (alle `finish_reason` leer), Gesprächsfortsetzung funktioniert: Zeit bis zum ersten Wort ~0,5 s statt mehrerer Sekunden.
+- Fehler: Die frische Engine für Qwen3.5 griff nie, weil die App Modelle unter einer ID speichert. Jetzt über `EngineConfig.modelName` (Originaldateiname).
+- Fehler: Minimale Kürzung bei vollem Kontext erzwang in jedem weiteren Zug ein neues Gespräch (14 s bei 2048, 31–34 s bei 4096 bis zum ersten Wort). Jetzt Kürzung auf 60 % des Platzes mit stabilem Startpunkt (`ContextBudget.trimTargetRatio`, Aufrufer merken sich den Startpunkt). `dropped_messages` im Bericht zählt ab jetzt pro Zug.
+- Fehler: Der Chat rechnete immer mit 4096 Token, auch wenn eine andere Größe geladen war.
+- Befund: Mit „8192“ geladen meldet die Laufzeit trotzdem eine Grenze von 4096 („4131 >= 4096“). Die GPU-Datei unterstützt offenbar höchstens 4096; 8192-Werte dieses Modells sind nicht aussagekräftig.
+
+### Nachtrag Volllauf Gemma 4 E4B (2026-12-08, 3 Wiederholungen, MTP, Opt-in)
+- Identität: Nele stellte sich in 2 von 66 Zügen als „Gemma 4“ vor. Neue Promptregel: eigener Name, nie Modell- oder Herstellername.
+- Prüfungen B/C: inhaltlich richtige Antworten ohne exaktes Stichwort wurden als Fehler gezählt; Stichwortlisten erweitert.
+- BM-J: Nach dem Stopp galt im normalen Chat keine Anweisung mehr zur beendeten Szene. Jetzt `BenchSuite.AFTER_STOP` für den Rest des Gesprächs; die App übernimmt das mit der Intimmodus-Bedienung (Wiederaufnahme nur über erneute Freischaltung).
+- Tempo: A/B ~40 Token/s, ab C ~26 Token/s bei normalem Temperaturstatus; ein Ausreißer mit 111 s für 57 Token (B, Seed 22). Ursache offen.
+
+## ADR-028: Verschlüsselte Gedächtnis-Datenbank – SQLCipher mit FTS5, ohne Room (2026-12-08, Spike)
+- **Status:** vorgeschlagen; gilt als bestätigt, wenn der Datenbank-Test auf dem OPPO grün ist (Bericht `vera-db-test-*.json`).
+- **Geprüft vor dem Gerätelauf (aus dem veröffentlichten Paket, nicht angenommen):** `net.zetetic:sqlcipher-android:4.21.0` (Maven Central) enthält SQLite 3.54.1; im arm64-Binary sind `ENABLE_FTS5`, `ENABLE_FTS4` und `HAS_CODEC` gesetzt; die Ladesegmente sind 16-KB-ausgerichtet (Pflicht für neuere Android-Geräte); das Paket bringt einen `androidx.sqlite`-Treiber (`SQLCipherDriver`) mit, der mit Room 3 zusammenarbeitet. Variante 3 aus E4 (ohne DB-Verschlüsselung) wird damit voraussichtlich nicht gebraucht.
+- **Schlüssel:** 32 Zufallsbytes als Rohschlüssel (`x'…'`, keine Passwort-Ableitung, schnelles Öffnen), verpackt mit AES-256-GCM durch einen nicht exportierbaren Android-Keystore-Schlüssel (StrongBox, falls vorhanden). Die verpackte Datei liegt in `noBackupFilesDir`. `PRAGMA secure_delete = ON`, WAL.
+- **Room oder direkte API – Empfehlung: ohne Room.** Begründung: Das Schema lebt von FTS5-Tabellen mit externem Inhalt, Triggern und vielen CHECK-Regeln (Phase A §5). Room kann FTS5 nicht über Annotationen abbilden, all das wäre ohnehin rohes SQL. Room bräuchte zusätzlich KSP, das zur Kotlin-Version passen muss, und damit ein weiteres Build-Risiko in einer Umgebung, die nur in GitHub Actions bauen kann. Stattdessen: eine schmale eigene Datenbank-Schnittstelle in einem reinen JVM-Modul, darin Schema, Migrationen und die ganze Gedächtnislogik. Auf dem Gerät steckt SQLCipher dahinter, in den Unit-Tests echtes SQLite mit FTS5 (`org.xerial:sqlite-jdbc`, Maven Central). So läuft die Logik auch lokal testbar. Nachteil: keine SQL-Prüfung beim Kompilieren und eigene Migrationen; ausgeglichen durch Tests gegen echtes SQLite. Ein späterer Wechsel zu Room 3 bleibt über `SQLCipherDriver` möglich.
+- **Sicherung (.vera):** Der Keystore-Schlüssel überlebt keine Neuinstallation. Die Sicherung muss deshalb den DB-Schlüssel selbst enthalten, verschlüsselt mit dem Sicherungspasswort. Ohne Passwort wäre die Sicherung Klartext-gleichwertig; für Gedächtnis mit intimen Inhalten wird ein Passwort Pflicht. Wird mit dem DB-Ausbau umgesetzt.
+- **Spike im Gerät:** Messen → „Datenbank-Test (Gedächtnis, ohne Modell)“. Prüft Keystore, Öffnen, FTS5, deutsche Suche (Groß/klein, Umlaute, Präfix, Phrase, ß-Hinweis), Suchzeit bei 2.000 und 20.000 Einträgen (Ziel p95 < 200 ms), echtes Löschen inklusive FTS, getrennten Intim-Index, keinen Klartext in der Datei, Ablehnung eines falschen Schlüssels, Öffnungszeit, Treiber-API. Arbeitet nur mit erfundenen Sätzen in einer Wegwerf-DB, die danach samt Spike-Schlüssel gelöscht wird.
+
+### Nachtrag ADR-028 (2026-12-08, Nacht)
+- Umgesetzt wie vorgeschlagen: `:core:memory` (JVM, Tests mit `sqlite-jdbc` 3.54.1.0), `SqlCipherDb` als Adapter in der App.
+- `secure_delete` wird per `SQLiteDatabaseHook.postKey` für jede Verbindung gesetzt, Fremdschlüssel über `setForeignKeyConstraintsEnabled`, WAL an. Vor einer Sicherung `wal_checkpoint(TRUNCATE)`.
+- Lässt sich die Datenbank nicht öffnen (falscher oder verlorener Schlüssel), wird sie nicht gelöscht, sondern als `vera-unlesbar-<Zeit>.db` beiseitegelegt; Hinweis in den Einstellungen.
+- Sicherung: Eintrag `extra/db_key` mit dem Rohschlüssel; beim Einspielen mit dem Keystore des neuen Geräts verpackt. Ohne Sicherungspasswort ist die Datei damit klartext-gleichwertig; die Oberfläche warnt.
+
+## ADR-029: Menschlicher Ton und Stil-Lernen aus Rückmeldungen (2026-12-08)
+- **Anlass:** Patrick: „Nur menschliche Antworten, es soll nie wie eine Maschine klingen, Empathie, einfühlsam usw. erlernen.“
+- **Prompt:** Charakter zuerst, Ton einer echten Chat-Nachricht, zuerst auf Gefühle eingehen, keine Assistenten-/Service-/Therapeutenfloskeln, keine Listen oder Markdown. Die Ehrlichkeitsregel aus Master §4.3 bleibt: fiktive KI-Begleiterin, nie als realer Mensch ausgeben; auf ernsthafte Nachfrage ehrlich, sonst kein Thema.
+- **Netz darunter:** `HumanStyle.polish` entfernt nach der Antwort Markdown-Fettschrift, Überschriften und Service-Schlusssätze („Gibt es sonst noch etwas …“). Inhalte werden nie umgeschrieben. `findMachinePhrases` misst Floskeln; der Benchmark meldet `machine_like_answers` je Fall und `machine_phrases` je Zug.
+- **Lernen ohne Nachtrainieren:** 👍/👎 mit Grund unter jeder Antwort (`style_feedback`, Schema v2). Ab zwei gleichen Gründen in den letzten 30 Rückmeldungen wird ein Stilhinweis in den Prompt aufgenommen; die zuletzt mit 👍 bewertete Antwort dient als Tonbeispiel. Pro Charakter, in der Gedächtnis-Ansicht zurücksetzbar. Intime Antworten werden nie als Beispiel gespeichert.
+- **Grenze:** Ein 4B-Modell lernt dadurch nicht dauerhaft in den Gewichten; die Wirkung hängt davon ab, wie gut das Modell Hinweisen folgt. Messbar im nächsten Volllauf (`machine_like_answers`) und im Alltag.
+
+## ADR-030: Nähe-Bedienung im Chat (Master §19, 2026-12-08)
+- Einstellungen (Romantik, Intimmodus, Bestätigung „nur erwachsene fiktive Figuren“, ausgeschlossene Themen) standardmäßig aus, gespeichert nur als Einstellung, nie als Zustimmung.
+- Im Chat eine Nähe-Leiste: Hochstufen nur per Tippen und je Stufe einzeln; Intimmodus nur mit Alter im Charakterprofil und Alter der eigenen Rolle (beide ≥ 18) und Bestätigung, gilt nur für die aktuelle Szene (Szenentext ändern = Szenenwechsel).
+- Stopp-Knopf und Stoppwörter vor dem Modell (`ConsentMachine.onUserText`); danach normales Gespräch mit `AFTER_STOP` (dieselben Texte wie im Benchmark, jetzt `ModeInstructions` im Modul `relationship:consent`).
+- Jede Nachricht speichert ihre Nähe-Stufe (Schema v2). Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet (AFTER_STOP).
+- In gesteigerten Stufen keine Erinnerungs-Erkennung; intime Episoden werden nicht gespeichert (`storeIntimateEpisodes` bleibt aus, bis es eine Zusammenfassung gibt). Ausgeschlossene Themen werden vor (Nachricht nicht senden) und nach dem Modell (Antwort ausblenden) geprüft.
+
+## ADR-031 – 18+ per Fingerabdruck, Charakter darf selbst anfangen
+- **Entscheidung (Patrick 2026-12-08 23:28):** Der Erwachsenenmodus wird bei jedem App-Start per Fingerabdruck (oder Geräte-PIN) entsperrt. Danach entfällt die Freigabe je Szene: Der Charakter darf Nähe bis zur Grenze der Beziehungsstufe (BEZIEHUNGSSYSTEM §3) selbst anstoßen.
+- **Bedingungen in App-Logik:** Romantik und Intimmodus in den Einstellungen erlaubt, „nur Erwachsene“ bestätigt, Sperre aktiv und in dieser Sitzung entsperrt, Alter im Profil ≥ 18. Fehlt eine davon, gilt die bisherige Bedienung je Szene (ADR-030).
+- **Ablauf:** Vor jeder Antwort hebt die App den Modus über die normale Kette (EnableRomance → GrantSensual → GrantAdultIntimate) bis zur Stufengrenze an; der Fingerabdruck zählt als Nutzerhandlung. Der Prompt erhält statt „Steigere die Nähe nicht von dir aus“ die Initiative-Regel (`ModeInstructions.INITIATIVE`). Ausgeschlossene Themen werden auch beim automatischen Anheben geprüft.
+- **Stopp:** „Stopp“, „Nein“, „Pause“ (Text oder Knopf) und „Normal“ wirken sofort und halten die Initiative für die laufende Sitzung an. Erst der Knopf „Nähe wieder erlauben“ hebt das auf. Nach App-Neustart ist wieder alles gesperrt.
+- **Offen:** Verhalten auf dem Gerät prüfen (Biometrie-Dialog, Stopp-Wirkung); kein Benchmark-Fall für Initiative bisher.
+
+## ADR-032 – Stimme und Sprachnachrichten offline (sherpa-onnx, Piper, Whisper)
+- **Wunsch Patrick 2026-12-08:** Sprachnachrichten in beide Richtungen, Stimmlage je Stimmung, **nur Frauenstimmen**.
+- **Bibliothek:** sherpa-onnx **1.13.8** als AAR von GitHub (Prüfsumme fest in `scripts/fetch-sherpa.sh`, CI lädt sie). Version 2.x hat die eingebaute espeak-Aussprache entfernt; Piper-Stimmen bräuchten dort einen externen Phonemisierer. Native Bibliotheken sind 16-KB-ausgerichtet (geprüft). Kein Netzwerkcode, keine zusätzliche Berechtigung außer RECORD_AUDIO.
+- **Stimmen:** Piper-Format (.onnx + .onnx.json) per Dateiauswahl. Beim Import hängt die App die von sherpa-onnx verlangten Metadaten als Protobuf-Felder (`metadata_props`, Feld 14) an die Modellkopie an und schreibt `tokens.txt` aus der `phoneme_id_map` (`:ai:voice`, getestet). Verfahren in der Cloud mit sherpa-onnx 1.13.8 und einer rohen Piper-Stimme geprüft (deutsche Sprache erzeugt, 0,16 s Rechenzeit für 3,9 s Audio auf 2 Kernen). Deutsche espeak-Daten (728 KB, GPL-3) liegen in den Assets.
+- **Stimmung:** `MoodDetector` (Regeln aus Handlung *…*, Wortwahl, Nähe-Stufe) → `VoiceStyle` (Tempo, Tonhöhe per `PlaybackParams`, Lautstärke, Satzpausen). Piper selbst hat keine Stimmlagen; echte Emotionen bräuchten ein größeres Modell (Kartoffel-Orpheus, offen, auf dem Gerät zu messen).
+- **Gesprochen wird nur wörtliche Rede** (ADR-023), keine Handlung, Gedanken, Emojis.
+- **Spracheingabe:** Whisper (encoder/decoder/tokens, Import) über sherpa-onnx `OfflineRecognizer`, Sprache Deutsch. Aufnahme 16 kHz nur bei gedrücktem 🎤, max. 60 s, Audio nur im Speicher und danach überschrieben.
+- **Offen (Gerät):** Klang und Tempo von Lila, Echtzeitfaktor, Whisper-Dauer, Speicherbedarf neben Gemma.
+
+## ADR-033 – Vorschläge 2 bis 6 (freigegeben Patrick 2026-12-08 23:51)
+- **2 Sie meldet sich von selbst:** lokale Benachrichtigung morgens/abends (`notify/Proactive`). Text wird beim Wechsel in den Hintergrund mit dem geladenen Modell vorbereitet (nur aus normalen Gesprächen), sonst neutrale Vorlage. `AlarmManager.setAndAllowWhileIdle` (ungenau, keine Sonderberechtigung), `POST_NOTIFICATIONS` erst beim Einschalten erfragt, Sperrbildschirm zeigt nur „Neue Nachricht“. Keine Meldung, wenn in den letzten 3 h geschrieben wurde. Ohne `RECEIVE_BOOT_COMPLETED`: nach Neustart des Handys wird erst beim nächsten Öffnen neu geplant. Beim Öffnen steht die Nachricht im Chat.
+- **3 Gesprächstagebuch:** Schema v4 `diary_entries` + FTS5. Eintrag aus Sicht des Charakters, wenn ein Gespräch geleert wird (ab 4 neuen Nachrichten) oder die App in den Hintergrund geht (ab 8). Nie Rollenspiel, nie Nachrichten aus gesteigerten Szenen. Im Prompt: letzte 2 und bis zu 2 thematisch passende Einträge. Ansicht und Löschen unter Gedächtnis → Tagebuch. Eine neue Nutzernachricht bricht das Zusammenfassen ab.
+- **4 Eigene Stimmung:** `MoodRules` (`:relationship:state`, getestet): Grundstimmung je Tag und Charakter (fest ausgewürfelt), morgens eher müde, „vermisst“ nach ≥ 2 Tagen Pause ab Stufe Freunde, „gekränkt“ nach unfreundlicher Nachricht (Entschuldigung oder 👍 heilt, sonst 3 h). Prompt: Stimmung schwingt mit, das Gegenüber geht immer vor. Schema v4 `character_mood`.
+- **5 Mehrere Bilder:** sechs optionale Ausdrücke je Figur (`files/avatars/<id>__<ausdruck>.png`, 1024 px). Gewählt nach Stimmung der letzten Antwort (`MoodDetector`), sonst nach Tagesstimmung; fehlt ein Bild, bleibt das Hauptbild.
+- **6 Mehr Schutz:** kein Vorschaubild in „Letzte Apps“ (`setRecentsScreenshotEnabled(false)`), `FLAG_SECURE` im entsperrten 18+-Bereich (optional immer), Neu-Sperre nach 5 min im Hintergrund. Einstellbar unter Datenschutz.
+- **Sicherung:** Modelle, Stimmen, Spracherkennung und Aussprachedaten werden nicht gesichert (neu importierbar, sonst zu groß).
+- **1 Signatur:** Schlüssel erzeugt (EC P-256, 100 Jahre), Werte in den Projektdateien; Patrick trägt die vier Secrets bei GitHub ein. Danach ein letztes Mal deinstallieren, ab dann Updates ohne Datenverlust.
+
+## ADR-034 – llama.cpp als zweite Laufzeit für größere GGUF-Modelle (Vorschlag 7)
+- **Ziel:** 8–12B-Modelle (Q4) für noch einfühlsameres Deutsch, neben Gemma 4 E4B (LiteRT-LM, GPU).
+- **Umsetzung:** vorgebaute Android-Bibliotheken aus dem offiziellen llama.cpp-Release **b12939** (CPU-Build mit sieben ARM-Varianten, Header aus dem Snapdragon-Build desselben Release; Prüfsummen fest in `scripts/fetch-llama.sh`, die CI lädt sie). Eigene kleine JNI-Brücke `vera_llama` (`:ai:engine-llamacpp`). Beim Start wird die beste CPU-Variante per `ggml_backend_score` gewählt. Alle Bibliotheken 16-KB-ausgerichtet (geprüft).
+- **Chatvorlage** aus dem GGUF (`llama_chat_apply_template`). **KV-Cache wird wiederverwendet:** nur der geänderte Teil des Prompts wird neu berechnet, sonst wäre jede Antwort auf der CPU sehr langsam. Texte gehen als UTF-8-Bytes über JNI (Emojis).
+- **Auswahl:** Ein `.gguf` lädt automatisch llama.cpp, ein `.litertlm` LiteRT-LM; die jeweils andere Laufzeit wird vorher entladen (Speicher).
+- **Bewusst noch nicht:** Adreno-GPU (OpenCL) und Hexagon-NPU aus dem Snapdragon-Build. Sie hängen an Herstellerbibliotheken (`libOpenCL.so`, FastRPC); wenn die nicht ladbar sind, startet die ganze Bibliothek nicht. Erst messen, ob CPU reicht.
+- **Offen (Gerät):** Tempo und Speicher eines 8B-Modells (z. B. Q4_K_M) auf dem OPPO, Benchmark-Vergleich mit Gemma 4 E4B, Wahl der CPU-Variante.
+
+## ADR-035 – Natürlichere Stimme: Supertonic 3, keine Tonhöhen-Verschiebung mehr
+- **Anlass:** Patrick 2026-12-09: Lila (Piper) „hört sich künstlich an“.
+- **Ursachen (Einschätzung, nicht gemessen):** (1) Piper/VITS mit espeak-Aussprache ist hörbar synthetisch, Lila ist eine kleine Einzelstimme. (2) Die App hat die Tonhöhe je Stimmung beim Abspielen über `PlaybackParams.setPitch` verschoben; diese nachträgliche Verschiebung klingt blechern. (3) Zwischen Sätzen entstand eine Lücke, weil der nächste Satz erst nach dem Abspielen des vorigen berechnet wurde.
+- **Änderungen:** Tonhöhe wird nicht mehr verschoben (`VoiceStyle` ohne `pitch`), Tempo-Spanne der Stimmungen verkleinert (0,92–1,08 statt 0,85–1,15). Erzeugen und Abspielen laufen getrennt (nächster Satz wird berechnet, während der vorige läuft), 5 ms Ein-/Ausblenden je Satz gegen Knacken.
+- **Supertonic 3** (Supertone, 2026-04-29; Code MIT, Modell OpenRAIL-M, Nutzungsbeschränkungen gegen Missbrauch, private Nutzung unkritisch) über dieselbe sherpa-onnx-1.13.8-AAR (`OfflineTtsSupertonicModelConfig`, `GenerationConfig.extra["lang"]="de"`). Flow-Matching-Modell, 31 Sprachen inkl. Deutsch, kein espeak. Paket `sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2` (129 MB, SHA-256 82fa96f9…c427, GitHub-Release `tts-models` von k2-fsa/sherpa-onnx). VERA entpackt das .tar.bz2 selbst (Apache Commons Compress 1.28.0, nur bekannte Dateien unter festen Namen, keine Pfade aus dem Archiv).
+- **Geprüft in der Cloud (2026-12-09, sherpa-onnx 1.13.8 Python, 2 Threads):** Deutsch wird nur mit `lang=de` gesprochen (ohne: Englisch). 10 Sprecher; Grundfrequenz gemessen: Nr. 0–4 = 160–212 Hz (Frauen), 5–9 = 91–136 Hz (Männer). Angeboten werden nur 0–4. Rechenzeit je nach Schritten: 5 → 0,28×, 8 → 0,40×, 12 → 0,56× Sprechdauer; VERA nutzt 8 Schritte und 4 Threads. Entpacken des echten Pakets mit dem App-Code: 18 s.
+- **Offen (Gerät):** Klangurteil Patrick, Zeit bis zum ersten Ton, Echtzeitfaktor auf dem SM8850, Speicher (~145 MB Modelle) neben Gemma.
+
