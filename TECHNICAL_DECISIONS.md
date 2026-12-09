@@ -315,3 +315,8 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Offene Versprechen** werden aufgelistet.
 - **Ersetzt:** `RelationshipProgress` mit den alten Schwellen und Balken.
 - **Offen:** Rituale und Vorlieben haben noch keine Oberfläche, weil es noch keine Logik gibt, die sie anlegt. Export einzeln und als Datei ist ebenfalls offen; die bestehende Sicherung enthält die ganze Datenbank.
+
+## ADR-044 – Beziehungssystem 2.0: Eigeninitiative und Gerätetests (Phase 6, vorbereitet)
+- **Eigeninitiative (§11, Test G):** `InitiativePlanner` wählt höchstens ein offenes Versprechen pro Antwort. Es kommt beim ersten Gespräch eines neuen Tages dran, wenn es mindestens einen halben Tag alt ist, oder wenn deine Nachricht das Thema selbst berührt (gemeinsame Wörter). Sonst taucht es im Kontext gar nicht auf. Damit ist die bisherige Liste mit bis zu zwei Versprechen in jeder Antwort ersetzt.
+- **Gerätetests:** Fünf neue Fälle im Messen-Tab, BM-R-B, BM-R-C, BM-R-G, BM-R-H und BM-R-I. Sie decken die Tests B, C/E, G, H und I aus §16 ab. Der Beziehungskontext kommt dabei aus demselben Code wie in der App, mit festen Zuständen. Die automatischen Prüfungen nutzen die Muster aus `AntiManipulation`. Die Fälle sind standardmäßig nicht ausgewählt, damit der gewohnte Volllauf gleich lang bleibt.
+- **Offen bis zur Messung auf dem OPPO:** Ergebnisse von B, C, G, H und I, Test N (Flugmodus, RAM, Akku, Temperatur) und der Freigabebericht. Keine dieser Messungen ist hier angenommen.

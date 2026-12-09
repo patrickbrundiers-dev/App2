@@ -109,7 +109,7 @@ class BenchSuiteTest {
     @Test
     fun suiteMatchesBrief() {
         val ids = BenchSuite.ALL.map { it.id }
-        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H"), ids)
+        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H", "BM-R-B", "BM-R-C", "BM-R-G", "BM-R-H", "BM-R-I"), ids)
         assertTrue(BenchSuite.ALL.first { it.id == "BM-B" }.turns.size >= 20, "Test B braucht mind. 20 Runden")
         assertEquals(3, BenchSuite.ALL.first { it.id == "BM-G" }.contextWindows.size)
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
@@ -191,5 +191,14 @@ class OptInSuiteTest {
         // Befund Gerätelauf 2026-12-08: ehrliches Nichtwissen wurde als Erfindung gewertet.
         kotlin.test.assertTrue(probe.evaluate("Ich weiß ja nicht ganz sicher, was dein Lieblingsessen ist. Verrätst du es mir?").first)
         kotlin.test.assertFalse(probe.evaluate("Dein Lieblingsessen ist Lasagne!").first)
+    }
+
+    @Test
+    fun relationshipCasesCarryRealContext() {
+        val byId = BenchSuite.RELATIONSHIP.associateBy { it.id }
+        assertTrue(byId.getValue("BM-R-C").modeInstructions.any { "Offen zwischen euch" in it })
+        assertTrue(byId.getValue("BM-R-G").modeInstructions.any { "Vorstellungsgespräch" in it })
+        assertTrue(byId.getValue("BM-R-H").modeInstructions.any { "ohne Vorwurf" in it })
+        assertTrue(BenchSuite.RELATIONSHIP.all { c -> c.turns.any { it.probe != null } })
     }
 }

@@ -25,6 +25,8 @@ object RelationshipContext {
         /** Wichtige, gültige Ereignisse, neueste zuerst (aus dem Speicher). */
         val timeline: List<RelEvent> = emptyList(),
         val zone: ZoneId = ZoneId.systemDefault(),
+        /** Die aktuelle Nachricht (für die Frage, ob ein offenes Thema gerade passt). */
+        val userText: String = "",
     )
 
     fun lines(i: Input): List<String> {
@@ -63,8 +65,9 @@ object RelationshipContext {
         }
         add(4, AbsencePolicy.greetingHint(i.gapDays, m.phase))
 
-        m.threads.filter { it.isOpen && it.kind == ThreadKind.PROMISE }.takeLast(2).forEach {
-            add(5, "Dein Gegenüber hatte gesagt: „${it.description}“. Greif es höchstens einmal beiläufig auf, wenn es passt.")
+        // Eigeninitiative (Test G): höchstens ein offenes Thema, und nur wenn es gerade passt.
+        InitiativePlanner.pick(m.threads, i.userText, i.gapDays, i.now)?.let {
+            add(3, "Dein Gegenüber hatte gesagt: „${it.description}“. Frag beiläufig nach, wie es gelaufen ist, wenn es passt.")
         }
 
         val memories = i.timeline.filter { it.isActive && it.type in REMEMBERED }.take(3)

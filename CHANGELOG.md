@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 6: Eigeninitiative und Beziehungstests (ADR-044)
+- VERA greift ein offenes Versprechen höchstens einmal auf: am nächsten Tag oder wenn du selbst davon anfängst, nicht in jeder Antwort.
+- Im Messen-Tab gibt es fünf neue Beziehungstests (BM-R-…): eigene Meinung, gemischte Gefühle nach Streit, offenes Thema, lange Pause und keine Abhängigkeit.
+
 ### 2026-12-09 – Erwachsenenbereich 2.0 (ADR-040, Schema v9)
 - Szenen mit Nähe startest du im Chat mit „Szene starten …“ und wählst, wie weit sie höchstens gehen darf. Innerhalb dieser Grenze führt die Figur die Szene selbst weiter. Das ersetzt das automatische Hochstufen nach dem Fingerabdruck.
 - Stopp, Pause, Weiter und „Szene beenden“ in der Nähe-Leiste. Am Ende fragt VERA, ob die Szene kurz gemerkt oder aus dem Verlauf gelöscht werden soll.
