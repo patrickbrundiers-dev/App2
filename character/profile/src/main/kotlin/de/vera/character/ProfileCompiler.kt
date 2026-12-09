@@ -106,6 +106,8 @@ object ProfileCompiler {
             val label = Catalog.find(key)!!.label
             add(if (words.any { it in msg }) 3 else 8, label, "$label: $v.")
         }
+        DETAILS.mapNotNull { (key, label) -> s.single(key)?.let { "$label: $it" } }.takeIf { it.isNotEmpty() }
+            ?.let { add(7, "Steckbrief", "Über dich: ${it.joinToString("; ")}. Erwähne das nur, wenn es passt.") }
         s.single("abneigung")?.let { add(7, "Abneigungen", "Das magst du nicht: $it.") }
         val habits = sentences(s, "gewohnheit.rhythmus", "gewohnheit.ordnung", "gewohnheit.getraenk").orEmpty() +
             listOfNotNull(s.single("gewohnheit.routine")?.let { " Alltag: $it." }, s.single("gewohnheit.eigenheiten")?.let { " Eigenheiten: $it." }).joinToString("")
@@ -348,7 +350,7 @@ object ProfileCompiler {
     private fun roleplay(s: CharacterSettings): String? {
         val tone = s.multi("rollenspiel.ton").mapNotNull { Catalog.find("rollenspiel.ton")!!.option(it)?.prompt }
         return listOfNotNull(
-            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.gedanken", "rollenspiel.tempo"),
+            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.gedanken", "rollenspiel.tempo", "rollenspiel.zeitspruenge"),
             tone.takeIf { it.isNotEmpty() }?.let { "Ton der Geschichte: ${it.joinToString(" und ")}." },
         ).takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
@@ -380,6 +382,12 @@ object ProfileCompiler {
     }
 
     /** Vorlieben und Wörter, bei denen sie im Gespräch wichtig werden. */
+    /** Steckbrief-Felder (3.0) mit ihrer Bezeichnung im Prompt. */
+    private val DETAILS = listOf(
+        "identitaet.spitzname" to "dein Spitzname", "identitaet.geburtstag" to "Geburtstag", "identitaet.sprachen" to "Sprachen",
+        "identitaet.leben" to "so lebst du", "identitaet.menschen" to "wichtige Menschen", "identitaet.ziele" to "deine Ziele",
+    )
+
     private val FAVORITES: List<Pair<String, List<String>>> = listOf(
         "vorliebe.musik" to listOf("musik", "song", "lied", "band", "konzert", "hörst", "playlist"),
         "vorliebe.filme" to listOf("film", "serie", "kino", "netflix", "schauen", "gucken"),

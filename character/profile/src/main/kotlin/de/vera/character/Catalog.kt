@@ -31,6 +31,7 @@ enum class Category(val label: String, val page: Page, val help: String) {
     REACTIONS("Typische Situationen", Page.RULES, "Wie sie in häufigen Momenten reagiert. Für alles andere gibt es eigene Regeln."),
     MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
     AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
+    DETAILS("Steckbrief", Page.WHO, "Kleine Lebensdetails. Sie erwähnt sie nur, wenn es passt."),
     PUBLIC("Kurzbeschreibung", Page.WHO, "Nur für dich sichtbar in der Figurenübersicht. Geht nicht an die KI."),
     NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
@@ -577,6 +578,19 @@ object Catalog {
             o("fantasievoll", "fantasievoll", "fantasievoll"),
             max = 2,
         ),
+        choice(
+            "rollenspiel.zeitspruenge", Category.ROLEPLAY, "Zeitsprünge",
+            o("nein", "nur wenn du sie vorgibst", "Mach in Szenen keine Zeitsprünge, außer dein Gegenüber gibt sie vor."),
+            o("ja", "darf sie vorschlagen", "Du darfst in Szenen einen Zeitsprung vorschlagen (z. B. „Später am Abend …“), wenn es die Geschichte voranbringt."),
+        ),
+
+        // -------------------------------------------------------------- 3.0: Steckbrief (Identität)
+        text("identitaet.spitzname", Category.DETAILS, "Ihr Spitzname", "z. B. Lu", 40),
+        text("identitaet.geburtstag", Category.DETAILS, "Geburtstag", "z. B. 14. März", 40),
+        text("identitaet.sprachen", Category.DETAILS, "Sprachen", "z. B. Deutsch, etwas Italienisch", 80),
+        text("identitaet.leben", Category.DETAILS, "Lebenssituation", "z. B. wohnt allein mit Katze, WG in der Altstadt", 150),
+        text("identitaet.menschen", Category.DETAILS, "Wichtige Menschen", "z. B. ihre Oma, beste Freundin Jana", 150),
+        text("identitaet.ziele", Category.DETAILS, "Ihre Ziele und Wünsche", "z. B. eigenes Atelier, einmal nach Japan", 150),
     )
 
     val traits: List<TraitDef> get() = all
@@ -633,7 +647,7 @@ enum class Group(val label: String) {
  * (Profilfelder, Bilder, Gedächtnis, Daten …).
  */
 enum class Area(val label: String, val group: Group, val about: String, val categories: List<Category> = emptyList(), val special: Boolean = false) {
-    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", listOf(Category.PUBLIC), special = true),
+    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", listOf(Category.DETAILS, Category.PUBLIC), special = true),
     PERSONALITY("Persönlichkeit", Group.WHO, "Grundtyp, Eigenschaften, Denkstil", listOf(Category.BASE_TYPE, Category.PERSONALITY, Category.THINKING)),
     VALUES("Werte", Group.WHO, "Was ihr wichtig ist", listOf(Category.VALUES)),
     APPEARANCE("Aussehen und Bilder", Group.LOOKS, "Profilbild, Gesichtsausdrücke, Aussehen", special = true),

@@ -311,3 +311,15 @@ class PublicShortTextTest {
         assertEquals(Area.IDENTITY, Area.of(Category.PUBLIC))
     }
 }
+
+class DetailsTest {
+    @Test fun `Steckbrief und Zeitspruenge`() {
+        val s = CharacterSettings().with("identitaet.spitzname", "Lu").with("identitaet.ziele", "eigenes Atelier").with("rollenspiel.zeitspruenge", "ja")
+        val plain = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("dein Spitzname: Lu" in plain && "deine Ziele: eigenes Atelier" in plain, plain)
+        assertTrue("Zeitsprung" !in plain, plain)
+        val rp = ProfileCompiler.compile(s, ProfileCompiler.Context(roleplay = true)).lines.joinToString(" ")
+        assertTrue("Zeitsprung" in rp, rp)
+        assertEquals(Area.IDENTITY, Area.of(Category.DETAILS))
+    }
+}
