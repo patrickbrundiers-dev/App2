@@ -111,6 +111,7 @@ fun CharacterEditScreen(
         if (!isNew) chars.settings(original.id).also { settings = it; loadedSettings = it }
     }
     val voiceSt by container.voice.state.collectAsState()
+    val notifySt by container.proactive.settings.collectAsState()
     val romanceAllowed = container.intimacy.settings.collectAsState().value.romanceEnabled
     val compiled = remember(settings, romanceAllowed) { ProfileCompiler.compile(settings, ProfileCompiler.Context(romanceAllowed = romanceAllowed)) }
     var baseline by remember { mutableStateOf(original) }
@@ -286,7 +287,7 @@ fun CharacterEditScreen(
                             Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) "eigene Stimme" else "wie alle Figuren"
                             Area.NOTIFY -> when {
                                 settings.single("melden.aktiv") == "aus" -> "aus für diese Figur"
-                                !container.proactive.settings.value.enabled -> "aus für alle"
+                                !notifySt.enabled -> "aus für alle"
                                 else -> "an"
                             }
                             Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
@@ -445,7 +446,7 @@ fun CharacterEditScreen(
             }
             Area.NOTIFY -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
-                val globalNotify = container.proactive.settings.collectAsState().value
+                val globalNotify = notifySt
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text("Für alle Figuren", style = MaterialTheme.typography.titleSmall)
