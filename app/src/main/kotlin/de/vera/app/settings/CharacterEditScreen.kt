@@ -94,6 +94,7 @@ fun CharacterEditScreen(
     var settings by remember { mutableStateOf(CharacterSettings()) }
     var loadedSettings by remember { mutableStateOf(CharacterSettings()) }
     var areaName by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewOpen by rememberSaveable { mutableStateOf(false) }
     val area = areaName?.let { n -> Area.entries.firstOrNull { it.name == n } }
     var showPresets by remember { mutableStateOf(false) }
     var showVersions by remember { mutableStateOf(false) }
@@ -118,8 +119,8 @@ fun CharacterEditScreen(
         appearance != baseline.profile.appearance || origin != baseline.profile.origin || job != baseline.profile.job ||
         hobbies != baseline.profile.hobbies || backstory != baseline.profile.backstory
     val dirty = settings != loadedSettings || profileDirty
-    BackHandler(enabled = area != null || dirty) {
-        if (area != null) areaName = null else confirmLeave = true
+    BackHandler(enabled = previewOpen || area != null || dirty) {
+        if (previewOpen) previewOpen = false else if (area != null) areaName = null else confirmLeave = true
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch { info = if (chars.export(original.id, uri)) "Figur exportiert (ohne Gedächtnis, Verlauf und Bilder)." else "Export fehlgeschlagen." }
@@ -209,8 +210,8 @@ fun CharacterEditScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // ---------------------------------------------------------------- Kopfzeile
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { if (area != null) areaName = null else if (dirty) confirmLeave = true else onDone() }) {
-                Text(if (area != null) "← Übersicht" else "← Zurück")
+            TextButton(onClick = { if (previewOpen) previewOpen = false else if (area != null) areaName = null else if (dirty) confirmLeave = true else onDone() }) {
+                Text(if (area != null || previewOpen) "← Übersicht" else "← Zurück")
             }
             Spacer(Modifier.weight(1f))
             if (dirty) Text("● ungespeichert", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -249,14 +250,18 @@ fun CharacterEditScreen(
                 )
             }
         }
-        if (area == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (area == null && !previewOpen) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = saved, onClick = {
                 if (dirty) confirmLeave = true else { chars.select(original.id); onDone() }
             }) { Text("Chat öffnen") }
-            OutlinedButton(enabled = false, onClick = {}) { Text("Vorschau (kommt)") }
+            OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
-        when (area) {
+        if (previewOpen) CharacterPreview(
+            container, name.trim(), description.trim(),
+            de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
+            address.trim().ifBlank { null }, settings, romanceAllowed,
+        ) else when (area) {
             // ---------------------------------------------------------------- Übersicht
             null -> {
                 OutlinedTextField(

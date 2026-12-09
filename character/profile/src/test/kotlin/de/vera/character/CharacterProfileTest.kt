@@ -294,3 +294,11 @@ class OwnTemplatesTest {
         assertTrue(OwnTemplates.decode("kein json").isEmpty())
     }
 }
+
+class PreviewSituationsTest {
+    @Test fun `zehn Situationen, Flirt nur mit Romantik`() {
+        assertEquals(10, PreviewSituations.ALL.size)
+        assertEquals(9, PreviewSituations.available(false).size)
+        assertTrue(PreviewSituations.available(true).any { it.label == "Flirt" })
+    }
+}
