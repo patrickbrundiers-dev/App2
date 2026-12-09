@@ -125,13 +125,34 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Erwachsenenbereich der aktiven Figur für dieses Gespräch (ADR-040). Ersetzt das automatische Hochstufen aus ADR-031. */
     private var adult: AdultSession? = null
 
+    /** Charakter-Zentrale 3.0: Romantik je Figur. Global erlaubt bleibt Voraussetzung; aus = auch kein Intimmodus. */
+    @Volatile private var figureRomance = true
+
+    /** Die Nähe-Einstellungen für alle, eingeschränkt durch die aktuelle Figur. */
+    private fun intimacy(): de.vera.relationship.consent.IntimacySettings = container.intimacy.settings.value.let {
+        if (figureRomance) it else it.copy(romanceEnabled = false, adultIntimateEnabled = false)
+    }
+
+    private fun applyIntimacy() {
+        val st = intimacy()
+        consent.updateSettings(st)
+        _state.update { it.copy(romanceEnabled = st.romanceEnabled, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
+    }
+
+    private fun setFigureRomance(on: Boolean) {
+        if (figureRomance == on) return
+        figureRomance = on
+        applyIntimacy()
+    }
+
     /** Höchstes Angebot aus dem Beziehungssystem (NearnessPolicy.maxOffer), nach jedem Zug aktualisiert. */
     private var maxOffer: IntimacyMode = IntimacyMode.NORMAL
 
     /** Kurzer Stand der laufenden Szene (nur im Speicher). */
     private var sceneStateText = ""
 
-    private fun global() = container.intimacy.settings.value
+    /** Nähe-Einstellungen, eingeschränkt durch die aktuelle Figur (Charakter-Zentrale 3.0). */
+    private fun global() = intimacy()
 
     private fun refreshAdultState() {
         val a = adult
@@ -165,11 +186,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            container.intimacy.settings.collect { st ->
-                consent.updateSettings(st)
-                _state.update { it.copy(romanceEnabled = st.romanceEnabled, adultEnabled = st.adultIntimateEnabled && st.adultOnlyAcknowledged, intimacyMode = consent.mode) }
-                refreshAdultState()
-            }
+            container.intimacy.settings.collect { applyIntimacy(); refreshAdultState() }
         }
         viewModelScope.launch {
             runCatching { container.characters.refresh() }.onFailure { e -> _state.update { it.copy(dbError = e.message, loading = false) } }
@@ -180,6 +197,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             container.characters.list.collect { list ->
                 val id = _state.value.characterId ?: return@collect
                 list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name, characterAge = c.age) } }
+                // Profil gespeichert: Romantik je Figur neu lesen (Charakter-Zentrale 3.0).
+                runCatching { database.use { it.characterSettings.get(id) } }.getOrNull()
+                    ?.let { setFigureRomance(de.vera.character.FigureSwitches.romance(it)) }
             }
         }
     }
@@ -193,11 +213,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             sceneStateText = ""
             var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
+                setFigureRomance(de.vera.character.FigureSwitches.romance(h.characterSettings.get(id)))
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
-                val turn = h.relationship.engine.current(id, container.intimacy.settings.value.romanceEnabled)
+                val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
                 relationship = turn.display
-                maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, container.intimacy.settings.value.romanceEnabled)
+                maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, intimacy().romanceEnabled)
                 // Nach Neustart oder Figurwechsel läuft keine Szene mehr.
                 h.adult.scenes(id).filter { it.status != "ENDED" }.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
                 adult = AdultSession.load(h.adult, h.characterSettings, id)
@@ -208,7 +229,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val record = container.characters.list.value.firstOrNull { it.id == id }
             val name = container.characters.list.value.firstOrNull { it.id == id }?.name ?: "VERA"
             windowStart = conv.windowStart
-            val st = container.intimacy.settings.value
+            val st = intimacy()
             _state.value = ChatUiState(
                 intimacyMode = consent.mode,
                 romanceEnabled = st.romanceEnabled,
@@ -447,7 +468,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Nach Änderungen im Profil (Startstufe, Zurücksetzen) neu lesen. */
     fun refreshRelationship() {
         val id = _state.value.characterId ?: return
-        val romance = container.intimacy.settings.value.romanceEnabled
+        val romance = intimacy().romanceEnabled
         viewModelScope.launch {
             val r = runCatching { database.use { it.relationship.engine.current(id, romance).display } }.getOrNull() ?: return@launch
             _state.update { it.copy(relationship = r) }
@@ -460,7 +481,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun updateRelationship(action: (de.vera.memory.RelationshipEngine, CharacterId, Boolean) -> de.vera.memory.RelationshipEngine.Turn) {
         val id = _state.value.characterId ?: return
-        val romance = container.intimacy.settings.value.romanceEnabled
+        val romance = intimacy().romanceEnabled
         viewModelScope.launch {
             val r = database.use { action(it.relationship.engine, id, romance).display }
             _state.update { it.copy(relationship = r) }
@@ -475,7 +496,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val msg = s.messages.firstOrNull { it.id == messageId && it.role == ChatRole.VERA && !it.system } ?: return
         updateMessage(messageId) { it.copy(rating = reason) }
         val excerpt = msg.text.takeIf { msg.intimacy == IntimacyMode.NORMAL }
-        val romance = container.intimacy.settings.value.romanceEnabled
+        val romance = intimacy().romanceEnabled
         viewModelScope.launch {
             val r = database.use { h ->
                 h.style.rate(characterId, messageId, reason, excerpt)
@@ -503,7 +524,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.envelope?.let { closeSceneInDb(it.sceneId) }
         consent.startSession()
         val characterId = _state.value.characterId
-        val romance = container.intimacy.settings.value.romanceEnabled
+        val romance = intimacy().romanceEnabled
         _state.update { it.copy(intimacyMode = consent.mode) }
         viewModelScope.launch {
             val r = database.use { h ->
@@ -539,6 +560,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         p.schedule()
         val s = _state.value
         val characterId = s.characterId ?: return
+        // Charakter-Zentrale 3.0: Melden je Figur (innerhalb der Einstellung für alle).
+        val figure = runCatching { database.use { it.characterSettings.get(characterId) } }.getOrNull() ?: de.vera.character.CharacterSettings()
+        p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet())
+        if (!de.vera.character.FigureSwitches.notify(figure, slot)) { p.clearPrepared(); return }
         if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
         val recent = s.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() }.takeLast(12)
         if (recent.any { it.intimacy != IntimacyMode.NORMAL }) return
@@ -598,6 +623,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val engine = container.activeEngine
         diaryJob = container.appScope.launch {
             runCatching {
+                // Charakter-Zentrale 3.0: Tagebuch je Figur abschaltbar.
+                if (!de.vera.character.FigureSwitches.diary(database.use { it.characterSettings.get(characterId) })) return@runCatching
                 val covered = database.use { it.diary.lastCovered(characterId, conv) }
                 val fresh = covered?.let { id -> msgs.indexOfFirst { it.id == id }.let { i -> if (i < 0) msgs else msgs.drop(i + 1) } } ?: msgs
                 if (fresh.size < minNew) return@runCatching
@@ -723,12 +750,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
+                var figure = de.vera.character.CharacterSettings()
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name, envBefore?.sceneId)
+                    figure = h.characterSettings.get(characterId)
+                    setFigureRomance(de.vera.character.FigureSwitches.romance(figure))
+                    val remember = de.vera.character.FigureSwitches.memory(figure)
                     val notes = mutableListOf<String>()
                     // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
-                    if (s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
+                    // Charakter-Zentrale 3.0: Schalter „Neues über dich merken“ je Figur.
+                    if (remember && s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
                         val found = FactExtractor.extract(characterId, trimmed, conversationId, userMsgId)
                         found.forget.forEach { q -> h.memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" } }
                         found.candidates.forEach { c ->
@@ -743,13 +775,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val lastDay = h.relationship.get(characterId).lastDay
                     val bond = h.relationship.engine.onUserMessage(
                         characterId, conversationId, userMsgId, trimmed,
-                        romanceAllowed = container.intimacy.settings.value.romanceEnabled,
+                        romanceAllowed = intimacy().romanceEnabled,
                         personalNoted = notes.any { it.startsWith("Gemerkt") },
                         intimateScene = modeBefore.isEscalated || mode.isEscalated,
                         sceneId = consent.envelope?.sceneId ?: sceneId(),
                     )
                     val rel = bond.display
-                    maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, container.intimacy.settings.value.romanceEnabled)
+                    maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled)
                     // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
                     val a = adult
                     val plan = a?.plan(
@@ -779,21 +811,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Charaktereditor 2.0 (ADR-038). Ohne Nutzernachricht kompiliert, damit der Systemprompt
                     // von Zug zu Zug gleich bleibt (Präfix-Cache der Engines).
                     profile = de.vera.character.ProfileCompiler.compile(
-                        h.characterSettings.get(characterId),
+                        figure,
                         de.vera.character.ProfileCompiler.Context(
                             roleplay = s.kind == ConversationKind.ROLEPLAY,
-                            romanceAllowed = container.intimacy.settings.value.romanceEnabled,
+                            romanceAllowed = intimacy().romanceEnabled,
                         ),
                     )
-                    moodLines = MoodRules.promptLines(mood)
+                    moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
                     // Gesprächstagebuch: die letzten Einträge und thematisch passende (Vorschlag 3).
-                    diaryLines = DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
+                    diaryLines = if (!de.vera.character.FigureSwitches.diary(figure)) emptyList()
+                    else DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
                         if (l.isEmpty()) l else listOf("Gemeinsame Erinnerungen aus deinem Tagebuch (greif sie auf, wenn es passt):") + l
                     }
-                    val retrieved = h.memory.retrieve(
+                    val retrieved = if (!remember) emptyList() else h.memory.retrieve(
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), h.style.hints(characterId)).also { relationshipLines = bond.promptLines }
+                    val hints = if (de.vera.character.FigureSwitches.learning(figure)) h.style.hints(characterId) else emptyList()
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also { relationshipLines = bond.promptLines }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 
@@ -815,6 +849,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
                         protectedLines = protectedLines,
+                        sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
+                            d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
+                        },
                     ),
                 )
                 _state.update { it.copy(intimacyMode = consent.mode) }
@@ -880,8 +917,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 currentRequestId = null
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
-                if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.state.value.autoRead && container.voice.hasVoice()) {
-                    container.voice.speak(answerId, answer.text, answer.intimacy.name)
+                if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
+                    container.voice.speak(answerId, answer.text, answer.intimacy.name, _state.value.characterId?.value)
                 }
                 if (answer != null && answer.error == null && answer.text.isNotBlank()) {
                     val sc = answer.sceneId
@@ -901,7 +938,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val v = container.voice
         if (v.state.value.speakingMessageId == messageId) { v.stop(); return }
         val m = _state.value.messages.firstOrNull { it.id == messageId } ?: return
-        v.speak(messageId, m.text, m.intimacy.name)
+        v.speak(messageId, m.text, m.intimacy.name, _state.value.characterId?.value)
     }
 
     /** Welcher Gesichtsausdruck gerade passt: Stimmung der letzten Antwort, sonst Tagesstimmung (Vorschlag 5). */

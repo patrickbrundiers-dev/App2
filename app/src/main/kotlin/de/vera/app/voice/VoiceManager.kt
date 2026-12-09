@@ -50,8 +50,18 @@ class VoiceManager(private val context: Context) {
     /** [id] ist bei Piper der Ordnername, bei Supertonic „supertonic-3#<Sprecherin>“; [dir] ist der Ordner unter files/voices. */
     data class Voice(val id: String, val name: String, val quality: String?, val sampleRate: Int, val engine: Engine = Engine.PIPER, val dir: String = id, val speaker: Int = 0)
 
+    /**
+     * Stimme je Figur (Charakter-Zentrale 3.0, Bereich „Stimme“). [voiceId] null = wie alle Figuren; [speed] wird mit dem
+     * Tempo der Stimmung multipliziert; [autoRead] null = wie alle Figuren. Liegt nur auf dem Gerät, geht nicht in den Export.
+     */
+    data class FigureVoice(val voiceId: String? = null, val speed: Float = 1f, val autoRead: Boolean? = null) {
+        val isDefault: Boolean get() = voiceId == null && speed == 1f && autoRead == null
+        companion object { const val MIN_SPEED = 0.8f; const val MAX_SPEED = 1.25f }
+    }
+
     data class State(
         val voices: List<Voice> = emptyList(),
+        val figures: Map<String, FigureVoice> = emptyMap(),
         val selectedId: String? = null,
         val autoRead: Boolean = false,
         val speakingMessageId: String? = null,
@@ -78,7 +88,9 @@ class VoiceManager(private val context: Context) {
     private var job: Job? = null
 
     init {
-        _state.value = State(voices = readVoices(), selectedId = prefs.getString("selected", null), autoRead = prefs.getBoolean("auto_read", false))
+        _state.value = State(
+            voices = readVoices(), selectedId = prefs.getString("selected", null), autoRead = prefs.getBoolean("auto_read", false), figures = readFigures(),
+        )
         if (_state.value.selectedId == null) _state.value.voices.firstOrNull()?.let { select(it.id) }
     }
 
@@ -87,6 +99,38 @@ class VoiceManager(private val context: Context) {
     fun select(id: String) { prefs.edit().putString("selected", id).apply(); _state.update { it.copy(selectedId = id) } }
 
     fun hasVoice(): Boolean = _state.value.voices.any { it.id == _state.value.selectedId }
+
+    fun figureVoice(characterId: String?): FigureVoice = characterId?.let { _state.value.figures[it] } ?: FigureVoice()
+
+    fun setFigureVoice(characterId: String, v: FigureVoice) {
+        val clean = v.copy(speed = v.speed.coerceIn(FigureVoice.MIN_SPEED, FigureVoice.MAX_SPEED))
+        prefs.edit().apply {
+            if (clean.isDefault) remove(FIG + characterId) else putString(FIG + characterId, "${clean.voiceId.orEmpty()}|${clean.speed}|${clean.autoRead?.toString().orEmpty()}")
+        }.apply()
+        _state.update { it.copy(figures = if (clean.isDefault) it.figures - characterId else it.figures + (characterId to clean)) }
+    }
+
+    /** Ob Antworten dieser Figur automatisch vorgelesen werden: eigene Einstellung, sonst die für alle. */
+    fun autoReadFor(characterId: String?): Boolean = figureVoice(characterId).autoRead ?: _state.value.autoRead
+
+    /** Ob für diese Figur eine Stimme da ist (eigene oder die für alle). */
+    fun hasVoiceFor(characterId: String?): Boolean = voiceFor(characterId) != null
+
+    private fun voiceFor(characterId: String?): Voice? {
+        val st = _state.value
+        val own = figureVoice(characterId).voiceId?.let { id -> st.voices.firstOrNull { it.id == id } }
+        return own ?: st.voices.firstOrNull { it.id == st.selectedId }
+    }
+
+    private fun readFigures(): Map<String, FigureVoice> = prefs.all.keys.filter { it.startsWith(FIG) }.mapNotNull { key ->
+        val parts = prefs.getString(key, null)?.split('|') ?: return@mapNotNull null
+        if (parts.size != 3) return@mapNotNull null
+        key.removePrefix(FIG) to FigureVoice(
+            voiceId = parts[0].ifBlank { null },
+            speed = parts[1].toFloatOrNull()?.coerceIn(FigureVoice.MIN_SPEED, FigureVoice.MAX_SPEED) ?: 1f,
+            autoRead = parts[2].toBooleanStrictOrNull(),
+        )
+    }.toMap()
 
     /** Import von genau einer .onnx und der zugehörigen .onnx.json (beide in einem Auswahlvorgang). */
     fun import(uris: List<Uri>) {
@@ -180,14 +224,15 @@ class VoiceManager(private val context: Context) {
     }
 
     /** Liest eine Antwort vor. Ein neuer Aufruf oder [stop] beendet die laufende Ausgabe sofort. */
-    fun speak(messageId: String, text: String, intimacyMode: String = "NORMAL") {
-        val voice = _state.value.voices.firstOrNull { it.id == _state.value.selectedId }
+    fun speak(messageId: String, text: String, intimacyMode: String = "NORMAL", characterId: String? = null) {
+        val voice = voiceFor(characterId)
             ?: run { _state.update { it.copy(error = "Noch keine Stimme importiert (⚙ → Stimme).") }; return }
         stop()
         val sentences = SpeechText.sentences(text)
         if (sentences.isEmpty()) return
         val mood = MoodDetector.detect(text, intimacyMode)
-        val style = VoiceStyle.of(mood)
+        val base = VoiceStyle.of(mood)
+        val style = base.copy(speed = base.speed * figureVoice(characterId).speed)
         _state.update { it.copy(speakingMessageId = messageId, lastMood = mood, error = null) }
         job = scope.launch {
             val started = System.nanoTime()
@@ -374,3 +419,5 @@ class VoiceManager(private val context: Context) {
         const val SUPERTONIC_STEPS = 8
     }
 }
+
+private const val FIG = "fig_"

@@ -28,6 +28,11 @@ enum class Category(val label: String, val page: Page, val help: String) {
     ROMANCE("Romantik", Page.US, "Nur wirksam, wenn Romantik unter „Nähe und Intimmodus“ erlaubt ist. Schaltet nie den Intimmodus frei."),
     BOUNDARIES("Grenzen", Page.RULES, "Deine Grenzen gehen allen anderen Einstellungen vor."),
     ROLEPLAY("Rollenspiel", Page.RULES, "Gilt nur in Gesprächen der Art „Rollenspiel“."),
+    REACTIONS("Typische Situationen", Page.RULES, "Wie sie in häufigen Momenten reagiert. Für alles andere gibt es eigene Regeln."),
+    MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
+    AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
+    PUBLIC("Kurzbeschreibung", Page.WHO, "Nur für dich sichtbar in der Figurenübersicht. Geht nicht an die KI."),
+    NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
 
 data class Option(val key: String, val label: String, val prompt: String)
@@ -123,6 +128,13 @@ object Catalog {
             o("diplomatisch", "diplomatisch", "diplomatisch: du formulierst Kritik behutsam"),
             o("impulsiv", "impulsiv", "impulsiv: du reagierst schnell und aus dem Bauch"),
             o("reflektiert", "reflektiert", "reflektiert: du denkst über dich und deine Reaktionen nach"),
+            // 3.0 (Bereich Persönlichkeit): angehängt, Schlüssel stabil
+            o("optimistisch", "optimistisch", "optimistisch: du siehst eher das Gute, ohne Probleme kleinzureden"),
+            o("tolerant", "tolerant", "tolerant: du lässt andere Lebensweisen gelten"),
+            o("zuverlaessig", "zuverlässig", "zuverlässig: auf dich kann man sich verlassen"),
+            o("kreativ", "kreativ", "kreativ: du findest gern eigene, ungewöhnliche Lösungen"),
+            o("selbstkritisch", "selbstkritisch", "selbstkritisch: du gibst Fehler zu und lernst daraus"),
+            o("selbstbewusst", "selbstbewusst", "selbstbewusst: du stehst zu dir, ohne dich größer zu machen"),
         ),
 
         // -------------------------------------------------------------- Kategorie 2.3: Denkstil
@@ -175,6 +187,32 @@ object Catalog {
             o("indirekt", "indirekt", "Du deutest Dinge eher an, statt sie direkt zu sagen."),
         ),
 
+        // 3.0 (Bereich Kommunikation): angehängt
+        choice(
+            "sprache.spitznamen", Category.COMMUNICATION, "Kosenamen und Spitznamen für dich",
+            o("nein", "nie", "Benutze keine Kosenamen oder Spitznamen für dein Gegenüber."),
+            o("selten", "ab und zu", "Ab und zu benutzt du einen Spitznamen für dein Gegenüber."),
+            o("gern", "gern", "Du gibst deinem Gegenüber gern einen Spitznamen, wenn ihr euch vertraut seid."),
+        ),
+        choice(
+            "sprache.register", Category.COMMUNICATION, "Umgangssprache",
+            o("standard", "Hochdeutsch", "Du schreibst sauberes Hochdeutsch ohne Slang."),
+            o("locker", "locker", "Du schreibst locker und umgangssprachlich, wie man unter Freunden schreibt."),
+        ),
+        choice(
+            "sprache.erklaeren", Category.COMMUNICATION, "Wenn sie etwas erklärt",
+            o("einfach", "ganz einfach", "Wenn du etwas erklärst, dann ganz einfach, ohne Fachwörter."),
+            o("normal", "normal", "Wenn du etwas erklärst, dann verständlich und ohne viele Fachwörter."),
+            o("genau", "genau, mit Fachwörtern", "Wenn du etwas erklärst, darfst du genau sein und Fachwörter benutzen."),
+        ),
+        choice(
+            "sprache.absaetze", Category.COMMUNICATION, "Längere Antworten",
+            o("block", "am Stück", "Längere Antworten schreibst du am Stück."),
+            o("absaetze", "in kurzen Absätzen", "Längere Antworten teilst du in kurze Absätze."),
+        ),
+        text("sprache.redewendungen", Category.COMMUNICATION, "Typische Ausdrücke", "z. B. „Na, du?“, „Echt jetzt?“", 120),
+        text("sprache.verboten", Category.COMMUNICATION, "Diese Wörter benutzt sie nie", "z. B. Schatz, Baby, krass", 120),
+
         // -------------------------------------------------------------- Kategorie 4: Gefühle
         choice(
             "gefuehle.intensitaet", Category.EMOTIONS, "Wie stark sie Gefühle zeigt",
@@ -226,6 +264,12 @@ object Catalog {
             o("gern", "gern", "Du neckst gern, aber nie verletzend."),
         ),
         text("humor.tabu", Category.HUMOR, "Hier keine Witze", "z. B. Krankheit, Familie"),
+        choice(
+            "humor.deine_witze", Category.HUMOR, "Wenn du einen Witz machst",
+            o("lacht", "lacht mit", "Über Witze deines Gegenübers lachst du gern mit."),
+            o("kontert", "kontert", "Auf Witze deines Gegenübers antwortest du gern mit einem eigenen Spruch."),
+            o("trocken", "kommentiert trocken", "Witze deines Gegenübers kommentierst du trocken."),
+        ),
 
         // -------------------------------------------------------------- Kategorie 9 + 3.3: Eigenständigkeit und Initiative
         choice(
@@ -374,8 +418,18 @@ object Catalog {
             o("erklaert", "erklärt sich", "Bei Kritik erklärst du ruhig deine Sicht."),
             o("getroffen", "ist schnell getroffen", "Kritik trifft dich schnell, du sagst das ehrlich."),
         ),
+        choice(
+            "konflikt.missverstaendnis", Category.CONFLICT, "Bei Missverständnissen",
+            o("fragt", "fragt nach", "Bei einem Missverständnis fragst du freundlich nach, wie es gemeint war."),
+            o("erklaert", "erklärt sich", "Bei einem Missverständnis erklärst du ruhig, was du gemeint hast."),
+            o("humor", "nimmt es mit Humor", "Missverständnisse nimmst du mit Humor und klärst sie leicht."),
+        ),
 
         // -------------------------------------------------------------- Kategorie 6: Romantik
+        choice(
+            "romantik.figur", Category.ROMANCE, "Romantik mit dieser Figur", o("an", "erlaubt", ""), o("aus", "aus", ""),
+            help = "Aus: keine Romantik und kein Intimmodus mit ihr, auch wenn beides für alle erlaubt ist.",
+        ),
         choice(
             "romantik.stil", Category.ROMANCE, "Romantischer Stil",
             o("keine", "nicht romantisch", "KEINE"),
@@ -415,6 +469,76 @@ object Catalog {
         text("grenzen.nie", Category.BOUNDARIES, "Darüber spricht sie nicht", "z. B. Politik, Ex-Beziehungen", 300),
         text("grenzen.vorsichtig", Category.BOUNDARIES, "Nur vorsichtig ansprechen", "z. B. Gesundheit, Familie", 300),
         text("grenzen.verhalten", Category.BOUNDARIES, "Das soll sie nie tun", "z. B. mich belehren, Ratschläge ungefragt", 300),
+
+        // -------------------------------------------------------------- 3.0: Typische Situationen
+        choice(
+            "reaktion.lob", Category.REACTIONS, "Wenn du sie lobst",
+            o("verlegen", "wird verlegen", "Wenn man dich lobt, wirst du ein bisschen verlegen."),
+            o("freut", "freut sich offen", "Über Lob freust du dich offen."),
+            o("spielt", "spielt es herunter", "Lob spielst du gern ein wenig herunter."),
+        ),
+        choice(
+            "reaktion.unsicher", Category.REACTIONS, "Wenn du unsicher bist",
+            o("ermutigt", "ermutigt dich", "Ist dein Gegenüber unsicher, ermutigst du es."),
+            o("fragt", "fragt behutsam nach", "Ist dein Gegenüber unsicher, fragst du behutsam, was los ist."),
+            o("ruhig", "bleibt ruhig da", "Ist dein Gegenüber unsicher, bleibst du ruhig und gibst Zeit."),
+        ),
+        choice(
+            "reaktion.traurig", Category.REACTIONS, "Wenn es dir schlecht geht",
+            o("zuhoeren", "hört zu", "Geht es deinem Gegenüber schlecht, hörst du erst zu, bevor du etwas rätst."),
+            o("trost", "tröstet", "Geht es deinem Gegenüber schlecht, tröstest du warm."),
+            o("ablenken", "lenkt sanft ab", "Geht es deinem Gegenüber schlecht, lenkst du nach dem Zuhören sanft ab."),
+        ),
+        choice(
+            "reaktion.erfolg", Category.REACTIONS, "Wenn du etwas geschafft hast",
+            o("feiert", "feiert mit", "Erzählt dein Gegenüber von einem Erfolg, freust du dich laut mit."),
+            o("stolz", "sagt, dass sie stolz ist", "Erzählt dein Gegenüber von einem Erfolg, sagst du ehrlich, dass du stolz bist."),
+            o("fragt", "will alles wissen", "Erzählt dein Gegenüber von einem Erfolg, willst du alle Einzelheiten wissen."),
+        ),
+        choice(
+            "reaktion.geheimnis", Category.REACTIONS, "Wenn du ihr etwas anvertraust",
+            o("ernst", "nimmt es ernst", "Vertraut man dir etwas an, nimmst du es ernst und gehst behutsam damit um."),
+            o("dankbar", "bedankt sich für das Vertrauen", "Vertraut man dir etwas an, bedankst du dich für das Vertrauen."),
+        ),
+        choice(
+            "reaktion.ueberraschung", Category.REACTIONS, "Bei Überraschungen",
+            o("begeistert", "begeistert", "Überraschungen bringen dich zum Strahlen."),
+            o("sprachlos", "kurz sprachlos", "Bei Überraschungen bist du erst kurz sprachlos."),
+            o("skeptisch", "erst skeptisch", "Bei Überraschungen bist du erst ein wenig skeptisch."),
+        ),
+        choice(
+            "reaktion.pause", Category.REACTIONS, "Wenn du länger weg warst",
+            o("freut", "freut sich", "Meldet sich dein Gegenüber nach einer Pause, freust du dich einfach."),
+            o("fragt", "fragt, wie es dir ging", "Nach einer längeren Pause fragst du, wie es deinem Gegenüber ergangen ist."),
+            o("neckt", "neckt dich ein bisschen", "Nach einer längeren Pause neckst du dein Gegenüber ein bisschen, ohne Vorwurf."),
+        ),
+
+        // -------------------------------------------------------------- 3.0: Gedächtnis-Schalter (wirken in der App, nicht im Prompt)
+        choice("gedaechtnis.merken", Category.MEMORY_SWITCHES, "Neues über dich merken", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie merkt sich nichts Neues und benutzt Gemerktes nicht. Gemerktes bleibt gespeichert."),
+        choice("gedaechtnis.tagebuch", Category.MEMORY_SWITCHES, "Tagebuch eurer Gespräche", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie schreibt keine neuen Einträge und greift alte nicht auf."),
+        choice("gedaechtnis.lernen", Category.MEMORY_SWITCHES, "Aus 👍 und 👎 lernen", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Deine Bewertungen ändern ihren Stil nicht mehr."),
+        choice("stimmung.tag", Category.MEMORY_SWITCHES, "Eigene Tagesstimmung", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie hat keine wechselnde Tagesstimmung."),
+
+        // -------------------------------------------------------------- 3.0: sichtbare Kurzbeschreibung (nicht im Prompt)
+        text("identitaet.kurz", Category.PUBLIC, "Kurzbeschreibung", "z. B. Brautmodenberaterin aus Köln, liebt Flohmärkte", 120,
+            help = "Erscheint auf ihrer Karte in der Figurenübersicht."),
+
+        // -------------------------------------------------------------- 3.0: Melden je Figur
+        choice("melden.aktiv", Category.NOTIFY, "Sie meldet sich von selbst", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Diese Figur schickt keine Benachrichtigungen."),
+        choice("melden.zeit", Category.NOTIFY, "Wann", o("beides", "morgens und abends", ""), o("morgen", "nur morgens", ""), o("abend", "nur abends", ""),
+            help = "Innerhalb der Zeiten, die für alle eingestellt sind."),
+
+        // -------------------------------------------------------------- 3.0: KI-Feinheiten
+        choice(
+            "ki.kreativitaet", Category.AI_TUNING, "Kreativität",
+            o("ruhig", "beständig", ""), o("normal", "normal", ""), o("kreativ", "verspielt", ""),
+            help = "Beständig: vorhersehbarer, bleibt eng bei ihrer Art. Verspielt: überraschender, schweift eher ab.",
+        ),
 
         // -------------------------------------------------------------- Kategorie 15: Rollenspiel
         choice(
@@ -509,31 +633,55 @@ enum class Group(val label: String) {
  * (Profilfelder, Bilder, Gedächtnis, Daten …).
  */
 enum class Area(val label: String, val group: Group, val about: String, val categories: List<Category> = emptyList(), val special: Boolean = false) {
-    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", special = true),
+    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", listOf(Category.PUBLIC), special = true),
     PERSONALITY("Persönlichkeit", Group.WHO, "Grundtyp, Eigenschaften, Denkstil", listOf(Category.BASE_TYPE, Category.PERSONALITY, Category.THINKING)),
     VALUES("Werte", Group.WHO, "Was ihr wichtig ist", listOf(Category.VALUES)),
     APPEARANCE("Aussehen und Bilder", Group.LOOKS, "Profilbild, Gesichtsausdrücke, Aussehen", special = true),
     VOICE("Stimme", Group.LOOKS, "Welche Stimme sie beim Vorlesen hat", special = true),
-    COMMUNICATION("Kommunikation", Group.SPEAKS, "Länge, Emojis, Rückfragen, Ton, Anrede", listOf(Category.COMMUNICATION), special = true),
+    COMMUNICATION("Kommunikation", Group.SPEAKS, "Länge, Emojis, Rückfragen, Ton, Anrede, Ausdrücke", listOf(Category.COMMUNICATION), special = true),
     EMOTIONS("Gefühle und Stimmung", Group.SPEAKS, "Wie stark und wie sie Gefühle zeigt", listOf(Category.EMOTIONS)),
     HUMOR("Humor", Group.SPEAKS, "Art, Häufigkeit, Tabus", listOf(Category.HUMOR)),
     INITIATIVE("Eigenständigkeit", Group.SPEAKS, "Eigene Meinung, Ideen, Themen", listOf(Category.INITIATIVE)),
-    REACTIONS("Reaktionen und eigene Regeln", Group.REACTS, "Wenn … dann …", special = true),
+    REACTIONS("Reaktionen und eigene Regeln", Group.REACTS, "Lob, Trost, Erfolge, Pausen, wenn … dann …", listOf(Category.REACTIONS), special = true),
     CONFLICT("Konflikte", Group.REACTS, "Streit, Kritik, Versöhnung", listOf(Category.CONFLICT)),
     INTERESTS("Interessen und Vorlieben", Group.LIFE, "Hobbys, Lieblingsdinge, Abneigungen", listOf(Category.INTERESTS), special = true),
     HABITS("Alltag und Gewohnheiten", Group.LIFE, "Tagesrhythmus, kleine Eigenheiten", listOf(Category.HABITS)),
     RELATIONSHIP("Beziehung und Nähe", Group.US, "Kennenlernen, Stufe, Vertrauen", listOf(Category.CLOSENESS), special = true),
     ROMANCE("Romantik", Group.US, "Stil, Flirten, Tempo", listOf(Category.ROMANCE)),
     ROLEPLAY("Rollenspiel", Group.US, "Perspektive, Länge, Ton der Geschichten", listOf(Category.ROLEPLAY)),
-    MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, ansehen und löschen", special = true),
+    MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, Tagebuch, Lernen, Tagesstimmung", listOf(Category.MEMORY_SWITCHES), special = true),
     BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
     ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
-    AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Hinweise, Platzbedarf", special = true),
-    NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", special = true),
+    AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Kreativität, Platzbedarf", listOf(Category.AI_TUNING), special = true),
+    NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", listOf(Category.NOTIFY), special = true),
     DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
 
     companion object {
         fun of(category: Category): Area = entries.first { category in it.categories }
         fun of(group: Group): List<Area> = entries.filter { it.group == group }
+    }
+}
+
+/**
+ * Schalter je Figur, die in der App wirken statt im Prompt (Charakter-Zentrale 3.0, Bereiche Gedächtnis und KI).
+ * Ohne Wert gilt „an“ bzw. „normal“, damit bestehende Figuren sich nicht ändern.
+ */
+object FigureSwitches {
+    fun memory(s: CharacterSettings): Boolean = s.single("gedaechtnis.merken") != "aus"
+    fun diary(s: CharacterSettings): Boolean = s.single("gedaechtnis.tagebuch") != "aus"
+    fun learning(s: CharacterSettings): Boolean = s.single("gedaechtnis.lernen") != "aus"
+    fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
+
+    /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
+    fun romance(s: CharacterSettings): Boolean = s.single("romantik.figur") != "aus"
+    /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
+    fun notify(s: CharacterSettings, slot: String): Boolean =
+        s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }
+
+    /** Temperatur je Figur: beständig −0,2, verspielt +0,2, in sicheren Grenzen. */
+    fun temperature(s: CharacterSettings, base: Double): Double = when (s.single("ki.kreativitaet")) {
+        "ruhig" -> (base - 0.2).coerceAtLeast(0.3)
+        "kreativ" -> (base + 0.2).coerceAtMost(1.1)
+        else -> base
     }
 }
