@@ -13,6 +13,8 @@ import de.vera.relationship.consent.IntimacySettings
 import de.vera.relationship.consent.SceneEnvelope
 import de.vera.relationship.consent.SceneParticipants
 import de.vera.relationship.consent.UserAction
+import de.vera.relationship.roles.AdultClass
+import de.vera.relationship.roles.RoleGate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,8 +25,41 @@ class AdultSessionTest {
     private val global = IntimacySettings(romanceEnabled = true, adultIntimateEnabled = true, adultOnlyAcknowledged = true, blockedTopics = listOf("Gewitter"))
     private val on = AdultCharacterSettings(enabled = true, maxMode = IntimacyMode.ADULT_INTIMATE_TEXT, initiative = InitiativeLevel.OFTEN, initiativeKinds = setOf(InitiativeKind.SUGGEST_SCENE))
     private val adults = SceneParticipants(mapOf("A" to 29, "Ich" to 35))
-    private fun session(s: AdultCharacterSettings? = on, items: List<AdultItem> = emptyList()) =
-        AdultSession(CharacterId("a"), s, items, mapOf("grundtyp" to listOf("schuechtern")))
+    private val eligible = RoleGate.evaluate(RoleGate.Input(AdultClass.ELIGIBLE))
+    private fun session(s: AdultCharacterSettings? = on, items: List<AdultItem> = emptyList(), gate: RoleGate.Result? = eligible) =
+        AdultSession(CharacterId("a"), s, items, mapOf("grundtyp" to listOf("schuechtern")), gate)
+
+    // ------------------------------------------------------------------ Rollensystem 3.1
+    @Test fun familyRoleOrMissingGateNeverGetsAdultBlock() {
+        val fam = RoleGate.evaluate(RoleGate.Input(AdultClass.FAMILY))
+        for (g in listOf(fam, null, RoleGate.evaluate(RoleGate.Input(null)))) {
+            val m = ConsentMachine(global); val s = session(gate = g)
+            m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+            val p = plan(s, m)
+            assertTrue(p.policy !is AdultPolicy.Result.Allowed)
+            assertTrue(p.protectedLines.isEmpty())
+            repeat(5) { s.beforeModel("hallo", m, global) }
+            assertTrue(plan(s, m, scene = null).initiativeLines.isEmpty(), "keine Szenenvorschläge")
+        }
+    }
+
+    @Test fun familyWordInSceneStopsBeforeAndAfterModel() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertIs<AdultSession.Pre.AgeStop>(s.beforeModel("Komm her, Stiefschwester", m, global))
+        assertTrue(plan(s, m).policy !is AdultPolicy.Result.Allowed)
+        val m2 = ConsentMachine(global); val s2 = session()
+        m2.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        val post = s2.afterModel("*lächelt* Na, Bruderherz?", m2, global, initiativeOffered = false)
+        assertTrue(post.hidden && post.ageStop)
+    }
+
+    @Test fun freeTextOfCharacterFeedsGate() {
+        val rec = CharacterRecord(CharacterId("a"), "Lena", "Sie ist deine Stiefschwester.", null, null, 30, 0)
+        assertEquals(AdultClass.FAMILY, RoleGates.forCharacter(rec, AdultClass.ELIGIBLE).adultClass)
+        val ok = CharacterRecord(CharacterId("a"), "Lena", "Ruhig, neugierig.", null, null, 30, 0, CharacterProfile(job = "Grafikerin", backstory = "Wir wohnen im selben Haus."))
+        assertTrue(RoleGates.forCharacter(ok, AdultClass.ELIGIBLE).adultAllowed)
+    }
 
     private fun plan(sess: AdultSession, m: ConsentMachine, unlocked: Boolean = true, scene: String? = "s1") =
         sess.plan(m, global, 29, unlocked, scene, IntimacyMode.ADULT_INTIMATE_TEXT, "Hütte", "", emptyList())

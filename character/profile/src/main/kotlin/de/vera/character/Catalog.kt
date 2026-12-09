@@ -668,7 +668,10 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
     AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Kreativität, Platzbedarf", listOf(Category.AI_TUNING), special = true),
     NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", listOf(Category.NOTIFY), special = true),
-    DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
+    DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true),
+
+    /** Rollensystem 3.1 (ADR-045): soziale Rolle zur Nutzerfigur und Verbindungen zu anderen Figuren. Hinten angehängt. */
+    ROLE("Beziehung & Rolle", Group.US, "Wer sie für dich ist, Vorgeschichte, Verbindungen", special = true);
 
     companion object {
         fun of(category: Category): Area = entries.first { category in it.categories }

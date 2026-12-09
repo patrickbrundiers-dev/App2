@@ -56,7 +56,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as VeraApplication).container
-        setContent { VeraTheme { VeraRoot(container) } }
+        val crash = de.vera.app.crash.CrashLog.read(this)
+        setContent {
+            VeraTheme {
+                var report by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(crash) }
+                val r = report
+                if (r != null) de.vera.app.crash.CrashScreen(r) { de.vera.app.crash.CrashLog.clear(this@MainActivity); report = null }
+                else VeraRoot(container)
+            }
+        }
     }
 }
 

@@ -48,6 +48,9 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         val mem = db.longValue("SELECT count(*) FROM memory_items WHERE character_id = ?", id.value) +
             db.longValue("SELECT count(*) FROM memory_items_intimate WHERE character_id = ?", id.value)
         db.execute("DELETE FROM memory_relations WHERE from_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?) OR to_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?)", id.value, id.value)
+        // Beziehungsnetz (v10): Kanten haben keinen Fremdschlüssel, weil ein Knoten auch die Nutzerfigur sein kann.
+        db.execute("DELETE FROM relationship_events WHERE edge_id IN (SELECT edge_id FROM relationship_edges WHERE from_node = ? OR to_node = ?)", id.value, id.value)
+        db.execute("DELETE FROM relationship_edges WHERE from_node = ? OR to_node = ?", id.value, id.value)
         db.execute("DELETE FROM characters WHERE character_id = ?", id.value)
         val now = clock()
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('character', 1, ?)", now)
@@ -122,15 +125,17 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     /**
      * Navigation 2.0 (docs/NAVIGATION_2_PHASE_A_B.md §8): je Figur das aktuelle Gespräch mit letzter Nachricht und
      * Nachrichtenzahl, in einer Abfrage. Figuren ohne Gespräch fehlen; leere Gespräche kommen mit [ChatSummary.messageCount] 0.
+     * Der automatische Einstieg (Nachrichten-ID mit Präfix „opening-“) zählt nicht: Ein Gespräch nur aus dem Einstieg gilt als neu.
      */
     fun chatSummaries(): List<ChatSummary> =
         db.query(
             """SELECT c.character_id, c.conversation_id,
-                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id),
+                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id AND x.message_id NOT LIKE 'opening-%'),
                  m.text, m.role, m.intimacy, m.created_at,
-                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id WHERE z.character_id = c.character_id)
+                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id
+                    WHERE z.character_id = c.character_id AND y.message_id NOT LIKE 'opening-%')
                FROM conversations c
-               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id)
+               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id AND message_id NOT LIKE 'opening-%')
                WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id ORDER BY c2.updated_at DESC LIMIT 1)
                ORDER BY coalesce(m.created_at, 0) DESC""",
         ) {

@@ -73,6 +73,26 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
         }
     }
 
+    // Rollensystem 3.1: Ohne geeignete Rolle gibt es diesen Bereich nicht. Neutraler Satz, keine Bedienelemente.
+    var roleGate by remember { mutableStateOf<de.vera.relationship.roles.RoleGate.Result?>(null) }
+    var gateLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(characterId) {
+        roleGate = runCatching { container.database.use { h -> h.roles.gate(characterId, h.chat.character(characterId)) } }.getOrNull()
+        gateLoaded = true
+    }
+    if (!gateLoaded) { Text("Lädt …"); return }
+    val g = roleGate
+    if (g == null || !g.adultAllowed) {
+        Text(
+            when (g?.reason) {
+                de.vera.relationship.roles.RoleGate.Reason.NO_ROLE, de.vera.relationship.roles.RoleGate.Reason.POWER_NOT_ACKNOWLEDGED ->
+                    de.vera.relationship.roles.RoleGate.notice(g)!!
+                else -> "Für diese Rolle gibt es keinen Erwachsenenbereich."
+            },
+        )
+        return
+    }
+
     var loaded by remember { mutableStateOf(false) }
     var s by remember { mutableStateOf(AdultCharacterSettings.OFF) }
     var saved by remember { mutableStateOf(AdultCharacterSettings.OFF) }

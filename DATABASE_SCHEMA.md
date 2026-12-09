@@ -285,3 +285,5 @@ Room-Schemaexport ins Repo (`memory/data/schemas/`), jede Version mit `Migration
 - `messages` neu aufgebaut mit Stufe `EROTIC_ADULT` und Spalte `adult_scene_id` (Index `idx_msg_scene`); `memory_items_intimate.scene_id` (Index `idx_mii_scene`).
 - Löschen einer Szene entfernt Nachrichten, Szenenerinnerungen (Suchindex über Trigger) und Lernbelege und schreibt einen Eintrag in `deletion_log`.
 - Vor jeder Migration legt die App eine Kopie der Datenbankdatei an (`vera-unlesbar-vor-update-v<alt>.db`, nur die neueste bleibt).
+
+**v10 (2026-12-09, ADR-045):** Rollensystem 3.1. `custom_relationship_roles` (eigene Rollen mit Eignungsklasse, `CHECK is_family = 0 OR adult_class = 'FAMILY'`), `relationship_edges` (Beziehungsnetz je Storyline `branch_id`, Knoten `user` oder Figuren-ID, gerichtet, `UNIQUE(branch_id, from_node, to_node)`), `relationship_events.edge_id` und `.other_character_id`. Kanten werden beim Löschen einer Figur in `ChatRepository.deleteCharacter` mitgelöscht.
