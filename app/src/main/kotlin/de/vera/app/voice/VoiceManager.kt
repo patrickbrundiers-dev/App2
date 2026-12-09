@@ -4,22 +4,27 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.media.PlaybackParams
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import de.vera.ai.voice.MoodDetector
 import de.vera.ai.voice.PiperVoice
 import de.vera.ai.voice.SpeechText
+import de.vera.ai.voice.SupertonicVoice
 import de.vera.ai.voice.VoiceMood
 import de.vera.ai.voice.VoiceStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,12 +38,17 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.coroutineContext
 
 /**
- * Sprachausgabe mit Piper-Stimmen über sherpa-onnx (ADR-032). Alles auf dem Gerät, kein Netz.
- * Stimmen werden per Dateiauswahl importiert (.onnx + .onnx.json) und dabei für sherpa-onnx vorbereitet.
- * Die Stimmung (Tempo, Tonhöhe, Lautstärke, Pausen) kommt aus [MoodDetector].
+ * Sprachausgabe über sherpa-onnx, alles auf dem Gerät, kein Netz.
+ * - Piper-Stimmen (ADR-032): .onnx + .onnx.json, werden beim Import für sherpa-onnx vorbereitet.
+ * - Supertonic 3 (ADR-035): ein Paket mit fünf Frauenstimmen, natürlicher, kein espeak nötig.
+ * Die Stimmung (Tempo, Lautstärke, Pausen) kommt aus [MoodDetector]. Die Tonhöhe wird nicht mehr verschoben.
+ * Erzeugen und Abspielen laufen getrennt: während ein Satz läuft, wird der nächste schon berechnet.
  */
 class VoiceManager(private val context: Context) {
-    data class Voice(val id: String, val name: String, val quality: String?, val sampleRate: Int)
+    enum class Engine { PIPER, SUPERTONIC }
+
+    /** [id] ist bei Piper der Ordnername, bei Supertonic „supertonic-3#<Sprecherin>“; [dir] ist der Ordner unter files/voices. */
+    data class Voice(val id: String, val name: String, val quality: String?, val sampleRate: Int, val engine: Engine = Engine.PIPER, val dir: String = id, val speaker: Int = 0)
 
     data class State(
         val voices: List<Voice> = emptyList(),
@@ -56,14 +66,15 @@ class VoiceManager(private val context: Context) {
     private val voicesDir = File(context.filesDir, "voices")
     private val espeakDir = File(context.filesDir, "espeak-ng-data")
     private val dispatcher = Executors.newSingleThreadExecutor { Thread(it, "vera-tts") }.asCoroutineDispatcher()
+    private val audioDispatcher = Executors.newSingleThreadExecutor { Thread(it, "vera-audio") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
     private var tts: OfflineTts? = null
-    private var loadedId: String? = null
-    private var track: AudioTrack? = null
+    private var loadedDir: String? = null
+    @Volatile private var track: AudioTrack? = null
     private var job: Job? = null
 
     init {
@@ -81,13 +92,56 @@ class VoiceManager(private val context: Context) {
     fun import(uris: List<Uri>) {
         scope.launch {
             _state.update { it.copy(busy = "Stimme wird eingerichtet …", error = null) }
-            val result = runCatching { importBlocking(uris) }
+            val result = runCatching {
+                val names = uris.map { displayName(it) ?: "" }
+                when {
+                    names.any { SupertonicVoice.isArchive(it) } || names.any { n -> SupertonicVoice.targetName(n).let { it != null && it != "LICENSE" } } ->
+                        importSupertonic(uris.zip(names))
+                    else -> importBlocking(uris)
+                }
+            }
             _state.update {
                 it.copy(busy = null, voices = readVoices(), error = result.exceptionOrNull()?.let { e -> e.message ?: e.toString() })
             }
             result.getOrNull()?.let { select(it) }
         }
     }
+
+    /** Supertonic: entweder das ganze .tar.bz2 (empfohlen) oder die entpackten Dateien zusammen auswählen. */
+    private fun importSupertonic(files: List<Pair<Uri, String>>): String {
+        val resolver = context.contentResolver
+        val dir = File(voicesDir, SupertonicVoice.ID)
+        if (loadedDir == SupertonicVoice.ID) { tts?.release(); tts = null; loadedDir = null }
+        val tmp = File(voicesDir, SupertonicVoice.ID + ".neu").apply { deleteRecursively(); mkdirs() }
+        try {
+            val archive = files.firstOrNull { SupertonicVoice.isArchive(it.second) }
+            if (archive != null) {
+                _state.update { it.copy(busy = "Stimmpaket wird entpackt … (das kann eine Minute dauern)") }
+                resolver.openInputStream(archive.first)!!.use { SupertonicVoice.extractArchive(it, tmp) }
+            } else {
+                for ((uri, name) in files) {
+                    val target = SupertonicVoice.targetName(name) ?: continue
+                    resolver.openInputStream(uri)!!.use { SupertonicVoice.copyFile(it, tmp, target) }
+                }
+            }
+            SupertonicVoice.validate(tmp)
+            File(tmp, "voice.json").writeText(JSONObject().put("engine", "supertonic").put("name", "Supertonic 3").toString())
+            dir.deleteRecursively()
+            if (!tmp.renameTo(dir)) throw SupertonicVoice.InvalidPackage("Stimmpaket konnte nicht gespeichert werden.")
+        } catch (e: SupertonicVoice.InvalidPackage) {
+            tmp.deleteRecursively(); throw PiperVoice.InvalidVoice(e.message ?: "Supertonic-Paket ungültig.")
+        } catch (e: Throwable) {
+            tmp.deleteRecursively(); throw e
+        }
+        _state.update { it.copy(busy = "Stimme wird geprüft …") }
+        val first = SupertonicVoice.FEMALE_SPEAKERS.first().first
+        val probe = ensureLoaded(SupertonicVoice.ID, Engine.SUPERTONIC).generateWithConfig("Hallo.", supertonicConfig(first, 1f))
+        if (probe.samples.isEmpty()) throw PiperVoice.InvalidVoice("Supertonic ließ sich laden, hat aber keinen Ton erzeugt.")
+        return "${SupertonicVoice.ID}#$first"
+    }
+
+    private fun supertonicConfig(speaker: Int, speed: Float) =
+        GenerationConfig(speed = speed, sid = speaker, numSteps = SUPERTONIC_STEPS, extra = mapOf("lang" to SupertonicVoice.LANGUAGE))
 
     private fun importBlocking(uris: List<Uri>): String {
         val resolver = context.contentResolver
@@ -107,26 +161,28 @@ class VoiceManager(private val context: Context) {
         tmp.renameTo(File(dir, "model.onnx"))
         File(dir, "tokens.txt").writeText(info.tokens)
         File(dir, "voice.json").writeText(JSONObject().put("name", displayLabel(baseName)).put("quality", info.quality).put("sampleRate", info.sampleRate).toString())
-        if (loadedId == id) { tts?.release(); tts = null; loadedId = null }
+        if (loadedDir == id) { tts?.release(); tts = null; loadedDir = null }
         // Probe: Laden und einen kurzen Satz erzeugen, damit Fehler sofort beim Import auffallen.
-        val probe = ensureLoaded(id).generate("Hallo.", 0, 1.0f)
+        val probe = ensureLoaded(id, Engine.PIPER).generate("Hallo.", 0, 1.0f)
         if (probe.samples.isEmpty()) throw PiperVoice.InvalidVoice("Die Stimme ließ sich laden, hat aber keinen Ton erzeugt.")
         return id
     }
 
     fun delete(id: String) {
         scope.launch {
-            if (loadedId == id) { tts?.release(); tts = null; loadedId = null }
-            File(voicesDir, id).deleteRecursively()
+            val dir = id.substringBefore('#')
+            if (loadedDir == dir) { tts?.release(); tts = null; loadedDir = null }
+            File(voicesDir, dir).deleteRecursively()
             val voices = readVoices()
-            _state.update { it.copy(voices = voices, selectedId = if (it.selectedId == id) voices.firstOrNull()?.id else it.selectedId) }
+            _state.update { st -> st.copy(voices = voices, selectedId = if (voices.none { it.id == st.selectedId }) voices.firstOrNull()?.id else st.selectedId) }
             prefs.edit().putString("selected", _state.value.selectedId).apply()
         }
     }
 
     /** Liest eine Antwort vor. Ein neuer Aufruf oder [stop] beendet die laufende Ausgabe sofort. */
     fun speak(messageId: String, text: String, intimacyMode: String = "NORMAL") {
-        val id = _state.value.selectedId ?: run { _state.update { it.copy(error = "Noch keine Stimme importiert (⚙ → Stimme).") }; return }
+        val voice = _state.value.voices.firstOrNull { it.id == _state.value.selectedId }
+            ?: run { _state.update { it.copy(error = "Noch keine Stimme importiert (⚙ → Stimme).") }; return }
         stop()
         val sentences = SpeechText.sentences(text)
         if (sentences.isEmpty()) return
@@ -139,35 +195,65 @@ class VoiceManager(private val context: Context) {
             var audioSec = 0.0
             var computeSec = 0.0
             try {
-                val engine = ensureLoaded(id)
+                val engine = ensureLoaded(voice.dir, voice.engine)
                 val sr = engine.sampleRate()
-                val t = openTrack(sr, style)
                 val pause = FloatArray(sr * style.sentencePauseMs / 1000)
+                // Abspielen auf eigenem Faden: der nächste Satz wird berechnet, während der vorige noch läuft.
+                val chunks = Channel<FloatArray>(capacity = 2)
+                val player = launch(audioDispatcher) {
+                    val t = openTrack(sr)
+                    try {
+                        var written = 0L
+                        for (c in chunks) {
+                            if (written == 0L) t.play()
+                            t.write(c, 0, c.size, AudioTrack.WRITE_BLOCKING)
+                            written += c.size
+                        }
+                        // Restpuffer ausspielen lassen, höchstens 3 s warten.
+                        val until = System.nanoTime() + 3_000_000_000L
+                        while (isActive && (t.playbackHeadPosition.toLong() and 0xffffffffL) < written && System.nanoTime() < until) delay(20)
+                    } finally {
+                        closeTrack(t)
+                    }
+                }
                 for ((i, sentence) in sentences.withIndex()) {
                     coroutineContext.ensureActive()
                     val c0 = System.nanoTime()
-                    val audio = engine.generate(sentence, 0, style.speed)
+                    val audio = when (voice.engine) {
+                        Engine.SUPERTONIC -> engine.generateWithConfig(sentence, supertonicConfig(voice.speaker, style.speed))
+                        Engine.PIPER -> engine.generate(sentence, 0, style.speed)
+                    }
                     computeSec += (System.nanoTime() - c0) / 1e9
                     coroutineContext.ensureActive()
                     val samples = audio.samples
                     if (style.volume != 1f) for (k in samples.indices) samples[k] *= style.volume
-                    if (i == 0) { t.play(); firstSoundMs = (System.nanoTime() - started) / 1_000_000 }
+                    fadeEdges(samples, sr)
                     audioSec += samples.size.toDouble() / sr
-                    t.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                    if (i < sentences.lastIndex) t.write(pause, 0, pause.size, AudioTrack.WRITE_BLOCKING)
+                    chunks.send(samples)
+                    if (i == 0) firstSoundMs = (System.nanoTime() - started) / 1_000_000
+                    if (i < sentences.lastIndex) chunks.send(pause)
                 }
-                // Restpuffer ausspielen lassen.
-                kotlinx.coroutines.delay(250)
+                chunks.close()
+                player.join()
                 val rtf = if (audioSec > 0) computeSec / audioSec else 0.0
-                _state.update { it.copy(lastTiming = "erster Ton nach $firstSoundMs ms, Rechenzeit ${"%.2f".format(rtf)}× Sprechdauer, Stimmung ${mood.label}") }
+                _state.update { it.copy(lastTiming = "${voice.name}: erster Ton nach $firstSoundMs ms, Rechenzeit ${"%.2f".format(rtf)}× Sprechdauer, Stimmung ${mood.label}") }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 _state.update { it.copy(error = "Vorlesen fehlgeschlagen: ${e.message ?: e}") }
             } finally {
-                closeTrack()
                 _state.update { if (it.speakingMessageId == messageId) it.copy(speakingMessageId = null) else it }
             }
+        }
+    }
+
+    /** 5 ms Ein- und Ausblenden je Satz, damit an den Satzgrenzen kein Knacken entsteht. */
+    private fun fadeEdges(samples: FloatArray, sr: Int) {
+        val n = minOf(sr / 200, samples.size / 2)
+        for (k in 0 until n) {
+            val g = k.toFloat() / n
+            samples[k] *= g
+            samples[samples.size - 1 - k] *= g
         }
     }
 
@@ -180,8 +266,7 @@ class VoiceManager(private val context: Context) {
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    private fun openTrack(sampleRate: Int, style: VoiceStyle): AudioTrack {
-        closeTrack()
+    private fun openTrack(sampleRate: Int): AudioTrack {
         val minBuf = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         val t = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -189,34 +274,50 @@ class VoiceManager(private val context: Context) {
             .setBufferSizeInBytes(maxOf(minBuf, sampleRate * 4 / 2))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-        if (style.pitch != 1f) runCatching { t.playbackParams = PlaybackParams().setPitch(style.pitch).setSpeed(1f) }
         track = t
         return t
     }
 
-    private fun closeTrack() {
-        track?.let { runCatching { it.stop() }; it.release() }
-        track = null
+    private fun closeTrack(t: AudioTrack) {
+        runCatching { t.stop() }
+        t.release()
+        if (track === t) track = null
     }
 
-    private fun ensureLoaded(id: String): OfflineTts {
-        tts?.let { if (loadedId == id) return it }
-        tts?.release(); tts = null
-        ensureEspeak()
-        val dir = File(voicesDir, id)
-        val cfg = OfflineTtsConfig(
-            model = OfflineTtsModelConfig(
-                vits = OfflineTtsVitsModelConfig(
-                    model = File(dir, "model.onnx").absolutePath,
-                    tokens = File(dir, "tokens.txt").absolutePath,
-                    dataDir = espeakDir.absolutePath,
+    private fun ensureLoaded(dirName: String, engine: Engine): OfflineTts {
+        tts?.let { if (loadedDir == dirName) return it }
+        tts?.release(); tts = null; loadedDir = null
+        val dir = File(voicesDir, dirName)
+        val model = when (engine) {
+            Engine.PIPER -> {
+                ensureEspeak()
+                OfflineTtsModelConfig(
+                    vits = OfflineTtsVitsModelConfig(
+                        model = File(dir, "model.onnx").absolutePath,
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        dataDir = espeakDir.absolutePath,
+                    ),
+                    numThreads = 2,
+                    debug = false,
+                    provider = "cpu",
+                )
+            }
+            Engine.SUPERTONIC -> OfflineTtsModelConfig(
+                supertonic = OfflineTtsSupertonicModelConfig(
+                    durationPredictor = File(dir, "duration_predictor.onnx").absolutePath,
+                    textEncoder = File(dir, "text_encoder.onnx").absolutePath,
+                    vectorEstimator = File(dir, "vector_estimator.onnx").absolutePath,
+                    vocoder = File(dir, "vocoder.onnx").absolutePath,
+                    ttsJson = File(dir, "tts.json").absolutePath,
+                    unicodeIndexer = File(dir, "unicode_indexer.bin").absolutePath,
+                    voiceStyle = File(dir, "voice.bin").absolutePath,
                 ),
-                numThreads = 2,
+                numThreads = 4,
                 debug = false,
                 provider = "cpu",
-            ),
-        )
-        return OfflineTts(null, cfg).also { tts = it; loadedId = id }
+            )
+        }
+        return OfflineTts(null, OfflineTtsConfig(model = model)).also { tts = it; loadedDir = dirName }
     }
 
     /** sherpa-onnx braucht die Aussprachedaten als echte Dateien; einmalig aus den Assets kopieren. */
@@ -241,12 +342,18 @@ class VoiceManager(private val context: Context) {
         }
     }
 
-    private fun readVoices(): List<Voice> = voicesDir.listFiles().orEmpty().filter { File(it, "model.onnx").exists() }.mapNotNull { dir ->
+    private fun readVoices(): List<Voice> = voicesDir.listFiles().orEmpty().filter { it.isDirectory && File(it, "voice.json").exists() }.flatMap { dir ->
         runCatching {
             val o = JSONObject(File(dir, "voice.json").readText())
-            Voice(dir.name, o.optString("name", dir.name), o.optString("quality").ifBlank { null }, o.optInt("sampleRate"))
-        }.getOrNull()
-    }.sortedBy { it.name }
+            if (o.optString("engine") == "supertonic") {
+                SupertonicVoice.FEMALE_SPEAKERS.map { (sid, label) ->
+                    Voice("${dir.name}#$sid", label, null, 44100, Engine.SUPERTONIC, dir.name, sid)
+                }
+            } else if (File(dir, "model.onnx").exists()) {
+                listOf(Voice(dir.name, o.optString("name", dir.name), o.optString("quality").ifBlank { null }, o.optInt("sampleRate")))
+            } else emptyList()
+        }.getOrDefault(emptyList())
+    }.sortedWith(compareBy({ it.engine != Engine.SUPERTONIC }, { it.dir }, { SupertonicVoice.FEMALE_SPEAKERS.indexOfFirst { p -> p.first == it.speaker } }, { it.name }))
 
     private fun displayName(uri: Uri): String? = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
@@ -260,5 +367,10 @@ class VoiceManager(private val context: Context) {
         return if (q != null) "$name ($q)" else name
     }
 
-    fun close() { stop(); scope.launch { tts?.release(); tts = null; loadedId = null } }
+    fun close() { stop(); scope.launch { tts?.release(); tts = null; loadedDir = null } }
+
+    private companion object {
+        /** Rechenschritte je Satz bei Supertonic: mehr = sauberer, aber langsamer (Cloud-CPU: 5 → 0,28×, 8 → 0,40× Sprechdauer). */
+        const val SUPERTONIC_STEPS = 8
+    }
 }

@@ -13,6 +13,8 @@ Stand: 2026-12-08. „Geprüft" = Original-Quelle (LICENSE-Datei im Repo, offizi
 | Piper-Stimme thorsten (m) | Datensatz CC0, Repo MIT | geprüft | HF rhasspy/piper-voices MODEL_CARD | – |
 | Piper-Stimme kerstin (w, low) | Datensatz CC0, Repo MIT | geprüft | HF rhasspy/piper-voices MODEL_CARD | – |
 | Piper-Stimmen eva_k, ramona | – | offen | MODEL_CARD je Stimme | – |
+| Supertonic 3 (Stimme, ADR-035) | Code MIT, Modell OpenRAIL-M | teilweise (LICENSE im Paket = MIT; Modelllizenz laut README OpenRAIL-M, Volltext auf HF nicht eingesehen, HF aus der Cloud gesperrt) | github.com/supertone-inc/supertonic, HF Supertone/supertonic-3 | OpenRAIL-M: Nutzungsbeschränkungen (kein Missbrauch, z. B. Täuschung/Identitätsnachahmung); private Nutzung unkritisch |
+| Apache Commons Compress 1.28.0 | Apache-2.0 | bekannt | commons.apache.org/compress | NOTICE weitergeben |
 | Whisper-Modelle (OpenAI) | MIT | offen (bekannt MIT, Model Card nicht erneut eingesehen) | HF openai/whisper-* | – |
 | NVIDIA Parakeet TDT 0.6B v3 | CC-BY-4.0 | geprüft (über Model-Card-Kopie) | HF OpenASR/parakeet-tdt-0.6b-v3 | Namensnennung in der App |
 | Qwen3-4B-Instruct-2507 | Apache-2.0 | geprüft | HF Qwen/Qwen3-4B-Instruct-2507 | – |

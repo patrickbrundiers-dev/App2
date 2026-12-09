@@ -16,6 +16,8 @@ sqlcipher = "4.21.0"
 androidxSqlite = "2.7.0"
 # Nur für JVM-Tests des Gedächtnisses: echtes SQLite 3.54.1 mit FTS5 (Maven Central, geprüft 2026-12-08).
 sqliteJdbc = "3.54.1.0"
+# Entpacken des Supertonic-Stimmpakets (.tar.bz2) auf dem Handy; Apache-2.0, Maven Central geprüft 2026-12-09.
+commonsCompress = "1.28.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -35,6 +37,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidxSqlite" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

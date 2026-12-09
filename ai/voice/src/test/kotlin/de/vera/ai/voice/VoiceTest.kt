@@ -31,7 +31,7 @@ class VoiceTest {
     @Test fun stylesAreGentleAndBounded() {
         for (m in VoiceMood.values()) {
             val s = VoiceStyle.of(m)
-            assertTrue(s.speed in 0.8f..1.2f && s.pitch in 0.9f..1.1f && s.volume in 0.5f..1f, "$m $s")
+            assertTrue(s.speed in 0.8f..1.2f && s.volume in 0.5f..1f, "$m $s")
         }
     }
 

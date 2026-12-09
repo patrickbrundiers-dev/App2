@@ -4,5 +4,6 @@ plugins { alias(libs.plugins.kotlin.jvm) }
 dependencies {
     api(project(":ai:response-parser"))
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.commons.compress)
     testImplementation(kotlin("test"))
 }

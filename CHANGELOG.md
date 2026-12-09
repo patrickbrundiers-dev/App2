@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Natürlichere Stimme (ADR-035)
+- Supertonic 3 als zweite Stimmart: Paket (.tar.bz2) direkt importieren, fünf Frauenstimmen, Deutsch ohne espeak.
+- Keine nachträgliche Tonhöhen-Verschiebung mehr, sanftere Tempo-Unterschiede je Stimmung, keine Lücken zwischen Sätzen (Erzeugen und Abspielen parallel), Ein-/Ausblenden gegen Knacken. `:ai:voice` jetzt 12 Tests.
+
 ### 2026-12-08 – Gedächtnis Phase B (laufend)
 - Spike verschlüsselte Datenbank (ADR-028): SQLCipher 4.21.0 mit FTS5, Schlüssel per Android Keystore, Datenbank-Test im Messen-Tab mit JSON-Bericht (inkl. BM-L und Neustart).
 - Neues Modul `:core:memory` (Schema v1, Gedächtnis Stufe 1, Charaktere, Verläufe, regelbasierte Erkennung), 27 Tests gegen echtes SQLite. Bericht `docs/GEDAECHTNIS_PHASE_B.md`.

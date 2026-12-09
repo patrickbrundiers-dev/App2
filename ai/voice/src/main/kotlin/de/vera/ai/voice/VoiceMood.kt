@@ -14,24 +14,24 @@ enum class VoiceMood(val label: String) {
 }
 
 /**
- * Wie gesprochen wird. Piper selbst kennt keine Stimmlagen; die App ändert Tempo ([speed]), Tonhöhe beim Abspielen
- * ([pitch], 1.0 = unverändert), Lautstärke und die Pause zwischen Sätzen.
+ * Wie gesprochen wird: Tempo ([speed]), Lautstärke und die Pause zwischen Sätzen.
+ * Die Tonhöhe wird bewusst nicht mehr verschoben: das nachträgliche Verschieben beim Abspielen klang künstlich
+ * (Rückmeldung Patrick 2026-12-09). Die Stimmlage kommt nur noch aus der Stimme selbst.
  */
 data class VoiceStyle(
     val speed: Float,
-    val pitch: Float,
     val volume: Float,
     val sentencePauseMs: Int,
 ) {
     companion object {
         fun of(mood: VoiceMood): VoiceStyle = when (mood) {
-            VoiceMood.NEUTRAL -> VoiceStyle(1.00f, 1.00f, 1.00f, 260)
-            VoiceMood.HAPPY -> VoiceStyle(1.08f, 1.05f, 1.00f, 200)
-            VoiceMood.TENDER -> VoiceStyle(0.88f, 0.98f, 0.80f, 380)
-            VoiceMood.WHISPER -> VoiceStyle(0.85f, 0.97f, 0.55f, 420)
-            VoiceMood.SAD -> VoiceStyle(0.86f, 0.94f, 0.80f, 450)
-            VoiceMood.EXCITED -> VoiceStyle(1.15f, 1.08f, 1.00f, 160)
-            VoiceMood.THOUGHTFUL -> VoiceStyle(0.92f, 0.98f, 0.90f, 400)
+            VoiceMood.NEUTRAL -> VoiceStyle(1.00f, 1.00f, 260)
+            VoiceMood.HAPPY -> VoiceStyle(1.05f, 1.00f, 200)
+            VoiceMood.TENDER -> VoiceStyle(0.93f, 0.80f, 380)
+            VoiceMood.WHISPER -> VoiceStyle(0.92f, 0.55f, 420)
+            VoiceMood.SAD -> VoiceStyle(0.92f, 0.80f, 450)
+            VoiceMood.EXCITED -> VoiceStyle(1.08f, 1.00f, 160)
+            VoiceMood.THOUGHTFUL -> VoiceStyle(0.95f, 0.90f, 400)
         }
     }
 }

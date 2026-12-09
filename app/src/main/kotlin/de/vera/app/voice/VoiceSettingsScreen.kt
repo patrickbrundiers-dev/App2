@@ -40,21 +40,32 @@ fun VoiceSettingsScreen(container: AppContainer, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("← Einstellungen") }
         Text("Stimme", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Piper-Stimme importieren: die .onnx und die passende .onnx.json zusammen auswählen (lange drücken für Mehrfachauswahl). " +
-                "Alles läuft auf dem Handy. Die Stimmung (fröhlich, zärtlich, traurig, flüsternd …) steuert Tempo, Tonhöhe, Lautstärke und Pausen.",
+            "Natürlicher klingt Supertonic 3: die Datei „sherpa-onnx-supertonic-3-tts-int8-….tar.bz2“ (etwa 130 MB) so wie heruntergeladen auswählen, " +
+                "VERA entpackt sie selbst. Darin sind fünf Frauenstimmen. " +
+                "Piper-Stimmen gehen weiter: die .onnx und die passende .onnx.json zusammen auswählen (lange drücken für Mehrfachauswahl). " +
+                "Alles läuft auf dem Handy. Die Stimmung (fröhlich, zärtlich, traurig, flüsternd …) steuert Tempo, Lautstärke und Pausen.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(onClick = { pickVoice.launch(arrayOf("*/*")) }, enabled = st.busy == null) { Text("Stimme importieren") }
         st.busy?.let { Text(it) }
         st.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        st.voices.forEach { v ->
+        st.voices.forEachIndexed { i, v ->
+            // Bei Supertonic teilen sich fünf Stimmen ein Paket: „Entfernen“ nur einmal, an der ersten.
+            val firstOfPackage = st.voices.indexOfFirst { it.dir == v.dir } == i
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = v.id == st.selectedId, onClick = { voice.select(v.id) })
                 Column(Modifier.weight(1f)) {
                     Text(v.name)
-                    Text("${v.sampleRate} Hz", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        if (v.engine == de.vera.app.voice.VoiceManager.Engine.SUPERTONIC) "Supertonic 3 · ${v.sampleRate} Hz" else "Piper · ${v.sampleRate} Hz",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
-                TextButton(onClick = { voice.delete(v.id) }) { Text("Entfernen") }
+                if (firstOfPackage) {
+                    TextButton(onClick = { voice.delete(v.id) }) {
+                        Text(if (v.engine == de.vera.app.voice.VoiceManager.Engine.SUPERTONIC) "Paket entfernen" else "Entfernen")
+                    }
+                }
             }
         }
         if (st.voices.isNotEmpty()) {
