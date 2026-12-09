@@ -273,6 +273,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun backToNormal() { initiativePausedByStop = true; act(UserAction.BackToNormal); if (stoppedEarlierCandidate()) stoppedEarlier = true }
     fun resumeRomance() = act(UserAction.Resume(IntimacyMode.ROMANTIC))
+    /** Persönlichkeit plus Steckbrief (Alter, Aussehen, Herkunft, Beruf, Hobbys, wie ihr euch kennt). */
+    private fun brief(c: de.vera.memory.CharacterRecord?): CharacterBrief {
+        c ?: return PromptBuilder.VERA_DEFAULT
+        val lines = c.profile.promptLines(c.age)
+        return CharacterBrief(c.name, if (lines.isEmpty()) c.description else (listOf(c.description) + lines).filter { it.isNotBlank() }.joinToString("\n"))
+    }
+
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
     private fun stoppedEarlierCandidate() = _state.value.messages.any { it.intimacy == IntimacyMode.SENSUAL || it.intimacy == IntimacyMode.ADULT_INTIMATE_TEXT }
@@ -381,7 +388,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
                 PromptInput(
                     requestId = requestId,
-                    character = character?.let { CharacterBrief(it.name, it.description) } ?: PromptBuilder.VERA_DEFAULT,
+                    character = brief(character),
                     kind = ConversationKind.COMPANION,
                     userAddress = character?.userAddress,
                     history = recent.map { ChatMessage(it.role, it.text) },
@@ -438,7 +445,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
                     PromptInput(
                         requestId = requestId,
-                        character = character?.let { CharacterBrief(it.name, it.description) } ?: PromptBuilder.VERA_DEFAULT,
+                        character = brief(character),
                         kind = ConversationKind.NORMAL,
                         history = fresh.takeLast(40).map { ChatMessage(it.role, it.text) },
                         userMessage = DiaryRepository.summaryInstruction(snapshot.characterName),
@@ -580,7 +587,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
                     PromptInput(
                         requestId = requestId,
-                        character = character?.let { CharacterBrief(it.name, it.description) } ?: PromptBuilder.VERA_DEFAULT,
+                        character = brief(character),
                         kind = s.kind,
                         scene = s.scene.takeIf { s.kind == ConversationKind.ROLEPLAY },
                         userAddress = character?.userAddress,

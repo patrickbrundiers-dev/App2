@@ -60,6 +60,11 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
     var description by rememberSaveable { mutableStateOf(original.description) }
     var address by rememberSaveable { mutableStateOf(original.userAddress.orEmpty()) }
     var age by rememberSaveable { mutableStateOf(original.age?.toString().orEmpty()) }
+    var appearance by rememberSaveable { mutableStateOf(original.profile.appearance) }
+    var origin by rememberSaveable { mutableStateOf(original.profile.origin) }
+    var job by rememberSaveable { mutableStateOf(original.profile.job) }
+    var hobbies by rememberSaveable { mutableStateOf(original.profile.hobbies) }
+    var backstory by rememberSaveable { mutableStateOf(original.profile.backstory) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -81,7 +86,10 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
             name.isBlank() -> { error = "Bitte einen Namen eingeben."; null }
             age.isNotBlank() && ageValue == null -> { error = "Alter bitte als Zahl."; null }
             ageValue != null && ageValue < 18 -> { error = "Charaktere sind immer erwachsen (mindestens 18)."; null }
-            else -> original.copy(name = name.trim(), description = description.trim(), userAddress = address.trim().ifBlank { null }, age = ageValue)
+            else -> original.copy(
+                name = name.trim(), description = description.trim(), userAddress = address.trim().ifBlank { null }, age = ageValue,
+                profile = de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()),
+            )
         }
     }
 
@@ -139,6 +147,16 @@ fun CharacterEditScreen(container: AppContainer, characterId: CharacterId?, onDo
             placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(address, { address = it }, label = { Text("Wie soll sie dich nennen? (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("Steckbrief", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "Alles freiwillig. Sie hält sich daran und erfindet nichts, was dem widerspricht.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ProfileField(appearance, { appearance = it }, "Aussehen", "z. B. schlank, lange dunkle Haare, braune Augen")
+        ProfileField(origin, { origin = it }, "Herkunft und Wohnort", "z. B. italienische Wurzeln, wohnt in Köln")
+        ProfileField(job, { job = it }, "Beruf", "z. B. Brautmodenberaterin")
+        ProfileField(hobbies, { hobbies = it }, "Hobbys", "z. B. Flohmärkte, sonntags bei ihrer Oma essen", lines = 2)
+        ProfileField(backstory, { backstory = it }, "Wie ihr euch kennt", "z. B. Sie hat sich bei der Nummer vertan und dir geschrieben.", lines = 3)
         Text(
             "Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis. Ohne Altersangabe bleibt der Intimmodus gesperrt.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -189,11 +207,9 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
         }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
-    rel?.let { r ->
-        Text("${r.stage.label} · Vertrautheit ${r.familiarity} · Vertrauen ${r.trust} · Zuneigung ${r.affection} · ${r.conversationDays} Gesprächstage")
-    }
+    rel?.let { r -> RelationshipProgress(r, romance) }
     Text(
-        "Die Beziehung wächst mit der Zeit. Den nächsten Schritt spricht sie selbst an, du entscheidest. Hier kannst du direkt eine Stufe wählen.",
+        "Hier kannst du direkt eine Stufe wählen.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -201,4 +217,12 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
         OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.FRIENDS) }) { Text("Freunde") }
         if (romance) OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.PARTNERS) }) { Text("Paar") }
     }
+}
+
+@Composable
+private fun ProfileField(value: String, onChange: (String) -> Unit, label: String, hint: String, lines: Int = 1) {
+    OutlinedTextField(
+        value, { onChange(it.take(de.vera.memory.CharacterProfile.MAX)) }, label = { Text(label) }, placeholder = { Text(hint) },
+        singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 4), modifier = Modifier.fillMaxWidth(),
+    )
 }

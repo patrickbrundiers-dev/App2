@@ -59,6 +59,6 @@ Im Profil wählbar: „Wir kennen uns noch nicht“ (Standard), „Freunde“, �
 
 ## 8. Offene Fragen an Patrick
 
-- Sollen die Werte sichtbar sein (Fortschrittsbalken) oder nur die Stufe?
+- ~~Sollen die Werte sichtbar sein (Fortschrittsbalken) oder nur die Stufe?~~ **Entschieden 2026-12-09 (Patrick): sichtbar.** Balken unter dem Namen im Chat, Antippen zeigt Werte, was fehlt, und alle Stufen.
 - Darf der Charakter auch einmal Nein zu einem Stufenwechsel sagen, wenn es zu schnell geht?
 - Leichte Eifersucht erwünscht oder ganz aus?

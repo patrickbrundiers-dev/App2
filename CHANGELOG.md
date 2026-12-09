@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Datenbank-Fix, GGUF, Steckbrief (ADR-036)
+- Behoben: Nach dem Schließen wurde eine neue Datenbank angelegt (Schlüssel wurde im Speicher genullt). Alte Datenbanken werden automatisch umgeschlüsselt, beiseitegelegte lassen sich in ⚙ zurückholen.
+- Behoben: GGUF-Modelle mit neuer Chatvorlage (z. B. Gemma 4) – eigene Formate als Rückfall.
+- Neu: Steckbrief im Profil (Aussehen, Herkunft, Beruf, Hobbys, wie ihr euch kennt); Beziehungsfortschritt sichtbar (Balken, Werte, Stufenliste).
+
 ### 2026-12-09 – Natürlichere Stimme (ADR-035)
 - Supertonic 3 als zweite Stimmart: Paket (.tar.bz2) direkt importieren, fünf Frauenstimmen, Deutsch ohne espeak.
 - Keine nachträgliche Tonhöhen-Verschiebung mehr, sanftere Tempo-Unterschiede je Stimmung, keine Lücken zwischen Sätzen (Erzeugen und Abspielen parallel), Ein-/Ausblenden gegen Knacken. `:ai:voice` jetzt 12 Tests.

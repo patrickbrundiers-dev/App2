@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -141,7 +143,29 @@ fun ChatScreen(
                 }
             }
             Text(state.characterName, style = if (empty) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
-            Text("Beziehung: ${state.relationship.stage.label} · Stimmung: ${state.mood.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            var showRelationship by remember { mutableStateOf(false) }
+            val progress = de.vera.relationship.state.RelationshipRules.progress(state.relationship, state.romanceEnabled)
+            Column(
+                Modifier.clickable { showRelationship = true }.padding(horizontal = 48.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Beziehung: ${state.relationship.stage.label} · Stimmung: ${state.mood.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (progress.next != null) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(4.dp))
+                }
+            }
+            if (showRelationship) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showRelationship = false },
+                    title = { Text("Beziehung mit ${state.characterName}") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            de.vera.app.settings.RelationshipProgress(state.relationship, state.romanceEnabled)
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showRelationship = false }) { Text("Schließen") } },
+                )
+            }
             val status = when {
                 state.dbError != null -> state.dbError!!
                 testEngine -> "Test-Engine (ohne Sprachmodell)"
