@@ -192,7 +192,7 @@ class CenterTest {
     @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
         Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
         Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
-        assertEquals(22, Area.entries.size)
+        assertEquals(23, Area.entries.size)
     }
 
     @Test fun explainShowsOnlyThatCategory() {
@@ -348,5 +348,64 @@ class TraitComparisonTest {
         assertTrue(TraitComparison.testableTraits(Area.MEMORY).isEmpty())
         assertTrue(TraitComparison.testableTraits(Area.HUMOR).isNotEmpty())
         assertTrue("Geister" in TraitComparison.suggestedMessage(Catalog.find("humor.art")!!))
+    }
+}
+
+class OpeningTest {
+    private val full = CharacterSettings()
+        .with("einstieg.intro", "Sie ist gerade eingezogen.\n\n\nKennt niemanden.")
+        .with("einstieg.szene", "Samstagmorgen im Treppenhaus.\n\nEin Karton reißt *auf*, {{user}} steht daneben.")
+        .with("einstieg.nachricht", "Hi {{user}}, ich bin {{character}}. {{wetter}} Hilfst du mir?")
+
+    @Test fun `Absaetze bleiben, hoechstens eine Leerzeile`() {
+        val clean = Catalog.find("einstieg.intro")!!.sanitize(listOf("Sie ist  gerade eingezogen.\r\n\n\n\nKennt niemanden."))!!.single()
+        assertEquals("Sie ist gerade eingezogen.\n\nKennt niemanden.", clean)
+        assertEquals("x y", Catalog.find("humor.tabu")!!.sanitize(listOf("x\n\ny"))!!.single(), "einzeilige Felder bleiben einzeilig")
+    }
+
+    @Test fun `Plan mit Szene vor Nachricht und aufgeloesten Platzhaltern`() {
+        val p = Opening.plan(full, "Lu", "Patrick")!!
+        assertEquals("*Samstagmorgen im Treppenhaus.*\n\n*Ein Karton reißt auf, Patrick steht daneben.*", p.scene)
+        assertEquals("Hi Patrick, ich bin Lu. Hilfst du mir?", p.message)
+        assertTrue(p.sceneFirst && p.mode == Opening.Mode.FIXED && !p.onlyFirst)
+    }
+
+    @Test fun `ohne Namen neutrale Anrede, gross am Satzanfang`() {
+        assertEquals("Hi du, ich bin Lu.", Opening.resolve("Hi {{user}}, ich bin {{character}}.", "Lu", null))
+        assertEquals("Du bist spät dran.", Opening.resolve("{{user}} bist spät dran.", "Lu", " "))
+    }
+
+    @Test fun `Schalter, Modus und leerer Einstieg`() {
+        assertEquals(null, Opening.plan(CharacterSettings(), "Lu", null))
+        val noScene = Opening.plan(full.with("einstieg.szene_an", "aus"), "Lu", null)!!
+        assertEquals(null, noScene.scene)
+        val onlyScene = Opening.plan(full.with("einstieg.nachricht_an", "aus"), "Lu", null)!!
+        assertEquals(null, onlyScene.message)
+        assertTrue(!onlyScene.wantsMessage)
+        val ki = Opening.plan(CharacterSettings().with("einstieg.modus", "ki").with("einstieg.stil", "schuechtern"), "Lu", null)!!
+        assertTrue(ki.wantsMessage && ki.message == null && ki.mode == Opening.Mode.GENERATED)
+        assertTrue("schüchtern" in Opening.instruction(ki, knownBefore = false))
+        assertTrue("keine gemeinsame Vergangenheit" in Opening.instruction(ki, false) || "nicht so, als hättet ihr" in Opening.instruction(ki, false))
+    }
+
+    @Test fun `Einstieg geht nicht in den Profil-Prompt`() {
+        val lines = ProfileCompiler.compile(full).lines.joinToString(" ")
+        assertTrue("Treppenhaus" !in lines && "eingezogen" !in lines, lines)
+        assertTrue(TraitComparison.testableTraits(Area.OPENING).isEmpty())
+    }
+
+    @Test fun `Hinweise bei Widerspruechen`() {
+        val s = CharacterSettings().with("einstieg.nachricht", "Na Schatz, wie immer zu spät? {{foo}}").with("einstieg.szene", "Sie zieht sich aus.")
+        val h = Opening.hints(s, romanceAllowed = false, knownBefore = false).map { it.text }
+        assertTrue(h.any { "intim" in it }, h.toString())
+        assertTrue(h.any { "Romantik ist für sie aus" in it }, h.toString())
+        assertTrue(h.any { "gemeinsame Vergangenheit" in it }, h.toString())
+        assertTrue(h.any { "{{foo}}" in it }, h.toString())
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = true).none { "Romantik" in it.text || "Vergangenheit" in it.text })
+    }
+
+    @Test fun `Einstieg reist im Export mit`() {
+        val text = ProfileCodec.encodeSettings(full)
+        assertEquals(full.single("einstieg.szene"), ProfileCodec.decodeSettings(text).single("einstieg.szene"))
     }
 }

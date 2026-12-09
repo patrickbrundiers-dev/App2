@@ -120,12 +120,17 @@ fun TraitEditor(def: TraitDef, value: TraitValue?, onChange: (TraitValue?) -> Un
                     onValueChange = { v -> val n = Math.round(v); if (n != step) emit(if (n == 0) emptyList() else listOf(n.toString())) },
                 )
             }
-            is Kind.Text -> OutlinedTextField(
+            is Kind.Text -> {
+                OutlinedTextField(
                 value = current.firstOrNull().orEmpty(),
                 onValueChange = { t -> onChange(if (t.isBlank()) null else TraitValue(def.key, listOf(t.take(k.maxLength)))) },
                 label = { Text(def.label) }, placeholder = { Text(k.hint) },
-                singleLine = k.maxLength <= 100, maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                singleLine = !k.multiline && k.maxLength <= 100, minLines = if (k.multiline) 3 else 1, maxLines = if (k.multiline) 12 else 4,
+                supportingText = if (k.multiline) ({ Text("${current.firstOrNull().orEmpty().length} / ${k.maxLength}") }) else null,
+                modifier = Modifier.fillMaxWidth(),
             )
+                if (def.help.isNotBlank()) Text(def.help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

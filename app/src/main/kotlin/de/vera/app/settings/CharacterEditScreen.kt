@@ -498,6 +498,15 @@ fun CharacterEditScreen(
                 TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
             }
+            Area.OPENING -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                OpeningSection(
+                    container, name.trim(), description.trim(),
+                    de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
+                    address.trim().ifBlank { null }, knownBefore = backstory.isNotBlank(), settings = settings, romanceAllowed = romanceAllowed,
+                    onChange = { s -> settings = s },
+                )
+            }
             Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
             else -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)

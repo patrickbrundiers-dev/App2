@@ -103,6 +103,38 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         return messageId
     }
 
+    /**
+     * Chat-Einstieg (Opening Message System 1.0): fügt Startszene und/oder erste Nachricht ein, aber nur, wenn das
+     * Gespräch noch leer ist. In einer Transaktion, daher auch bei Neustart, Doppeltippen oder zwei Aufrufen nie doppelt.
+     * [parts]: (Nachrichten-ID, Text) in Anzeigereihenfolge, IDs beginnen mit „opening-“. Rückgabe: eingefügt ja/nein.
+     */
+    fun insertOpening(conversationId: String, parts: List<Pair<String, String>>): Boolean {
+        if (parts.isEmpty()) return false
+        var inserted = false
+        db.transaction {
+            if (db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", conversationId) == 0L) {
+                parts.forEach { (id, text) -> appendMessage(conversationId, "ASSISTANT", text, id) }
+                inserted = true
+            }
+        }
+        return inserted
+    }
+
+    /**
+     * Die vom Modell formulierte erste Nachricht nachreichen (nach der Startszene). Nur wenn noch keine erste Nachricht
+     * und noch nichts vom Nutzer im Gespräch steht; sonst wäre sie zu spät und störte den Verlauf.
+     */
+    fun appendOpeningMessage(conversationId: String, messageId: String, text: String): Boolean {
+        var inserted = false
+        db.transaction {
+            val blocked = db.longValue(
+                "SELECT count(*) FROM messages WHERE conversation_id = ? AND (role = 'USER' OR message_id LIKE 'opening-msg-%')", conversationId,
+            ) > 0
+            if (!blocked) { appendMessage(conversationId, "ASSISTANT", text, messageId); inserted = true }
+        }
+        return inserted
+    }
+
     /** Ersetzt den Text (z. B. nach Kürzung einer Schleife). */
     fun updateMessageText(messageId: String, text: String) = db.execute("UPDATE messages SET text = ? WHERE message_id = ?", text, messageId)
 

@@ -281,6 +281,11 @@ private fun MessageBubble(
     onSpeak: () -> Unit = {},
 ) {
     val mine = m.role == ChatRole.USER
+    if (m.id.startsWith(de.vera.character.Opening.SCENE_PREFIX)) {
+        // Chat-Einstieg: Startszene als Erzähltext, ohne Blase (Opening Message System 1.0).
+        de.vera.app.settings.OpeningNarration(m.text, Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp))
+        return
+    }
     if (m.system) {
         Text(
             m.text,
