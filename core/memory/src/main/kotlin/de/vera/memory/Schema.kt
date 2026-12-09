@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 8
+    const val VERSION = 9
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -363,7 +363,85 @@ object Schema {
         )""",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8)
+    /**
+     * v9: Erwachsenenbereich pro Charakter (Adult Interaction System 2.0, docs/ERWACHSENENBEREICH_PHASE_B.md §4, ADR-040).
+     * Drei neue Tabellen (Einstellungen je Figur, Vorlieben und Grenzen, Szenen), Szenenbezug für intime Erinnerungen
+     * und Nachrichten, neue Stufe EROTIC_ADULT. Fehlende Zeile in character_adult_settings = Bereich aus.
+     * Die Spalte messages.intimacy hat einen CHECK, der sich in SQLite nicht ändern lässt: Tabelle wird neu aufgebaut.
+     */
+    private val V9 = listOf(
+        """CREATE TABLE character_adult_settings (
+            character_id TEXT PRIMARY KEY REFERENCES characters(character_id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+            max_mode TEXT NOT NULL DEFAULT 'ROMANTIC' CHECK (max_mode IN ('ROMANTIC','SENSUAL','EROTIC_ADULT','ADULT_INTIMATE_TEXT')),
+            initiative TEXT NOT NULL DEFAULT 'OFF' CHECK (initiative IN ('OFF','RARE','SOMETIMES','OFTEN')),
+            initiative_kinds TEXT NOT NULL DEFAULT '',
+            expression_text TEXT NOT NULL DEFAULT '' CHECK (length(expression_text) <= 400),
+            expression_keys TEXT NOT NULL DEFAULT '',
+            scene_style TEXT NOT NULL DEFAULT '{}',
+            learning_enabled INTEGER NOT NULL DEFAULT 0 CHECK (learning_enabled IN (0,1)),
+            learning_auto_kinds TEXT NOT NULL DEFAULT '',
+            remember_default TEXT NOT NULL DEFAULT 'ASK' CHECK (remember_default IN ('ASK','NEVER')),
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE character_adult_items (
+            id INTEGER PRIMARY KEY,
+            item_id TEXT NOT NULL UNIQUE,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('LIKE','DISLIKE','UNWANTED','HARD_LIMIT','ASK_FIRST','ALLOWED')),
+            category TEXT NOT NULL,
+            label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 80),
+            terms TEXT NOT NULL DEFAULT '' CHECK (length(terms) <= 300),
+            scope TEXT NOT NULL DEFAULT 'ALWAYS' CHECK (scope IN ('ALWAYS','SITUATIONAL')),
+            condition_text TEXT NOT NULL DEFAULT '' CHECK (length(condition_text) <= 200),
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE','PROPOSED','REJECTED','REVOKED')),
+            source TEXT NOT NULL CHECK (source IN ('MANUAL','USER_CONFIRMED','LEARNED_AUTO','SCENE_TEMP')),
+            confidence REAL NOT NULL DEFAULT 1 CHECK (confidence BETWEEN 0 AND 1),
+            evidence_count INTEGER NOT NULL DEFAULT 0,
+            evidence_scenes TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            CHECK (kind NOT IN ('HARD_LIMIT','UNWANTED','ASK_FIRST','ALLOWED') OR source IN ('MANUAL','USER_CONFIRMED')),
+            CHECK (source <> 'LEARNED_AUTO' OR kind IN ('LIKE','DISLIKE'))
+        )""",
+        "CREATE INDEX idx_cai_char ON character_adult_items(character_id, kind, status)",
+        """CREATE TABLE adult_scenes (
+            id INTEGER PRIMARY KEY,
+            scene_id TEXT NOT NULL UNIQUE,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE SET NULL,
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE','PAUSED','ENDED')),
+            last_mode TEXT NOT NULL,
+            ceiling TEXT NOT NULL CHECK (ceiling IN ('ROMANTIC','SENSUAL','EROTIC_ADULT','ADULT_INTIMATE_TEXT')),
+            setting_text TEXT NOT NULL DEFAULT '' CHECK (length(setting_text) <= 300),
+            participants TEXT NOT NULL,
+            state_text TEXT NOT NULL DEFAULT '' CHECK (length(state_text) <= 500),
+            memory_consent TEXT NOT NULL DEFAULT 'NONE' CHECK (memory_consent IN ('NONE','SUMMARY')),
+            started_at INTEGER NOT NULL,
+            ended_at INTEGER,
+            CHECK (memory_consent = 'SUMMARY' OR state_text = '')
+        )""",
+        "CREATE INDEX idx_as_char ON adult_scenes(character_id, started_at)",
+        "ALTER TABLE memory_items_intimate ADD COLUMN scene_id TEXT",
+        "CREATE INDEX idx_mii_scene ON memory_items_intimate(scene_id)",
+        """CREATE TABLE messages_v9 (
+            id INTEGER PRIMARY KEY,
+            message_id TEXT NOT NULL UNIQUE,
+            conversation_id TEXT NOT NULL REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK (role IN ('USER','ASSISTANT')),
+            text TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            intimacy TEXT NOT NULL DEFAULT 'NORMAL' CHECK (intimacy IN ('NORMAL','ROMANTIC','SENSUAL','EROTIC_ADULT','ADULT_INTIMATE_TEXT','PAUSED','STOPPED')),
+            adult_scene_id TEXT
+        )""",
+        "INSERT INTO messages_v9(id, message_id, conversation_id, role, text, created_at, intimacy) SELECT id, message_id, conversation_id, role, text, created_at, intimacy FROM messages",
+        "DROP TABLE messages",
+        "ALTER TABLE messages_v9 RENAME TO messages",
+        "CREATE INDEX idx_msg_conv ON messages(conversation_id, id)",
+        "CREATE INDEX idx_msg_scene ON messages(adult_scene_id)",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {
