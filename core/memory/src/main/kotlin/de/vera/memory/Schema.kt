@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 5
+    const val VERSION = 6
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -182,7 +182,32 @@ object Schema {
     /** v5: Steckbrief je Charakter (Aussehen, Herkunft, Beruf, Hobbys, wie ihr euch kennt), Wunsch Patrick 2026-12-09. */
     private val V5 = listOf("appearance", "origin", "job", "hobbies", "backstory").map { "ALTER TABLE characters ADD COLUMN $it TEXT" }
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5)
+    /**
+     * v6: 12 statt 6 Beziehungsstufen (2026-12-09). Die CHECK-Bedingung auf `stage` kannte nur die alten sechs Namen,
+     * SQLite kann sie nicht ändern: Tabelle neu anlegen und Daten übernehmen. Test: jede Stufe lässt sich speichern.
+     */
+    private val V6 = listOf(
+        """CREATE TABLE relationship_state_v6 (
+            character_id TEXT PRIMARY KEY REFERENCES characters(character_id) ON DELETE CASCADE,
+            stage TEXT NOT NULL CHECK (stage IN ('STRANGERS','FIRST_CONTACT','ACQUAINTANCES','BUDDIES','FRIENDS','GOOD_FRIENDS',
+                'CLOSE_FRIENDS','SPARKS','IN_LOVE','DATING','PARTNERS','SOULMATES')),
+            familiarity INTEGER NOT NULL CHECK (familiarity BETWEEN 0 AND 100),
+            trust INTEGER NOT NULL CHECK (trust BETWEEN 0 AND 100),
+            affection INTEGER NOT NULL CHECK (affection BETWEEN 0 AND 100),
+            conversation_days INTEGER NOT NULL DEFAULT 0,
+            last_day TEXT,
+            gained_today INTEGER NOT NULL DEFAULT 0,
+            proposed TEXT,
+            quiet_until TEXT,
+            updated_at INTEGER NOT NULL
+        )""",
+        """INSERT INTO relationship_state_v6(character_id, stage, familiarity, trust, affection, conversation_days, last_day, gained_today, proposed, quiet_until, updated_at)
+           SELECT character_id, stage, familiarity, trust, affection, conversation_days, last_day, gained_today, proposed, quiet_until, updated_at FROM relationship_state""",
+        "DROP TABLE relationship_state",
+        "ALTER TABLE relationship_state_v6 RENAME TO relationship_state",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {
