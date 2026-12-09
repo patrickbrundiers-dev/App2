@@ -129,3 +129,7 @@ Fehlend: Modusübergänge (es gibt keine Zustandsmaschine dafür), Szenario-Pers
 - Figuren-Konsistenz (PR #26): keine Migration geplant, **v12 gehört diesem Auftrag**. Initiative-Werte `eigen.*` werden nicht geändert; ein Standard „ausgewogen“ darf die Compiler-Ausgabe für Figuren ohne Werte nicht ändern (ProfileEffectTest, CompilerDeterminismTest). Bench erweitern statt kopieren, Skriptversion erhöhen, eigene Skript-IDs.
 - Erwachsenenbereich: kein eigenes v12. Wechsel Treffen↔Chat und Szenario-Pause rufen `stopScene()` (nicht `endScene()`): schließt die Szene ohne Merken-Frage, Nachklang auf 0. `messages.adult_scene_id` weiter setzen. Nicht anfassen: `AdultSession.roleGate`, `AdultPolicy.Input.roleGate`/`familyGuardHit`, `ConsentPhrases.isClearYes` (einziger Start über Text).
 - Rollen: kein eigenes v12. Maßgeblich sind `romanceAllowed`/`adultAllowed` von `RoleGate.Result` (inkl. FRIENDSHIP_ONLY, ADULT_LOCKED), nicht nur `isFamily`. Szenario-Texte zusätzlich je Zug durch `FamilyGuard.checkTurn`.
+
+## 11. Nachtrag 1.1 (Emojis und Gedanken)
+
+Auf `main` 5ef3f8c (PR #26 inzwischen gemergt) geprüft. Gedanken `((…))` sind in Format, Parser (`RoleplaySegmenter.THOUGHT`), Chatblase und Vorlesen (nur Rede) vorhanden, werden aber nur im Rollenspiel angewiesen; die Figureneinstellung `rollenspiel.gedanken` wirkt nur dort. Emojis: `sprache.emojis` keine/selten/gern (max. 3), Standard ohne Wert „höchstens ein Emoji“. `ThinkingFilter` trennt das Denken des Modells sauber ab. Kein neuer Nachrichtentyp und keine Migration nötig. Vorschlag: Konzept §13.

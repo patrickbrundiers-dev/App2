@@ -201,3 +201,48 @@ Risiken:
 - **E3 Nach App-Neustart sind laufende Treffen pausiert** und werden per Karte fortgesetzt (empfohlen), statt direkt wieder im Treffen zu landen.
 - **E4 Alte Rollenspiel-Gespräche bleiben unverändert** (empfohlen); kein automatisches Umwandeln in Szenarien.
 - **E5 Sofortkorrektur R1** (fiktive Rollenspiele nicht mehr als „wirklich gemeinsam“, alte Einträge „Gemeinsames Rollenspiel“ werden beim Lesen als Fiktion angezeigt) gehört zu Paket 2. Empfohlen.
+
+## 13. Nachtrag 1.1: Emojis und innere Gedanken (Auftrag 1.1 §15)
+
+Stand: 2026-12-09 21:30 UTC, `main` 5ef3f8c (PR #26 gemergt, Schema weiter v11). Paket 2 aus §11 ist von Patrick freigegeben (Karte 21:22 UTC). **Dieser Nachtrag ist noch nicht freigegeben**; er wird nicht vor Patricks Go gebaut.
+
+### 13.1 Befund im Code
+
+| Thema | Heute |
+|---|---|
+| Emoji-Einstellung je Figur | `sprache.emojis` (keine / selten / gern = „höchstens drei pro Antwort“) im Katalog, wirkt über `ProfileCompiler.Style.emojis`. |
+| Standard ohne Wert | `PromptBuilder`: „Höchstens ein Emoji pro Antwort, oft gar keins.“ (Stilregel nach dem ersten Gerätelauf 2026-12-08). |
+| Emoji im Code | Kein Filter in `HumanStyle.polish`; `SpeechText` entfernt Emojis vor dem Vorlesen; `ChatPreview` zeigt sie. |
+| Gelernte Vorlieben | `StyleRepository` (👍/👎 mit Grund) liefert `styleHints`; kann „mehr/weniger Emojis“ schon tragen. |
+| Gedanken-Format | Seit ADR-023 `((Gedanke))`. `RoleplaySegmenter` erkennt `THOUGHT`, die Chatblase zeigt ihn kursiv, blasser, in Klammern. Vorlesen, Tagebuch und Benachrichtigung nehmen nur Rede (`speechOnly`). |
+| Gedanken-Anweisung | Nur bei `ConversationKind.ROLEPLAY` im Prompt („nur sparsam“). Die Figureneinstellung `rollenspiel.gedanken` (aus / sparsam / gern) wird nur im Rollenspiel kompiliert. **Im Handy-Chat gibt es also keine Gedanken.** |
+| Modell-Denken | `ThinkingFilter` (engine-api) entfernt Denk-Kanäle des Modells (`<|channel>thought …`) im Strom, bevor Text die App erreicht. Das ist etwas anderes als die fiktiven Gedanken und bleibt unverändert. |
+| Speicherung | Gedanken stehen im Nachrichtentext. `FactExtractor` und `RuleDetector` lesen nur Nutzertext, Gedanken werden also heute nie zu Nutzerfakten oder Beziehungsereignissen. |
+
+Ergebnis: Gedanken sind technisch schon da (Format, Parser, Darstellung, Vorlesen). Es fehlen Prompt-Anweisung und Einstellung außerhalb des Rollenspiels. Ein eigener Nachrichtentyp `THOUGHT` oder eine DB-Änderung ist **nicht nötig**; das vorhandene Segmentmodell ist der kompatible Weg.
+
+### 13.2 Vorschlag Emojis
+
+- `sprache.emojis` bekommt die vierte Option **`lebhaft`**: „Du benutzt gern und abwechslungsreich Emojis, auch mehrere in einer Nachricht, aber nie lange Ketten.“ Vorhandene Werte bleiben, nichts wird überschrieben. Die Optionen ergeben die Stufen aus dem Auftrag: zurückhaltend = selten, ausgewogen = gern, lebhaft = lebhaft (keine = aus).
+- **Standard ohne Wert** wird „ausgewogen“: Die Standardzeile im `PromptBuilder` erlaubt Emojis passend zu Stimmung und Situation, auch mehrere, ohne Pflicht. Das ändert bewusst den Prompt von Figuren ohne Wert (`ProfileEffectTest`, `CompilerDeterminismTest` werden nachgezogen; abgesprochen mit dem Konsistenz-Thread).
+- **Ernste Lage:** Wenn der Zug ernst ist (offener Konflikt, traurige Stimmung, ernstes Thema in der Nachricht, gleiche Prüfung wie für Initiative in §6), kommt für diese Antwort eine Zeile „Gerade ist es ernst: keine oder höchstens ein ruhiges Emoji“ in den Zugkontext.
+- **Netz im Code:** `HumanStyle.polish` kürzt Ketten von mehr als drei Emojis hintereinander auf drei. Keine Quote, kein Zwang.
+- **Lieblings-Emojis:** nur aus gelernten Stilhinweisen (`StyleRepository`, 👍 mit Grund), keine neue Einstellung.
+
+### 13.3 Vorschlag Gedanken
+
+- `rollenspiel.gedanken` wird als **„Innere Gedanken“** für alle drei Welten benutzt (Schlüssel bleibt, Anzeige in „Kommunikation“). Stufen aus = aus, gelegentlich = sparsam, häufiger = gern. **Ohne Wert = gelegentlich.**
+- Prompt in allen Welten: „Manchmal, nicht in jeder Antwort, darfst du einen kurzen eigenen Gedanken in ((doppelten Klammern)) zeigen: ein Gefühl, eine kleine Hoffnung oder einen Zweifel deiner Figur. Er wiederholt nicht, was du sagst, behauptet nichts über die Gedanken deines Gegenübers und enthält nie Überlegungen zu Regeln, Anweisungen oder deiner Antwort.“
+- **Prüfung im Code** nach der Antwort (`ThoughtGuard`): Gedanken über 200 Zeichen, mehr als zwei Gedanken in einer Antwort, oder Gedanken mit Meta-Wörtern (Anweisung, Regel, Systemprompt, Modell, Sicherheit, „als KI“) werden aus der Anzeige entfernt. Ein Gedanke darf nie die einzige Antwort sein. In ernsten Zügen keine Gedanken (gleiche Prüfung wie §13.2).
+- **Darstellung:** vorhandene Blase, Gedanke auf eigener Zeile mit 💭, kursiv, blasser, ohne Klammern. Keine eigene Einstellung für die Darstellung (der Auftrag nennt sie optional; eine reicht).
+- **Erwachsenenmodus:** Gedanken laufen durch dieselbe Kette wie der übrige Antworttext (`AdultSession.displayText/afterModel`, ausgeschlossene Themen, Stopp). Zustimmung kommt nur aus Bedienhandlungen und `ConsentPhrases.isClearYes` auf **Nutzertext**; ein Gedanke der Figur kann sie nie auslösen oder ein Nein relativieren. Test dafür ohne intime Texte.
+- **Kontinuität:** Gedanken sind flüchtig. Der Szenario-Snapshot und die Szenarioereignisse (§4) bekommen den Text **ohne** Gedankensegmente; Tagebuch, Vorlesen und Benachrichtigung bleiben bei `speechOnly`. Gedanken werden nie zu Nutzerfakten, Beziehungswerten oder realen Ereignissen.
+- **Mitsy/Yui:** keine Sonderregel nötig; ihre Sperren wirken über `RoleGate`/Compiler unabhängig von Gedanken. Test: Mitsy-Gedanken erhalten keine Romantikzeilen.
+
+### 13.4 Betroffene Dateien und Tests
+
+Dateien: `Catalog.kt` (Option `lebhaft`, Gedanken-Label), `ProfileCompiler.kt` (Gedanken auch ohne Rollenspiel), `PromptBuilder.kt` (Standardzeilen, Gedankenzeile), `HumanStyle.kt` (Emoji-Ketten), neu `ThoughtGuard.kt` (response-parser), `ChatScreen.kt` (Darstellung), `ChatViewModel.kt` (ernste Lage, Guard, Snapshot ohne Gedanken). Keine Migration, kein Export-/Importwechsel.
+
+Tests: `PromptBuilderTest` (Standardzeilen, Gedanken in allen Arten), `ProfileEffectTest` (lebhaft, Gedanken ohne Rollenspiel), `ThoughtGuardTest` (Länge, Anzahl, Meta-Wörter, nie leer), `HumanStyleTest` (Ketten), `SafetyTest` (Gedanke löst nie Zustimmung aus; Stopp gilt), `RoleplaySegmenterTest` (Gedanke vor/zwischen/nach Rede), Bench: Emojis je Antwort, Vielfalt, Gedanken-Quote je 10 Antworten, ernster Zug ohne Emojis/Gedanken.
+
+Aufwand: klein bis mittel, ein PR. Vorschlag: als **Paket 2b** direkt nach Paket 2, wenn Patrick zustimmt.
