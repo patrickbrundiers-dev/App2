@@ -37,13 +37,12 @@ sealed interface Dest {
     /** Wurzel eines Bereichs: dort ist die untere Leiste sichtbar. */
     val isRoot: Boolean get() = this == Home || this == ChatList || this == CharacterList || this == Settings
 
+    /*
+     * Feste Namen statt Klassennamen (R8 benennt Klassen um). Bewusst KEINE Map im Companion: Die Objekte erben von
+     * Dest, und eine Map im Companion, die diese Objekte enthält, kann beim Klassenstart zirkulär initialisiert werden
+     * (ein Eintrag wäre dann null und encode() würfe beim Speichern des Zustands, Absturz build-195).
+     */
     companion object {
-        /** Feste Namen statt Klassennamen (R8 benennt Klassen im Release um). */
-        private val SIMPLE: Map<String, Dest> = mapOf(
-            "home" to Home, "chats" to ChatList, "characters" to CharacterList, "settings" to Settings, "memory" to Memory,
-            "intimacy" to Intimacy, "voice" to Voice, "notify" to Notify, "models" to Models, "measure" to Measure, "privacy" to Privacy,
-        )
-
         fun root(tab: Tab): Dest = when (tab) {
             Tab.HOME -> Home
             Tab.CHATS -> ChatList
@@ -55,7 +54,17 @@ sealed interface Dest {
             is Chat -> "chat:${d.id.value}"
             is Detail -> "detail:${d.id.value}"
             is Edit -> "edit:${d.id?.value.orEmpty()}"
-            else -> SIMPLE.entries.first { it.value == d }.key
+            Home -> "home"
+            ChatList -> "chats"
+            CharacterList -> "characters"
+            Settings -> "settings"
+            Memory -> "memory"
+            Intimacy -> "intimacy"
+            Voice -> "voice"
+            Notify -> "notify"
+            Models -> "models"
+            Measure -> "measure"
+            Privacy -> "privacy"
         }
 
         fun decode(s: String): Dest? {
@@ -64,7 +73,18 @@ sealed interface Dest {
                 "chat" -> arg.takeIf { it.isNotEmpty() }?.let { Chat(CharacterId(it)) }
                 "detail" -> arg.takeIf { it.isNotEmpty() }?.let { Detail(CharacterId(it)) }
                 "edit" -> Edit(arg.takeIf { it.isNotEmpty() }?.let(::CharacterId))
-                else -> SIMPLE[kind]
+                "home" -> Home
+                "chats" -> ChatList
+                "characters" -> CharacterList
+                "settings" -> Settings
+                "memory" -> Memory
+                "intimacy" -> Intimacy
+                "voice" -> Voice
+                "notify" -> Notify
+                "models" -> Models
+                "measure" -> Measure
+                "privacy" -> Privacy
+                else -> null
             }
         }
     }
