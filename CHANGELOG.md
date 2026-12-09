@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Erwachsenenbereich 3.0 (Schema v11)
+- Kein Szenen-Dialog mehr: Fragt die Figur nach mehr Nähe, reicht ein klares Ja im Chat oder der Knopf „Ja ♥“. „Mehr Nähe ♥“ startet es selbst. Das Alter deiner eigenen Rolle fragt VERA einmal und merkt es sich.
+- „langsamer“ nimmt eine Stufe zurück, „möchte ich nicht“, „anderes Thema“ und Stopp beenden sofort.
+- Die 18+-Seite hat Unterseiten: Übersicht, Vorlieben, Grenzen, Szenenverhalten, Gedächtnis, Vorschau. Vorlieben aus einem festen Katalog mit Mag ich / Vielleicht / Neutral / Nicht gewünscht / Harte Grenze, Gewicht und Notiz, mit Filter.
+- Nach „Beenden“ gibt es einen kurzen, ruhigen Nachklang (abschaltbar, nie nach Stopp).
+- Lernvorschläge zeigen „bisher → neu“ und werden nur mit deinem Tipp gespeichert. Vorlieben sind nie eine Zustimmung.
+- Szenen werden standardmäßig nicht mehr gemerkt.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 6: Eigeninitiative und Beziehungstests (ADR-044)
 - VERA greift ein offenes Versprechen höchstens einmal auf: am nächsten Tag oder wenn du selbst davon anfängst, nicht in jeder Antwort.
 - Im Messen-Tab gibt es fünf neue Beziehungstests (BM-R-…): eigene Meinung, gemischte Gefühle nach Streit, offenes Thema, lange Pause und keine Abhängigkeit.
