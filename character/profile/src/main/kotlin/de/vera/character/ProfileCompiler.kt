@@ -109,6 +109,7 @@ object ProfileCompiler {
         DETAILS.mapNotNull { (key, label) -> s.single(key)?.let { "$label: $it" } }.takeIf { it.isNotEmpty() }
             ?.let { add(7, "Steckbrief", "Über dich: ${it.joinToString("; ")}. Erwähne das nur, wenn es passt.") }
         s.single("abneigung")?.let { add(7, "Abneigungen", "Das magst du nicht: $it.") }
+        wardrobe(s)?.let { add(7, "Garderobe", it) }
         val habits = sentences(s, "gewohnheit.rhythmus", "gewohnheit.ordnung", "gewohnheit.getraenk").orEmpty() +
             listOfNotNull(s.single("gewohnheit.routine")?.let { " Alltag: $it." }, s.single("gewohnheit.eigenheiten")?.let { " Eigenheiten: $it." }).joinToString("")
         if (habits.isNotBlank()) add(9, "Gewohnheiten", habits.trim() + " Erwähne Gewohnheiten nur ab und zu.")
@@ -383,6 +384,18 @@ object ProfileCompiler {
 
     /** Vorlieben und Wörter, bei denen sie im Gespräch wichtig werden. */
     /** Steckbrief-Felder (3.0) mit ihrer Bezeichnung im Prompt. */
+    /** Outfit „für heute“ (Garderobe): nur mit Name oder Beschreibung; nie als gesendetes Bild. */
+    private fun wardrobe(s: CharacterSettings): String? {
+        val n = s.single("garderobe.heute")?.takeIf { it != "keins" } ?: return null
+        val name = s.single("garderobe.$n.name")
+        val desc = s.single("garderobe.$n.beschreibung")
+        if (name == null && desc == null) return null
+        val occasion = s.single("garderobe.$n.anlass")?.let { Catalog.find("garderobe.$n.anlass")!!.option(it)?.label }
+        val what = listOfNotNull(name, desc).joinToString(": ")
+        return "Heute trägst du: $what" + (occasion?.let { " (Anlass: $it)" } ?: "") +
+            ". Erwähne es nur, wenn es passt. Du hast kein Foto davon geschickt und behauptest das auch nie."
+    }
+
     private val DETAILS = listOf(
         "identitaet.spitzname" to "dein Spitzname", "identitaet.geburtstag" to "Geburtstag", "identitaet.sprachen" to "Sprachen",
         "identitaet.leben" to "so lebst du", "identitaet.menschen" to "wichtige Menschen", "identitaet.ziele" to "deine Ziele",

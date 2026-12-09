@@ -134,6 +134,7 @@ fun CharacterDetailScreen(
             de.vera.character.Opening.intro(settings, record.name, record.userAddress)?.let { intro ->
                 Section(intro.title ?: "Ausgangssituation", listOf(intro.text))
             }
+            GallerySection(container, id, record.name)
             val p = record.profile
             Section("Über sie", listOfNotNull(
                 p.backstory.takeIf { it.isNotBlank() }?.let { "Wie ihr euch kennt: $it" },

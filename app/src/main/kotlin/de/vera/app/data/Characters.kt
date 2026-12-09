@@ -234,6 +234,8 @@ class Characters(private val context: Context, private val database: VeraDatabas
         withContext(Dispatchers.IO) {
             c?.avatarFile?.let { File(dir, it).delete() }
             Expression.entries.forEach { expressionFile(id, it).delete() }
+            // Galerie der Figur (Gallery, files/galerie/<id>/)
+            File(File(context.filesDir, "galerie"), id.value.replace(Regex("[^A-Za-z0-9_-]"), "_")).deleteRecursively()
         }
         _avatars.update { it - id }
         _expressions.update { it - id }

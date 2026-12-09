@@ -8,6 +8,8 @@
 - Ein Import hebt nie etwas an: kein 18+, keine Zustimmung, keine Rolle. Feste Sperren bleiben.
 - Neuer Test: Jede Einstellung der Zentrale verändert nachweislich den Systemprompt.
 - JSON-Schema `schemas/vera_figur.v1.schema.json`, Testdateien in `tests/fixtures/figuren/`.
+- Galerie je Figur auf der Profilseite. Die Bilder bleiben lokal und werden nie als Nachricht verschickt.
+- Garderobe in der Zentrale: bis zu 5 Outfits nach Anlass. Mit „Heute trägt sie“ kommt das gewählte Outfit in den Prompt.
 
 ### 2026-12-09 – Über dich, mitgelieferte Figuren, Chat-Einstieg
 - „Über dich“ unter „Ich und Einstellungen“: Name und Geschlecht gelten global. Ohne Angabe nimmt keine Figur ein Geschlecht an.
