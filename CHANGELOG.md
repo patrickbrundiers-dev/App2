@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 3: Speicher (ADR-041, Schema v8)
+- Neue Tabellen für Beziehungswerte, Ereignisse (Timeline), Gefühle, Konflikte, Rituale, offene Themen und Vorlieben, getrennt nach Charakter und Story-Branch.
+- Die alte Beziehung wird beim ersten Laden übernommen. Korrigierte oder gelöschte Erinnerungen werden aus allen Werten herausgerechnet.
+- Noch nicht in der App aktiv (Phase 4). 6 neue Tests.
+
 ### 2026-12-09 – GGUF-Fix (ADR-039)
 - Behoben: Große Gemma-4-Modelle (GGUF) zeigten `<|channel>thought` vor jeder Antwort.
 - Nach dem Senden schließt sich die Tastatur.
