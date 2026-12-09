@@ -293,6 +293,7 @@ fun CharacterEditScreen(
                             Area.ADULT -> if (!saved) "erst nach dem Speichern" else if ((original.age ?: 0) < 18) "braucht ein Alter ab 18" else "geschützt, mit Fingerabdruck"
                             Area.ROMANCE -> if (!romanceAllowed) "aus: für alle ausgeschaltet" else if (settings.single("romantik.figur") == "aus") "aus für diese Figur" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
+                            Area.ROLE -> if (!saved) "erst nach dem Speichern" else "Rolle, Vorgeschichte, Verbindungen"
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
                         Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT || saved) { areaName = a.name }) {
@@ -499,6 +500,7 @@ fun CharacterEditScreen(
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
             }
             Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
+            Area.ROLE -> RolePage(container, original.id, name.ifBlank { original.name }, saved)
             else -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Categories(area)

@@ -850,7 +850,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val lastDay = h.relationship.get(characterId).lastDay
                     val bond = h.relationship.engine.onUserMessage(
                         characterId, conversationId, userMsgId, trimmed,
-                        romanceAllowed = intimacy().romanceEnabled,
+                        // Rollensystem 3.1: Familien- und Schulrollen nie Romantik, auch nicht im Beziehungsrahmen.
+                        romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                         personalNoted = notes.any { it.startsWith("Gemerkt") },
                         intimateScene = modeBefore.isEscalated || mode.isEscalated,
                         sceneId = consent.envelope?.sceneId ?: sceneId(),
@@ -889,7 +890,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         figure,
                         de.vera.character.ProfileCompiler.Context(
                             roleplay = s.kind == ConversationKind.ROLEPLAY,
-                            romanceAllowed = intimacy().romanceEnabled,
+                            romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                         ),
                     )
                     moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
@@ -902,7 +903,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
                     val hints = if (de.vera.character.FigureSwitches.learning(figure)) h.style.hints(characterId) else emptyList()
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also { relationshipLines = bond.promptLines }
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also {
+                        // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
+                        relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
+                    }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 

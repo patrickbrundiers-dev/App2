@@ -205,6 +205,29 @@ class RoleStore(private val db: SqlDb, private val clock: () -> Long = System::c
         )
     }
 
+    // ------------------------------------------------------------------ Prompt
+
+    /**
+     * Rollenzeilen für den Prompt (§B8): Rolle zur Nutzerfigur und höchstens drei andere Figuren, deren Name in
+     * [contextText] (Nachricht, Szenentext) vorkommt. Nicht das ganze Netz.
+     */
+    fun promptLines(characterId: CharacterId, contextText: String = "", branchId: String? = null): List<String> {
+        val b = branchId.orEmpty()
+        val r = relationToUser(characterId, b)
+        val role = r?.let {
+            de.vera.relationship.roles.RolePrompt.Role(
+                it.label, it.role.description, gate(characterId, null, b).adultClass.takeIf { c -> c.strictness > it.adultClass.strictness } ?: it.adultClass,
+                it.edge.status, it.edge.sinceText, it.edge.sharedHistory, it.edge.commStyle, it.edge.boundaries,
+            )
+        }
+        val ctx = " ${de.vera.relationship.roles.RoleText.normalize(contextText)} "
+        val names = db.query("SELECT character_id, name FROM characters") { it.string(0)!! to it.string(1)!! }.toMap()
+        val others = if (ctx.isBlank()) emptyList() else edgesOf(characterId.value, b)
+            .filter { it.from == characterId.value && it.to != RelationGraph.USER }
+            .mapNotNull { e -> names[e.to]?.takeIf { n -> ctx.contains(" ${de.vera.relationship.roles.RoleText.normalize(n)} ") }?.let { it to e.label.ifBlank { role(e.roleId).name } } }
+        return de.vera.relationship.roles.RolePrompt.lines(role, others)
+    }
+
     // ------------------------------------------------------------------ Prüfung
 
     fun graph(branchId: String = ""): RelationGraph = RelationGraph(edges(branchId).map { e ->

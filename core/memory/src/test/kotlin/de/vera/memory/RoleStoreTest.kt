@@ -157,4 +157,21 @@ class RoleStoreTest {
         assertEquals("role.kollegin", e.single { it.from == mara.value }.roleId)
         assertFailsWith<IllegalArgumentException> { roles.saveEdge(RoleEdge("", lena.value, lena.value, "role.nachbar")) }
     }
+
+    @Test fun promptLinesUseRoleOnlyKnownFieldsAndMentionedFigures() {
+        val (_, chat, roles) = setup()
+        assertTrue(roles.promptLines(lena).isEmpty(), "ohne Rolle kein Rahmen")
+        roles.setUserRole(lena, "role.nachbar", "Nachbarin von nebenan")
+        val l = roles.promptLines(lena).single()
+        assertTrue("Nachbarin von nebenan" in l && "Persönlichkeit bleibt" in l)
+        assertFalse("Vorgeschichte" in l, "unbekannte Felder fallen weg")
+        roles.saveEdge(RoleEdge("", lena.value, mara.value, "role.beste_freundin"))
+        assertEquals(1, roles.promptLines(lena, "Wie geht es dir?").size, "Mara kommt nicht vor")
+        assertTrue(roles.promptLines(lena, "Hast du mara gesehen?").last().contains("mara ist für dich beste Freundin"))
+        roles.setUserRole(lena, "role.stiefgeschwister")
+        assertTrue(roles.promptLines(lena).first().contains("nichts Sexuelles"))
+        roles.setUserRole(mara, "role.chefin")
+        assertTrue(roles.promptLines(mara).first().contains("Stellung nie aus"))
+        chat.toString()
+    }
 }

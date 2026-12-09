@@ -60,7 +60,7 @@ object RelationshipContext {
                 (if (emotions.size > 1) "Sie dürfen gemischt sein. " else "") + "Du musst nicht alles aussprechen.")
         }
 
-        m.proposedKind?.let {
+        m.proposedKind?.takeIf { i.romanceAllowed }?.let {
             add(3, "Du wünschst dir, dass aus euch mehr wird (${it.label}). Sprich das höchstens einmal behutsam an. Die Entscheidung liegt bei deinem Gegenüber.")
         }
         add(4, AbsencePolicy.greetingHint(i.gapDays, m.phase))
