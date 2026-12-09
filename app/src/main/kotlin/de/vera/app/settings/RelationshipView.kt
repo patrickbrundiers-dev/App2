@@ -56,11 +56,14 @@ fun RelationshipProgress(r: RelationshipState, romanceAllowed: Boolean) {
                 s.needsRomance && !romanceAllowed && s.ordinal > r.stage.ordinal -> " · nur mit Romantik (Einstellungen)"
                 else -> ""
             }
-            Text(
-                "$mark  ${s.label}$note",
-                style = if (s == r.stage) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                color = if (s.ordinal > r.stage.ordinal) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
+            Column(Modifier.padding(vertical = 2.dp)) {
+                Text(
+                    "$mark  ${s.label}$note",
+                    style = if (s == r.stage) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                    color = if (s.ordinal > r.stage.ordinal) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(s.about, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp))
+            }
         }
         Text(
             "Die Beziehung wächst mit Gesprächstagen, Persönlichem, 👍 und gemeinsamen Erlebnissen. Grober Ton kostet Vertrauen. " +

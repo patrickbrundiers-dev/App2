@@ -212,10 +212,10 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
         "Hier kannst du direkt eine Stufe wählen.",
         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.STRANGERS) }) { Text("Neu kennenlernen") }
-        OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.FRIENDS) }) { Text("Freunde") }
-        if (romance) OutlinedButton(onClick = { set(de.vera.relationship.state.Stage.PARTNERS) }) { Text("Paar") }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        de.vera.relationship.state.Stage.entries.filter { romance || !it.needsRomance }.forEach { st ->
+            OutlinedButton(onClick = { set(st) }) { Text(if (st == de.vera.relationship.state.Stage.STRANGERS) "Neu kennenlernen" else st.label) }
+        }
     }
 }
 
