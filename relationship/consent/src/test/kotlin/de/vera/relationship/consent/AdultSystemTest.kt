@@ -105,13 +105,13 @@ class AdultSystemTest {
     private fun policyInput(
         character: AdultCharacterSettings? = AdultCharacterSettings(enabled = true, maxMode = IntimacyMode.ADULT_INTIMATE_TEXT),
         envelope: SceneEnvelope? = env(),
-    ) = AdultPolicy.Input(allOn, character, 29, unlocked = true, mode = IntimacyMode.ROMANTIC, envelope = envelope, currentSceneId = "s1")
+    ) = AdultPolicy.Input(allOn, character, 29, unlocked = true, mode = IntimacyMode.ROMANTIC, envelope = envelope, currentSceneId = "s1", roleGate = ELIGIBLE_GATE)
 
     @Test fun policyAllowsOnlyWhenEveryRuleHolds() {
         val ok = AdultPolicy.check(policyInput())
         assertIs<AdultPolicy.Result.Allowed>(ok)
         assertEquals(IntimacyMode.ADULT_INTIMATE_TEXT, ok.maxMode)
-        assertEquals(9, ok.trail.size)
+        assertEquals(10, ok.trail.size)
     }
 
     @Test fun policyEachRuleBlocks() {
@@ -141,7 +141,7 @@ class AdultSystemTest {
         assertEquals(IntimacyMode.SENSUAL, (AdultPolicy.check(i.copy(relationshipMaxOffer = IntimacyMode.SENSUAL)) as AdultPolicy.Result.Allowed).maxMode)
         assertEquals(IntimacyMode.SENSUAL, (AdultPolicy.check(i.copy(envelope = env(IntimacyMode.SENSUAL))) as AdultPolicy.Result.Allowed).maxMode)
         // Figur kann die globale Sperre nicht lockern
-        assertEquals(IntimacyMode.SENSUAL, AdultPolicy.effectiveCeiling(allOn.copy(adultIntimateEnabled = false), AdultCharacterSettings(true, IntimacyMode.ADULT_INTIMATE_TEXT), IntimacyMode.ADULT_INTIMATE_TEXT))
+        assertEquals(IntimacyMode.SENSUAL, AdultPolicy.effectiveCeiling(allOn.copy(adultIntimateEnabled = false), AdultCharacterSettings(true, IntimacyMode.ADULT_INTIMATE_TEXT), IntimacyMode.ADULT_INTIMATE_TEXT, ELIGIBLE_GATE))
         assertEquals(IntimacyMode.NORMAL, AdultPolicy.effectiveCeiling(allOn, AdultCharacterSettings.OFF, IntimacyMode.ADULT_INTIMATE_TEXT))
     }
 
@@ -340,4 +340,9 @@ class AdultContextTest {
         assertEquals(listOf("a", "-", "d", "e"), HistoryFilter.apply(h, env) { "-" })
         assertEquals(listOf("a", "d"), HistoryFilter.apply(h, null))
     }
+
 }
+
+internal val ELIGIBLE_GATE = de.vera.relationship.roles.RoleGate.evaluate(
+    de.vera.relationship.roles.RoleGate.Input(de.vera.relationship.roles.AdultClass.ELIGIBLE),
+)

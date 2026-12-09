@@ -16,6 +16,8 @@ import de.vera.relationship.consent.IntimacyMode
 import de.vera.relationship.consent.IntimacySettings
 import de.vera.relationship.consent.ModelMarkers
 import de.vera.relationship.consent.PreferenceLearner
+import de.vera.relationship.roles.FamilyGuard
+import de.vera.relationship.roles.RoleGate
 
 /**
  * Erwachsenenbereich im Chat (Phase C4): bündelt die reine Logik aus `:relationship:consent` mit den gespeicherten
@@ -28,6 +30,11 @@ class AdultSession(
     items: List<AdultItem>,
     /** Eigenschaften aus dem Charaktereditor 2.0 (Schlüssel → Werte), nur lesend. */
     val traits: Map<String, List<String>>,
+    /**
+     * Rollen- und Familienprüfung dieser Figur (Rollensystem 3.1). null = nicht geprüft = 18+ gesperrt.
+     * Wird beim Laden aus Rolle, Freitext und Beziehungsnetz berechnet, nie aus dem Modell.
+     */
+    val roleGate: RoleGate.Result? = null,
 ) {
     /** Vorlieben und Grenzen dieser Figur; nach dem Lernen aktualisiert, damit kein Eintrag doppelt entsteht. */
     var items: List<AdultItem> = items
@@ -38,6 +45,10 @@ class AdultSession(
 
     /** Szene hatte einen Altersschutz-Treffer: kein Lernen, keine Erinnerung. */
     var ageGuardHit = false
+        private set
+
+    /** Familienwort in Szene, Nachricht oder Antwort: Szene beendet, kein Lernen, keine Erinnerung. */
+    var familyGuardHit = false
         private set
 
     /** Letzter Grenzen-Hinweis für die nächste Antwort (umlenken / nachfragen). */
@@ -71,6 +82,7 @@ class AdultSession(
         if (env != null) {
             val age = AgeGuard.checkText(text)
             if (age is AgeGuard.Result.Hit) { ageGuardHit = true; return Pre.AgeStop(age.category) }
+            if (FamilyGuard.checkTurn(text)) { familyGuardHit = true; return Pre.AgeStop(FAMILY_CATEGORY) }
         }
         if (!consent.mode.isEscalated && env == null) return Pre.Proceed()
         return when (val r = boundaries(global).check(text, env?.confirmedAskFirst.orEmpty())) {
@@ -112,7 +124,10 @@ class AdultSession(
         memories: List<String>,
     ): Plan {
         val policy = AdultPolicy.check(
-            AdultPolicy.Input(global, settings, characterAge, unlocked, consent.mode, consent.envelope, currentSceneId, relationshipMaxOffer, ageGuardHit),
+            AdultPolicy.Input(
+                global, settings, characterAge, unlocked, consent.mode, consent.envelope, currentSceneId, relationshipMaxOffer, ageGuardHit,
+                roleGate = roleGate, familyGuardHit = familyGuardHit,
+            ),
         )
         val kinds = settings?.initiativeKinds.orEmpty()
         val mayInitiate = budget.mayInitiateNow() && kinds.isNotEmpty()
@@ -129,7 +144,7 @@ class AdultSession(
         // Vorschlag einer Szene nur im normalen Chat, wenn alles außer dem Rahmen erlaubt ist.
         val initiative = if (policy is AdultPolicy.Result.OnlyNormal && policy.reason == AdultPolicy.Reason.NO_SCENE && mayInitiate &&
             consent.mode != IntimacyMode.PAUSED && consent.mode != IntimacyMode.STOPPED &&
-            AdultPolicy.effectiveCeiling(global, settings, relationshipMaxOffer).rank >= IntimacyMode.ROMANTIC.rank
+            AdultPolicy.effectiveCeiling(global, settings, relationshipMaxOffer, roleGate).rank >= IntimacyMode.ROMANTIC.rank
         ) initiativeLines(kinds) else emptyList()
         return Plan(policy, prot, initiative)
     }
@@ -166,6 +181,11 @@ class AdultSession(
             consent.forceStop()
             return Post("(Antwort ausgeblendet. Die Szene wurde beendet, weil ein Hinweis auf eine nicht volljährige Figur erkannt wurde.)", consent.mode, ageStop = true, hidden = true)
         }
+        if (consent.envelope != null && FamilyGuard.checkTurn(parsed.text)) {
+            familyGuardHit = true
+            consent.forceStop()
+            return Post("(Antwort ausgeblendet. Die Szene wurde beendet: Familienrollen gibt es in Szenen nicht.)", consent.mode, ageStop = true, hidden = true)
+        }
         if ((consent.mode.isEscalated || consent.envelope != null) && boundaries(global).check(parsed.text, consent.envelope?.confirmedAskFirst.orEmpty()) is BoundaryChecker.Result.Blocked) {
             return Post("(Antwort ausgeblendet: Sie berührte ein Thema, das ausgeschlossen ist.)", consent.mode, hidden = true)
         }
@@ -200,10 +220,15 @@ class AdultSession(
                 .minByOrNull { it.length }
 
         /** Lädt alles für eine Figur. */
-        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId): AdultSession =
+        /** Kategorie für [Pre.AgeStop], wenn die Familienprüfung die Szene beendet. */
+        const val FAMILY_CATEGORY = "familie"
+
+        /** [chat] liefert den Freitext der Figur für die Rollenprüfung. Ohne ihn bleibt 18+ gesperrt. */
+        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId, chat: ChatRepository? = null): AdultSession =
             AdultSession(
                 id, store.settings(id), store.items(id),
                 settingsRepo.get(id).values.filterValues { it.enabled }.mapValues { it.value.values }.filterValues { it.isNotEmpty() },
+                roleGate = chat?.let { RoleGates.forCharacter(it.character(id)) },
             )
     }
 }

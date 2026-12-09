@@ -7,7 +7,7 @@ Baut auf Beziehungssystem 2.0 (ADR-037/041–044), Charakter-Zentrale 3.0 (ADR-0
 
 - Heute gibt es **keine soziale Rolle** je Figur. Es gibt nur die Beziehungsart (Freundschaft, Romantik, Paar), Phase und Werte aus Beziehung 2.0 sowie Freitext („Beruf“, „Wie ihr euch kennt“).
 - Heute gibt es **keine Familienprüfung**. Eine Figur, deren Vorgeschichte oder Szenentext „Stiefschwester“ sagt, wird vom Erwachsenenbereich nicht erkannt. Der Altersschutz (`AgeGuard`) prüft nur Alter, Kind-, Jugend- und Schulwörter. **Das ist die wichtigste Lücke und wird zuerst geschlossen (Schritt C1).**
-- Vorschlag: ein neues reines Kotlin-Modul `:relationship:roles` (Katalog, Einstufung, Familiengraph, Eignungsprüfung), eine Tabelle für Beziehungskanten zwischen allen Figuren, eine für eigene Rollen (Schema v10), ein neuer Bereich „Beziehung & Rolle“ in der Charakter-Zentrale.
+- Vorschlag: ein neues Paket `de.vera.relationship.roles` im reinen Kotlin-Modul `:relationship:consent` (Katalog, Einstufung, Familiengraph, Eignungsprüfung), eine Tabelle für Beziehungskanten zwischen allen Figuren, eine für eigene Rollen (Schema v10), ein neuer Bereich „Beziehung & Rolle“ in der Charakter-Zentrale.
 - Die Eignung wird **bei jeder Antwort neu berechnet**, im Code, vor dem Prompt. Gespeicherte Werte gelten nie als Freigabe.
 
 ---
@@ -151,7 +151,7 @@ Beispiele: Vater F ist mit A verheiratet → A ist Stiefmutter (gesperrt). Partn
 
 ## B5 Eignungsprüfung für 18+ und Romantik
 
-Neu im Modul `:relationship:roles`:
+Neu im Paket `de.vera.relationship.roles` (Modul `:relationship:consent`, damit `AdultPolicy` es ohne Kreisabhängigkeit nutzen kann):
 
 ```kotlin
 RoleGate.evaluate(
@@ -229,7 +229,7 @@ Neuer Bereich in der Charakter-Zentrale (`Area.ROLE`, Gruppe „Wir beide“), v
 
 | Schritt | Inhalt | Warum diese Reihenfolge |
 |---|---|---|
-| **C1** | Modul `:relationship:roles` (Katalog, Klassen, `RoleClassifier`, `FamilyGuard`, Graph, `RoleGate`) + Einbau in `AdultPolicy` und `NearnessPolicy` + Freitextprüfung. Ohne gewählte Rolle gilt `UNCLEAR`. | Schließt die Sicherheitslücke sofort |
+| **C1** | Paket `relationship.roles` (Katalog, Klassen, `RoleClassifier`, `FamilyGuard`, Graph, `RoleGate`) + Einbau in `AdultPolicy` und `NearnessPolicy` + Freitextprüfung. Ohne gewählte Rolle gilt `UNCLEAR`. | Schließt die Sicherheitslücke sofort |
 | C2 | Schema v10, `RoleStore`, Löschen, Migrationstest | Grundlage für alles Sichtbare |
 | C3 | Bereich „Beziehung & Rolle“: Karte, Auswahl mit Suche, eigene Rollen | Patrick kann Rollen setzen |
 | C4 | Verbindungen zwischen Figuren, Familiengraph aus echten Daten | |
