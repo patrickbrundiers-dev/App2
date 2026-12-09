@@ -192,7 +192,7 @@ class CenterTest {
     @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
         Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
         Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
-        assertEquals(22, Area.entries.size)
+        assertEquals(23, Area.entries.size)
     }
 
     @Test fun explainShowsOnlyThatCategory() {

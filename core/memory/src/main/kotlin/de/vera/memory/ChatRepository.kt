@@ -48,6 +48,9 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         val mem = db.longValue("SELECT count(*) FROM memory_items WHERE character_id = ?", id.value) +
             db.longValue("SELECT count(*) FROM memory_items_intimate WHERE character_id = ?", id.value)
         db.execute("DELETE FROM memory_relations WHERE from_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?) OR to_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?)", id.value, id.value)
+        // Beziehungsnetz (v10): Kanten haben keinen Fremdschlüssel, weil ein Knoten auch die Nutzerfigur sein kann.
+        db.execute("DELETE FROM relationship_events WHERE edge_id IN (SELECT edge_id FROM relationship_edges WHERE from_node = ? OR to_node = ?)", id.value, id.value)
+        db.execute("DELETE FROM relationship_edges WHERE from_node = ? OR to_node = ?", id.value, id.value)
         db.execute("DELETE FROM characters WHERE character_id = ?", id.value)
         val now = clock()
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('character', 1, ?)", now)
