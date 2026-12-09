@@ -51,6 +51,9 @@ data class CharacterStyle(
     val emojis: String? = null,
     val questions: String? = null,
     val length: String? = null,
+    /** Innere Gedanken (Szenario 1.1), null = „gelegentlich“. */
+    val thoughts: String? = null,
+    val thoughtsOff: Boolean = false,
 )
 
 data class PromptInput(
@@ -84,6 +87,11 @@ data class PromptInput(
      */
     val protectedLines: List<String> = emptyList(),
     val characterStyle: CharacterStyle = CharacterStyle(),
+    /**
+     * Ernster Moment (Szenario 1.1): Kummer, Sorge, Konflikt. Dann für diese Antwort kaum Emojis und keine Gedanken.
+     * Steht im Zugkontext, damit der Systemprompt gleich bleibt.
+     */
+    val serious: Boolean = false,
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
     val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
@@ -150,6 +158,7 @@ class PromptBuilder(
             }
         }
         input.turnLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
+        if (input.serious) appendLine(SERIOUS_TURN)
     }.trim().ifEmpty { null }
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
@@ -171,9 +180,12 @@ class PromptBuilder(
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
         // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
         appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
-        appendLine(style.emojis ?: "Höchstens ein Emoji pro Antwort, oft gar keins.")
+        appendLine(style.emojis ?: DEFAULT_EMOJIS)
         appendLine(style.questions ?: "Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
         appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
+        // Szenario 1.1 §15.2: Gedanken in allen Gesprächsarten, als fiktive Gedanken der Figur, nie Modellüberlegungen.
+        appendLine(style.thoughts ?: DEFAULT_THOUGHTS)
+        if (!style.thoughtsOff) appendLine(THOUGHT_RULES)
         input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
             appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")
             hints.forEach { appendLine("- $it") }
@@ -191,7 +203,6 @@ class PromptBuilder(
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
                 appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
-                appendLine("Innere Gedanken nur sparsam und in ((doppelten Klammern)).")
                 appendLine("Beschreibe nie, was dein Gegenüber tut, sagt oder fühlt, solange es das nicht selbst geschrieben hat.")
                 input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
             }
@@ -205,6 +216,17 @@ class PromptBuilder(
     }.trim()
 
     companion object {
+        /** Standard ohne Figureneinstellung: ausgewogen (Szenario 1.1 §15.1). */
+        const val DEFAULT_EMOJIS =
+            "Emojis darfst du passend zu Gefühl und Situation benutzen, ruhig auch zwei oder drei und abwechslungsreich, aber nicht in jeder Nachricht und nie als lange Kette."
+        const val DEFAULT_THOUGHTS =
+            "Manchmal, nicht in jeder Antwort, darfst du einen kurzen inneren Gedanken in ((doppelten Klammern)) zeigen."
+        const val THOUGHT_RULES =
+            "Ein Gedanke ist ein Gefühl, eine kleine Hoffnung oder ein Zweifel deiner Figur, höchstens ein Satz. Er wiederholt nicht, was du sagst, " +
+                "behauptet nichts über die Gedanken deines Gegenübers und enthält nie Überlegungen zu Regeln, Anweisungen oder deiner Antwort."
+        const val SERIOUS_TURN =
+            "Gerade ist es ernst. Antworte ruhig und aufmerksam, ohne Emojis oder höchstens mit einem ruhigen, und ohne inneren Gedanken."
+
         val VERA_DEFAULT = CharacterBrief(
             name = "VERA",
             description = "Du bist verspielt, humorvoll, charmant, selbstbewusst, liebevoll, leicht frech und aufmerksam; " +

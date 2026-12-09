@@ -33,6 +33,10 @@ object ProfileCompiler {
         val emojis: String? = null,
         val questions: String? = null,
         val length: String? = null,
+        /** Innere Gedanken (Szenario 1.1): in allen Gesprächsarten. null = Standard „gelegentlich“. */
+        val thoughts: String? = null,
+        /** Gedanken ausdrücklich aus: dann auch keine Regeln dazu im Prompt. */
+        val thoughtsOff: Boolean = false,
     )
 
     enum class Severity {
@@ -354,7 +358,7 @@ object ProfileCompiler {
     private fun roleplay(s: CharacterSettings): String? {
         val tone = s.multi("rollenspiel.ton").mapNotNull { Catalog.find("rollenspiel.ton")!!.option(it)?.prompt }
         return listOfNotNull(
-            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.gedanken", "rollenspiel.tempo", "rollenspiel.zeitspruenge"),
+            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.tempo", "rollenspiel.zeitspruenge"),
             tone.takeIf { it.isNotEmpty() }?.let { "Ton der Geschichte: ${it.joinToString(" und ")}." },
         ).takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
@@ -382,6 +386,8 @@ object ProfileCompiler {
             emojis = s.single("sprache.emojis")?.let { Catalog.find("sprache.emojis")!!.option(it)?.prompt },
             questions = s.single("sprache.fragen")?.let { Catalog.find("sprache.fragen")!!.option(it)?.prompt },
             length = s.single("sprache.laenge")?.let { Catalog.find("sprache.laenge")!!.option(it)?.prompt },
+            thoughts = s.single("rollenspiel.gedanken")?.let { Catalog.find("rollenspiel.gedanken")!!.option(it)?.prompt },
+            thoughtsOff = s.single("rollenspiel.gedanken") == "aus",
         )
     }
 

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Szenario 1.1, Paket 2b: mehr Emojis und innere Gedanken
+- Emojis: neue Stufe „lebhaft“ (vielfältig, auch mehrere, keine Ketten). Ohne Einstellung gilt jetzt „ausgewogen“ (gern zwei oder drei, nicht in jeder Nachricht) statt „höchstens eins“. Mehr als drei Emojis hintereinander kürzt die App auf drei.
+- Innere Gedanken `((…))` in allen Gesprächsarten, nicht mehr nur im Rollenspiel. Einstellung „Innere Gedanken“: aus / gelegentlich (Standard) / häufiger. Anzeige auf eigener Zeile mit 💭.
+- Die App entfernt Gedanken, die zu lang sind, mehr als zwei, oder nach Regeln/Anweisungen/Modell klingen. Gedanken werden nie vorgelesen, nie gespeichert und nie zu Fakten.
+- Ernster Moment (Kummer, Krankheit, Streit, offener Konflikt): diese Antwort ohne Gedanken und kaum Emojis.
+- Konsistenz-Bench: Emoji-Grenze „lebhaft“ = 4, ohne Einstellung = 3, Berichtsversion 2.
+
 ### 2026-12-09 – Szenario- und Interaktionssystem 1.0, Paket 2 (Kern und Speicherung)
 - Schema v12: neue Tabelle `scenarios` für fiktive Treffen, je Treffen ein eigenes Gespräch. Alte Chats bleiben unverändert, es werden keine Szenarien erfunden.
 - Zustandsmaschine (laufend, pausiert, beendet, archiviert) mit Ablehnung unzulässiger Wechsel im Code. Ein Szenario speichert nie Nähe-Stufe oder Zustimmung.

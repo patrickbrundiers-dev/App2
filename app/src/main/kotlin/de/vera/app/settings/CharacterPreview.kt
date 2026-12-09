@@ -224,7 +224,7 @@ suspend fun previewGenerate(
             history = emptyList(),
             userMessage = text,
             characterLines = c.lines,
-            characterStyle = c.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
+            characterStyle = c.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length, it.thoughts, it.thoughtsOff) },
             // Gleicher Startwert (seed) für alle Läufe: Unterschiede kommen dann von der Einstellung, nicht vom Zufall.
             sampling = SamplingParams.CHAT_DEFAULT.let { d -> d.copy(temperature = FigureSwitches.temperature(cfg, d.temperature)) },
         ),

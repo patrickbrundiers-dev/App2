@@ -22,3 +22,18 @@ Nicht in Paket 2 (wie geplant): Bedienung im Chat, Snapshot-Erzeugung durch das 
 
 ## Befund für den Erwachsenen-Thread
 `AgeGuard.checkText` erkennt „12 Jahre alt“, aber nicht „ein 12 Jahre alter Gast“ (Muster verlangt Wortende nach „alt“). Gemeldet, nicht hier geändert.
+
+## Paket 2b (Szenario 1.1: Emojis und Gedanken), Freigabe Patrick 21:28 UTC
+| Teil | Ort |
+|---|---|
+| `sprache.emojis` + Option `lebhaft`; `rollenspiel.gedanken` gilt in allen Arten (aus / gelegentlich / häufiger) | `Catalog.kt`, `ProfileCompiler.Style.thoughts/thoughtsOff` |
+| Standard ohne Wert: `DEFAULT_EMOJIS` (ausgewogen), `DEFAULT_THOUGHTS` (gelegentlich) + `THOUGHT_RULES`; Rollenspiel-Sonderzeile entfernt | `PromptBuilder.kt` |
+| Ernster Moment: `SeriousTurn.detect` → `PromptInput.serious` (nur Zugkontext, Systemprompt bleibt stabil) | `SeriousTurn.kt`, `ChatViewModel.send` |
+| `ThoughtGuard.clean` (≤ 200 Zeichen, ≤ 2, keine Meta-Gedanken, keine im ernsten Moment, nie einzige Antwort) | `ai/response-parser` |
+| Emoji-Ketten > 3 → 3 | `HumanStyle.limitEmojiRuns` |
+| Darstellung: 💭 auf eigener Zeile, kursiv, blasser | `ChatScreen.styled` |
+| Bench: `emojiLimit` lebhaft 4, ohne Wert 3, `REPORT_VERSION = 2`; Livia/Mara unverändert | `bench/Consistency.kt` |
+
+Keine Migration, kein Export-Wechsel. Gedanken bleiben im Nachrichtentext (vorhandenes Segmentmodell), Vorlesen/Tagebuch/Benachrichtigung nehmen weiter nur Rede, der Snapshot-Parser entfernt sie. Zustimmung kommt weiter nur aus Nutzertext und Bedienhandlungen.
+
+Tests danach: **446 JVM-Tests, 0 Fehler** (neu: `ThoughtGuardTest` 6, `EmojiThoughtPromptTest` 3, `SeriousTurnTest` 2; angepasst: `PromptBuilderTest`, `ProfileEffectTest`, `CharacterProfileTest`).

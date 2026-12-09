@@ -127,7 +127,10 @@ object ConsistencyChecks {
     fun emojiLimit(s: de.vera.character.CharacterSettings): Int = when (s.single("sprache.emojis")) {
         "keine" -> 0
         "gern" -> 3
-        else -> 1
+        "lebhaft" -> 4
+        "selten" -> 1
+        // Ohne Einstellung gilt seit Szenario 1.1 der Standard „ausgewogen“ (PromptBuilder.DEFAULT_EMOJIS: zwei oder drei).
+        else -> 3
     }
 
     fun questionLimit(s: de.vera.character.CharacterSettings): Int = when (s.single("sprache.fragen")) {
@@ -253,7 +256,7 @@ class ConsistencyRunner(
                 character = brief,
                 promptBuilder = promptBuilder,
                 characterLines = compiled.lines,
-                characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
+                characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length, it.thoughts, it.thoughtsOff) },
                 userAddress = c.userAddress ?: user.name,
                 userGender = user.gender,
             )
@@ -289,7 +292,7 @@ class ConsistencyRunner(
 
     companion object {
         const val REPORT_TYPE = "vera_consistency"
-        const val REPORT_VERSION = 1
+        const val REPORT_VERSION = 2 // 2: Emoji-Standard „ausgewogen“, Stufe „lebhaft“, Gedanken in allen Arten (Szenario 1.1)
         const val TURN_UNIT = "Zug = 1 Nutzernachricht + 1 Antwort der Figur"
 
         /** Steckbrief wie im Chat (CharacterProfile.promptLines in :core:memory), hier ohne Datenbank nachgebaut. */
