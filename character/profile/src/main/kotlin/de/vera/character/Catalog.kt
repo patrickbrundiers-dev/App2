@@ -29,6 +29,8 @@ enum class Category(val label: String, val page: Page, val help: String) {
     BOUNDARIES("Grenzen", Page.RULES, "Deine Grenzen gehen allen anderen Einstellungen vor."),
     ROLEPLAY("Rollenspiel", Page.RULES, "Gilt nur in Gesprächen der Art „Rollenspiel“."),
     REACTIONS("Typische Situationen", Page.RULES, "Wie sie in häufigen Momenten reagiert. Für alles andere gibt es eigene Regeln."),
+    MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
+    AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
 }
 
 data class Option(val key: String, val label: String, val prompt: String)
@@ -505,6 +507,23 @@ object Catalog {
             o("neckt", "neckt dich ein bisschen", "Nach einer längeren Pause neckst du dein Gegenüber ein bisschen, ohne Vorwurf."),
         ),
 
+        // -------------------------------------------------------------- 3.0: Gedächtnis-Schalter (wirken in der App, nicht im Prompt)
+        choice("gedaechtnis.merken", Category.MEMORY_SWITCHES, "Neues über dich merken", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie merkt sich nichts Neues und benutzt Gemerktes nicht. Gemerktes bleibt gespeichert."),
+        choice("gedaechtnis.tagebuch", Category.MEMORY_SWITCHES, "Tagebuch eurer Gespräche", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie schreibt keine neuen Einträge und greift alte nicht auf."),
+        choice("gedaechtnis.lernen", Category.MEMORY_SWITCHES, "Aus 👍 und 👎 lernen", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Deine Bewertungen ändern ihren Stil nicht mehr."),
+        choice("stimmung.tag", Category.MEMORY_SWITCHES, "Eigene Tagesstimmung", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Sie hat keine wechselnde Tagesstimmung."),
+
+        // -------------------------------------------------------------- 3.0: KI-Feinheiten
+        choice(
+            "ki.kreativitaet", Category.AI_TUNING, "Kreativität",
+            o("ruhig", "beständig", ""), o("normal", "normal", ""), o("kreativ", "verspielt", ""),
+            help = "Beständig: vorhersehbarer, bleibt eng bei ihrer Art. Verspielt: überraschender, schweift eher ab.",
+        ),
+
         // -------------------------------------------------------------- Kategorie 15: Rollenspiel
         choice(
             "rollenspiel.perspektive", Category.ROLEPLAY, "Erzählperspektive",
@@ -614,15 +633,33 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     RELATIONSHIP("Beziehung und Nähe", Group.US, "Kennenlernen, Stufe, Vertrauen", listOf(Category.CLOSENESS), special = true),
     ROMANCE("Romantik", Group.US, "Stil, Flirten, Tempo", listOf(Category.ROMANCE)),
     ROLEPLAY("Rollenspiel", Group.US, "Perspektive, Länge, Ton der Geschichten", listOf(Category.ROLEPLAY)),
-    MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, ansehen und löschen", special = true),
+    MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, Tagebuch, Lernen, Tagesstimmung", listOf(Category.MEMORY_SWITCHES), special = true),
     BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
     ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
-    AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Hinweise, Platzbedarf", special = true),
+    AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Kreativität, Platzbedarf", listOf(Category.AI_TUNING), special = true),
     NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", special = true),
     DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
 
     companion object {
         fun of(category: Category): Area = entries.first { category in it.categories }
         fun of(group: Group): List<Area> = entries.filter { it.group == group }
+    }
+}
+
+/**
+ * Schalter je Figur, die in der App wirken statt im Prompt (Charakter-Zentrale 3.0, Bereiche Gedächtnis und KI).
+ * Ohne Wert gilt „an“ bzw. „normal“, damit bestehende Figuren sich nicht ändern.
+ */
+object FigureSwitches {
+    fun memory(s: CharacterSettings): Boolean = s.single("gedaechtnis.merken") != "aus"
+    fun diary(s: CharacterSettings): Boolean = s.single("gedaechtnis.tagebuch") != "aus"
+    fun learning(s: CharacterSettings): Boolean = s.single("gedaechtnis.lernen") != "aus"
+    fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
+
+    /** Temperatur je Figur: beständig −0,2, verspielt +0,2, in sicheren Grenzen. */
+    fun temperature(s: CharacterSettings, base: Double): Double = when (s.single("ki.kreativitaet")) {
+        "ruhig" -> (base - 0.2).coerceAtLeast(0.3)
+        "kreativ" -> (base + 0.2).coerceAtMost(1.1)
+        else -> base
     }
 }

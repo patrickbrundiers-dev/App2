@@ -234,3 +234,26 @@ class CenterStep4Test {
         assertTrue("wie es gemeint war" in text, text)
     }
 }
+
+class FigureSwitchesTest {
+    @Test fun `ohne Wert ist alles an und Temperatur unveraendert`() {
+        val s = CharacterSettings()
+        assertTrue(FigureSwitches.memory(s) && FigureSwitches.diary(s) && FigureSwitches.learning(s) && FigureSwitches.dailyMood(s))
+        assertEquals(0.7, FigureSwitches.temperature(s, 0.7))
+    }
+
+    @Test fun `Schalter aus und Kreativitaet in Grenzen`() {
+        val s = CharacterSettings().with("gedaechtnis.merken", "aus").with("gedaechtnis.tagebuch", "aus").with("ki.kreativitaet", "kreativ")
+        assertTrue(!FigureSwitches.memory(s) && !FigureSwitches.diary(s) && FigureSwitches.learning(s))
+        assertEquals(0.9, FigureSwitches.temperature(s, 0.7), 1e-9)
+        assertEquals(1.1, FigureSwitches.temperature(s, 1.0), 1e-9)
+        assertEquals(0.3, FigureSwitches.temperature(CharacterSettings().with("ki.kreativitaet", "ruhig"), 0.4), 1e-9)
+    }
+
+    @Test fun `Schalter landen nicht im Prompt`() {
+        val s = CharacterSettings().with("gedaechtnis.merken", "aus").with("ki.kreativitaet", "ruhig")
+        val c = ProfileCompiler.compile(s)
+        assertTrue(c.lines.none { "aus" == it || "ruhig" in it }, c.lines.toString())
+        assertTrue(ProfileCompiler.explain(s, Category.MEMORY_SWITCHES).isEmpty())
+    }
+}

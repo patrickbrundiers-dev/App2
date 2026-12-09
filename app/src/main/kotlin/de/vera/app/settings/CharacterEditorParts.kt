@@ -92,6 +92,7 @@ fun TraitEditor(def: TraitDef, value: TraitValue?, onChange: (TraitValue?) -> Un
                         FilterChip(selected = selected, onClick = { emit(if (selected) emptyList() else listOf(o.key)) }, label = { Text(o.label) })
                     }
                 }
+                if (def.help.isNotBlank()) Text(def.help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             is Kind.Multi -> {
                 Text(def.label + if (k.max < 20) " (höchstens ${k.max})" else "", style = MaterialTheme.typography.bodyMedium)

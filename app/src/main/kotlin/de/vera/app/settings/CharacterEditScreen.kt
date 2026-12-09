@@ -393,9 +393,10 @@ fun CharacterEditScreen(
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "Sie merkt sich, was du ihr erzählst, führt ein Tagebuch eurer Gespräche und lernt aus 👍/👎 deinen Geschmack. " +
-                        "Alles gehört nur zu dieser Figur. Schalter zum Abschalten kommen im nächsten Schritt.",
+                        "Alles gehört nur zu dieser Figur.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                CategorySection(Category.MEMORY_SWITCHES, settings, { s -> settings = s }, initiallyOpen = true)
                 OutlinedButton(enabled = saved, onClick = { chars.select(original.id); onOpenMemory() }) { Text("Gedächtnis ansehen und bearbeiten") }
             }
             Area.BOUNDARIES -> {
@@ -417,6 +418,7 @@ fun CharacterEditScreen(
                         "Platz: ${compiled.estimatedTokens} von ${ProfileCompiler.DEFAULT_BUDGET} Token (geschätzt).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                CategorySection(Category.AI_TUNING, settings, { s -> settings = s }, initiallyOpen = true)
                 ConflictList(compiled)
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -436,6 +436,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val engine = container.activeEngine
         diaryJob = container.appScope.launch {
             runCatching {
+                // Charakter-Zentrale 3.0: Tagebuch je Figur abschaltbar.
+                if (!de.vera.character.FigureSwitches.diary(database.use { it.characterSettings.get(characterId) })) return@runCatching
                 val covered = database.use { it.diary.lastCovered(characterId, conv) }
                 val fresh = covered?.let { id -> msgs.indexOfFirst { it.id == id }.let { i -> if (i < 0) msgs else msgs.drop(i + 1) } } ?: msgs
                 if (fresh.size < minNew) return@runCatching
@@ -540,12 +542,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
+                var figure = de.vera.character.CharacterSettings()
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name)
+                    figure = h.characterSettings.get(characterId)
+                    val remember = de.vera.character.FigureSwitches.memory(figure)
                     val notes = mutableListOf<String>()
                     // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
-                    if (s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
+                    // Charakter-Zentrale 3.0: Schalter „Neues über dich merken“ je Figur.
+                    if (remember && s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
                         val found = FactExtractor.extract(characterId, trimmed, conversationId, userMsgId)
                         found.forget.forEach { q -> h.memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" } }
                         found.candidates.forEach { c ->
@@ -574,21 +580,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Charaktereditor 2.0 (ADR-038). Ohne Nutzernachricht kompiliert, damit der Systemprompt
                     // von Zug zu Zug gleich bleibt (Präfix-Cache der Engines).
                     profile = de.vera.character.ProfileCompiler.compile(
-                        h.characterSettings.get(characterId),
+                        figure,
                         de.vera.character.ProfileCompiler.Context(
                             roleplay = s.kind == ConversationKind.ROLEPLAY,
                             romanceAllowed = container.intimacy.settings.value.romanceEnabled,
                         ),
                     )
-                    moodLines = MoodRules.promptLines(mood)
+                    moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
                     // Gesprächstagebuch: die letzten Einträge und thematisch passende (Vorschlag 3).
-                    diaryLines = DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
+                    diaryLines = if (!de.vera.character.FigureSwitches.diary(figure)) emptyList()
+                    else DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
                         if (l.isEmpty()) l else listOf("Gemeinsame Erinnerungen aus deinem Tagebuch (greif sie auf, wenn es passt):") + l
                     }
-                    val retrieved = h.memory.retrieve(
+                    val retrieved = if (!remember) emptyList() else h.memory.retrieve(
                         MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
                     )
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), h.style.hints(characterId)).also { relationshipLines = RelationshipRules.promptLines(rel) }
+                    val hints = if (de.vera.character.FigureSwitches.learning(figure)) h.style.hints(characterId) else emptyList()
+                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also { relationshipLines = RelationshipRules.promptLines(rel) }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
 
@@ -609,6 +617,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         styleHints = memory.third,
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
+                        sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
+                            d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
+                        },
                     ),
                 )
                 windowStart += built.droppedMessages
