@@ -101,10 +101,18 @@ object Opening {
             .filter { it.isNotEmpty() }.joinToString("\n\n") { "*$it*" }
 
     /** Prompt für den KI-Einstieg (lokales Modell). Szene und Stil geben den Rahmen vor; Erfundenes ist verboten. */
-    fun instruction(plan: Plan, knownBefore: Boolean): String = buildString {
+    /**
+     * Rolle der Figur zum Nutzer aus dem Rollensystem. [label] = gewählte Rolle (null = keine gewählt, dann kein Rahmen);
+     * [romanceBlocked] = Rolle, Freitext oder Familiengraph sperren Romantik (Familie, Schule/Kindheit).
+     */
+    data class RoleFrame(val label: String?, val romanceBlocked: Boolean)
+
+    fun instruction(plan: Plan, knownBefore: Boolean, role: RoleFrame? = null): String = buildString {
         append("(Hinweis der App, nicht vom Gegenüber: Das Gespräch beginnt gerade. Schreib deine erste Nachricht an dein Gegenüber. ")
         plan.scene?.let { append("Ausgangssituation, bleib genau darin: ${it.replace("*", "")} ") }
         plan.style?.let { append("Stil: $it. ") }
+        role?.label?.takeIf { it.isNotBlank() }?.let { append("Deine Rolle für dein Gegenüber: $it. Bleib in dieser Rolle. ") }
+        if (role?.romanceBlocked == true) append("Diese Beziehung ist nicht romantisch: kein Flirt, keine Kosenamen, nichts Romantisches. ")
         append(if (knownBefore) "Ihr kennt euch schon; erfinde trotzdem keine konkreten gemeinsamen Erlebnisse. " else "Ihr kennt euch noch nicht; tu nicht so, als hättet ihr eine gemeinsame Vergangenheit. ")
         append("Ein bis drei Sätze, freundlich und nie intim, mit einem Anlass, auf den man antworten kann.)")
     }
@@ -122,12 +130,14 @@ object Opening {
      * Erkennbare Widersprüche zwischen Einstieg und bestätigten Daten. Bestätigte Daten gehen vor; das ist nur ein
      * Hinweis. [romanceAllowed] = für diese Figur und global erlaubt; [knownBefore] = ihr kennt euch laut Beziehung/Steckbrief.
      */
-    fun hints(s: CharacterSettings, romanceAllowed: Boolean, knownBefore: Boolean): List<Hint> {
+    fun hints(s: CharacterSettings, romanceAllowed: Boolean, knownBefore: Boolean, role: RoleFrame? = null): List<Hint> {
         val texts = (listOfNotNull(s.single("einstieg.intro")) + variants(s).flatMap { listOfNotNull(it.scene, it.message) }).joinToString("\n")
         if (texts.isBlank()) return emptyList()
         return buildList {
             if (INTIMATE.containsMatchIn(texts)) add(Hint(Level.WARNING, "Der Einstieg klingt intim. Er bleibt immer im normalen Gespräch und schaltet nichts frei; Intimes gehört in den Erwachsenenbereich."))
-            if (!romanceAllowed && ROMANTIC.containsMatchIn(texts)) add(Hint(Level.WARNING, "Der Einstieg ist romantisch, aber Romantik ist für sie aus. Sie wird darauf freundlich ausweichen."))
+            if (role?.romanceBlocked == true && ROMANTIC.containsMatchIn(texts)) add(Hint(Level.WARNING,
+                "Der Einstieg ist romantisch, aber ihre Rolle" + (role.label?.let { " („$it“)" } ?: "") + " schließt Romantik aus. Sie bleibt in der Rolle und weicht aus."))
+            else if (!romanceAllowed && ROMANTIC.containsMatchIn(texts)) add(Hint(Level.WARNING, "Der Einstieg ist romantisch, aber Romantik ist für sie aus. Sie wird darauf freundlich ausweichen."))
             if (!knownBefore && SHARED_PAST.containsMatchIn(texts)) add(Hint(Level.INFO, "Der Einstieg setzt eine gemeinsame Vergangenheit voraus. Unter „Beziehung“ steht noch nicht, dass ihr euch kennt."))
             unknownPlaceholders(texts).takeIf { it.isNotEmpty() }?.let { add(Hint(Level.INFO, "Unbekannte Platzhalter werden weggelassen: ${it.joinToString { p -> "{{$p}}" }}. Möglich sind {{user}} und {{character}}.")) }
             if (s.single("einstieg.modus") == "ki" && s.single("einstieg.nachricht") == null) add(Hint(Level.INFO, "Ohne eigenen Text gibt es keinen Ersatz, falls das Modell nicht geladen ist. Dann erscheint nur die Startszene."))

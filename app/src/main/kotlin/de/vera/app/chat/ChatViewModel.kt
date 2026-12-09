@@ -1080,6 +1080,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (plan.mode == de.vera.character.Opening.Mode.GENERATED && plan.wantsMessage) generateOpening(id, conv, plan, settings, record)
     }
 
+    /** Rolle zum Nutzer für die KI-Anweisung; Fehler oder keine Rolle: kein Rahmen, Romantik-Sperre nur wenn sicher bekannt. */
+    private suspend fun openingRole(id: CharacterId, record: de.vera.memory.CharacterRecord?): de.vera.character.Opening.RoleFrame? =
+        runCatching {
+            database.use { h ->
+                de.vera.character.Opening.RoleFrame(h.roles.relationToUser(id)?.label, romanceBlocked = !h.roles.gate(id, record).romanceAllowed)
+            }
+        }.getOrNull()
+
     /** Lässt das lokale Modell die erste Nachricht formulieren; Fehler, Zeitüberschreitung oder kein Modell: fester Text. */
     private fun generateOpening(
         id: CharacterId, conv: String, plan: de.vera.character.Opening.Plan,
@@ -1095,8 +1103,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(messages = it.messages + UiMessage(msgId, ChatRole.VERA, "", streaming = true)) }
                 text = runCatching {
                     kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                        val role = openingRole(id, record)
                         val compiled = de.vera.character.ProfileCompiler.compile(
-                            settings, de.vera.character.ProfileCompiler.Context(romanceAllowed = intimacy().romanceEnabled),
+                            settings, de.vera.character.ProfileCompiler.Context(romanceAllowed = intimacy().romanceEnabled && role?.romanceBlocked != true),
                         )
                         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
@@ -1106,7 +1115,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 kind = ConversationKind.COMPANION,
                                 userAddress = record?.userAddress,
                                 history = emptyList(),
-                                userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank()),
+                                userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
                                 characterLines = compiled.lines,
                                 characterStyle = compiled.style.toPromptStyle(),
                             ),

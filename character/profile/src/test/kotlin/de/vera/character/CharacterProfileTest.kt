@@ -192,7 +192,7 @@ class CenterTest {
     @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
         Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
         Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
-        assertEquals(23, Area.entries.size)
+        assertEquals(24, Area.entries.size)
     }
 
     @Test fun explainShowsOnlyThatCategory() {
@@ -433,5 +433,17 @@ class OpeningTest {
     @Test fun `Hinweise pruefen auch weitere Varianten`() {
         val s = CharacterSettings().with("einstieg.v2.nachricht", "Komm ins Bett, ich will dich nackt.")
         assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = false).any { it.level == Opening.Level.WARNING })
+    }
+
+    @Test fun `Rolle sperrt Romantik im Einstieg`() {
+        val s = CharacterSettings().with("einstieg.nachricht", "Hallo Schatz, schön dich zu sehen.")
+        val family = Opening.RoleFrame("Stiefschwester", romanceBlocked = true)
+        val h = Opening.hints(s, romanceAllowed = true, knownBefore = true, role = family)
+        assertTrue(h.any { it.level == Opening.Level.WARNING && "Stiefschwester" in it.text })
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = true).none { it.level == Opening.Level.WARNING })
+        val plan = Opening.plan(s.with("einstieg.modus", "ki"), "Lu", null)!!
+        val i = Opening.instruction(plan, true, family)
+        assertTrue("Stiefschwester" in i && "nicht romantisch" in i)
+        assertTrue("Rolle" !in Opening.instruction(plan, true, Opening.RoleFrame(null, false)), "ohne Rolle kein Rahmen")
     }
 }

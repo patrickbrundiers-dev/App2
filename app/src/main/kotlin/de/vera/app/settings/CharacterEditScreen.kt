@@ -505,7 +505,7 @@ fun CharacterEditScreen(
                     container, name.trim(), description.trim(),
                     de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
                     address.trim().ifBlank { null }, knownBefore = backstory.isNotBlank(), settings = settings, romanceAllowed = romanceAllowed,
-                    onChange = { s -> settings = s },
+                    onChange = { s -> settings = s }, characterId = original.id.takeIf { saved },
                 )
             }
             Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)

@@ -63,7 +63,20 @@ fun OpeningSection(
     settings: CharacterSettings,
     romanceAllowed: Boolean,
     onChange: (CharacterSettings) -> Unit,
+    characterId: de.vera.core.model.CharacterId? = null,
 ) {
+    // Rolle zum Nutzer aus dem Rollensystem (Familie/Schule sperren Romantik). Ohne gewählte Rolle kein Rahmen.
+    var role by remember { mutableStateOf<Opening.RoleFrame?>(null) }
+    androidx.compose.runtime.LaunchedEffect(characterId) {
+        role = characterId?.let { id ->
+            runCatching {
+                container.database.use { h ->
+                    val gate = h.roles.gate(id, h.chat.character(id))
+                    Opening.RoleFrame(h.roles.relationToUser(id)?.label, romanceBlocked = !gate.romanceAllowed)
+                }
+            }.getOrNull()
+        }
+    }
     Text(
         "So beginnt ein neues Gespräch mit ihr: beim ersten Chat und nach „Neues Gespräch“. Ein bestehender Chat bekommt keinen zweiten Einstieg. " +
             "Der Einstieg ist immer ein normales Gespräch und schaltet nie etwas Intimes frei.",
@@ -71,8 +84,8 @@ fun OpeningSection(
     )
     CategorySection(Category.OPENING, settings, onChange, initiallyOpen = true)
     CategorySection(Category.OPENING_VARIANTS, settings, onChange, initiallyOpen = false)
-    val hints = remember(settings, romanceAllowed, knownBefore) {
-        Opening.hints(settings, romanceAllowed && FigureSwitches.romance(settings), knownBefore)
+    val hints = remember(settings, romanceAllowed, knownBefore, role) {
+        Opening.hints(settings, romanceAllowed && FigureSwitches.romance(settings), knownBefore, role)
     }
     hints.forEach { h ->
         Text(
@@ -147,8 +160,8 @@ fun OpeningSection(
                 job = scope.launch {
                     runCatching {
                         generated = previewGenerate(
-                            container, name, description, profileLines, userAddress, settings, romanceAllowed,
-                            Opening.instruction(plan, knownBefore), requestId,
+                            container, name, description, profileLines, userAddress, settings, romanceAllowed && role?.romanceBlocked != true,
+                            Opening.instruction(plan, knownBefore, role), requestId,
                         ) { generated = it }
                     }.onFailure { if (it !is kotlinx.coroutines.CancellationException) { failure = it.message; generated = null } }
                     running = null

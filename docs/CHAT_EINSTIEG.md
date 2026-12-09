@@ -97,4 +97,5 @@ Es gibt keine eigene Statusspalte. Der Zustand steht in den Nachrichten selbst:
 - Position, Modus, Stil und „Wiederholen“ gelten für alle Einstiege gleich.
 - Die Hinweise (Intimes, Romantik aus, unbekannte Platzhalter) prüfen alle Einstiege.
 - Vorschau: Auswahl-Chips je Einstieg.
-- Rollen-Prüfung (Familie/Schule sperrt Romantik) folgt, sobald Rollensystem C2 (`roles.gate(id)`) in main ist.
+
+- Rollen-Prüfung (seit Rollensystem C2): Sperrt die Rolle Romantik (Familie, Schule/Kindheit; `roles.gate(id).romanceAllowed == false`), warnt der Editor bei romantischem Einstieg mit Rollennamen, und die KI-Anweisung sagt „nicht romantisch“. Die gewählte Rolle (`relationToUser`) geht als Rahmen in die KI-Anweisung; ohne gewählte Rolle kein Rahmen.
