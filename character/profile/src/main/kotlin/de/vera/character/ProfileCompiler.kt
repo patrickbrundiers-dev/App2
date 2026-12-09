@@ -123,6 +123,25 @@ object ProfileCompiler {
         return Compiled(lines, style(s), conflicts.distinct(), used, dropped)
     }
 
+    /**
+     * „So wirkt es“: was der Compiler aus genau einer Kategorie macht (ohne Budget, ohne Schlusszeile).
+     * Für die Kategorie Kommunikation kommen die Stilregeln dazu, die die festen Regeln ersetzen.
+     */
+    fun explain(s: CharacterSettings, category: Category, ctx: Context = Context()): List<String> {
+        val only = CharacterSettings(
+            s.presetId, s.values.filterValues { Catalog.find(it.key)?.category == category },
+            emptyList(),
+        )
+        val c = compile(only, ctx.copy(roleplay = true, tokenBudget = Int.MAX_VALUE))
+        val lines = c.lines.filter { it != STABILITY_LINE }
+        val style = if (category == Category.COMMUNICATION) listOfNotNull(c.style.length, c.style.emojis, c.style.questions) else emptyList()
+        return lines + style
+    }
+
+    /** „So wirkt es“ für die eigenen Regeln. */
+    fun explainRules(s: CharacterSettings): List<String> =
+        compile(CharacterSettings(s.presetId, emptyMap(), s.rules), Context(tokenBudget = Int.MAX_VALUE)).lines.filter { it != STABILITY_LINE }
+
     // ==================================================================== Bausteine
 
     private fun boundaries(s: CharacterSettings): String? {

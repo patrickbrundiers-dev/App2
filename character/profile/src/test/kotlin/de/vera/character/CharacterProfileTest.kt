@@ -187,3 +187,21 @@ class CodecTest {
         assertIs<ImportResult.Failed>(ProfileCodec.decode(ProfileCodec.encode(sample).replace("\"version\": 1", "\"version\": 9")))
     }
 }
+
+class CenterTest {
+    @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
+        Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
+        Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
+        assertEquals(22, Area.entries.size)
+    }
+
+    @Test fun explainShowsOnlyThatCategory() {
+        val s = Presets.find("realistin")!!.settings
+        val humor = ProfileCompiler.explain(s, Category.HUMOR)
+        assertTrue(humor.single().startsWith("Dein Humor ist trocken"))
+        val comm = ProfileCompiler.explain(s, Category.COMMUNICATION)
+        assertTrue("Benutze keine Emojis." in comm)
+        assertTrue(ProfileCompiler.explain(CharacterSettings(), Category.VALUES).isEmpty())
+        assertTrue(ProfileCompiler.explainRules(s).first().startsWith("Deine festen Verhaltensmuster"))
+    }
+}
