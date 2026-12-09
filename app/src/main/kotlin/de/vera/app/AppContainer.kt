@@ -31,6 +31,8 @@ class AppContainer(context: Context) {
     val characters = Characters(appContext, database)
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)
+    /** Zählt hoch, wenn 18+-Einstellungen einer Figur gespeichert werden; der Chat lädt sie dann neu (ADR-040). */
+    val adultRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
     val privacyGuard = de.vera.app.data.PrivacyGuard(appContext)
     val proactive = de.vera.app.notify.Proactive(appContext)
     val resourceMonitor = ResourceMonitor(appContext)

@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.vera.app.AppContainer
 
-/** Einstellungen für Nähe (Master §19.4/§19.5). Alles standardmäßig aus. Zustimmungen gibt es nur im Chat, je Szene. */
+/** Einstellungen für Nähe (Master §19.4/§19.5, ADR-040). Alles standardmäßig aus. Szenen startet nur der Nutzer im Chat. */
 @Composable
 fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
     val prefs = container.intimacy
@@ -35,8 +35,8 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("← Einstellungen") }
         Text("Nähe und Intimmodus", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Hier legst du fest, was überhaupt möglich ist. Ohne Fingerabdruck-Sperre schaltest du im Chat Stufe für Stufe frei, nur für die aktuelle Szene. " +
-                "Mit Sperre gilt: Nach dem Entsperren darf der Charakter bis zur Grenze eurer Beziehungsstufe selbst Nähe anstoßen. " +
+            "Hier legst du fest, was überhaupt möglich ist. Ob und wie weit eine Figur mitmacht, stellst du in ihrem Profil unter „Geschützt (18+)“ ein. " +
+                "Im Chat startest du eine Szene mit einem Tipp und wählst, wie weit sie höchstens gehen darf. Innerhalb dieser Grenze darf die Figur die Szene selbst weiterführen. " +
                 "Stopp, Nein und Pause wirken immer sofort. Nach jedem Neustart ist wieder alles gesperrt.",
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -45,7 +45,7 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         }
         Toggle(
             "Intimmodus erlauben (nur Text, ab 18)",
-            "Explizite Szenen als Text zwischen erwachsenen, fiktiven Figuren. Braucht Romantik und je Szene eine eigene Zustimmung.",
+            "Erotische und explizite Szenen als Text zwischen erwachsenen, fiktiven Figuren. Braucht Romantik und für jede Szene einen eigenen Start im Chat.",
             st.adultIntimateEnabled, enabled = st.romanceEnabled,
         ) { v -> prefs.update { it.copy(adultIntimateEnabled = v) } }
         Toggle(
@@ -56,7 +56,7 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         val lockOn by container.adultLock.enabled.collectAsState()
         Toggle(
             "18+-Bereich mit Fingerabdruck sperren",
-            "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Danach darf der Charakter selbst anfangen (bis zur Beziehungsstufe). Schützt, wenn jemand anderes dein Handy nutzt.",
+            "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Das Entsperren startet noch keine Szene. Schützt, wenn jemand anderes dein Handy nutzt.",
             lockOn, enabled = st.adultIntimateEnabled,
         ) { v -> container.adultLock.setEnabled(v) }
         OutlinedTextField(
@@ -69,7 +69,7 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
             Text("Themen speichern")
         }
         Text(
-            "Intime Szenen werden nicht als Erinnerung gespeichert und nie als Stilbeispiel verwendet. Der Chatverlauf liegt verschlüsselt auf dem Gerät.",
+            "Intime Szenen werden nur gemerkt, wenn du es am Szenenende willst (kurz, ohne Details), und nie als Stilbeispiel verwendet. Außerhalb einer laufenden Szene kommen sie nicht in den Prompt. Alles liegt verschlüsselt auf dem Gerät.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

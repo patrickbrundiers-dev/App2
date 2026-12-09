@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Erwachsenenbereich 2.0 (ADR-040, Schema v9)
+- Szenen mit Nähe startest du im Chat mit „Szene starten …“ und wählst, wie weit sie höchstens gehen darf. Innerhalb dieser Grenze führt die Figur die Szene selbst weiter. Das ersetzt das automatische Hochstufen nach dem Fingerabdruck.
+- Stopp, Pause, Weiter und „Szene beenden“ in der Nähe-Leiste. Am Ende fragt VERA, ob die Szene kurz gemerkt oder aus dem Verlauf gelöscht werden soll.
+- Neue Profilseite „Geschützt (18+)“ je Figur: höchste Stufe, eigene Initiative, Ausdruck, Erzählweise, Vorlieben und Grenzen, gemerkte Szenen.
+- Intime Nachrichten kommen außerhalb ihrer Szene nicht mehr in den Prompt. Sicherungen brauchen ein Passwort, sobald es 18+-Daten gibt.
+- Vor jedem Datenbank-Update legt die App eine Kopie an.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 4: im Chat aktiv (ADR-042)
 - Die Beziehung wächst jetzt nur noch durch erkannte Ereignisse in deinen Nachrichten: Persönliches, ehrliche Gespräche, Versprechen, respektvoller Widerspruch, Versöhnung. Nette Worte und 👍 allein ändern nichts, und Pausen kosten nichts.
 - Streit wird in Schritten geklärt. Ein „Sorry“ reicht nicht, erst eine gemeinsame Lösung schließt den Konflikt.

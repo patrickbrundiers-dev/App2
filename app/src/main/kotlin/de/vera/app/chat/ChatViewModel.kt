@@ -152,6 +152,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     init {
+        // 18+-Einstellungen im Profil geändert: für dieses Gespräch neu laden (ADR-040).
+        viewModelScope.launch {
+            container.adultRevision.collect { rev ->
+                if (rev == 0) return@collect
+                val id = _state.value.characterId ?: return@collect
+                runCatching { database.use { h -> AdultSession.load(h.adult, h.characterSettings, id) } }.getOrNull()?.let { adult = it }
+                refreshAdultState()
+            }
+        }
+    }
+
+    init {
         viewModelScope.launch {
             container.intimacy.settings.collect { st ->
                 consent.updateSettings(st)

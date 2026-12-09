@@ -274,12 +274,12 @@ fun CharacterEditScreen(
                         val status = when (a) {
                             Area.VOICE -> "gilt wie für alle Figuren (je Figur kommt)"
                             Area.NOTIFY -> "gilt für alle Figuren (je Figur kommt)"
-                            Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
+                            Area.ADULT -> if (!saved) "erst nach dem Speichern" else if ((original.age ?: 0) < 18) "braucht ein Alter ab 18" else "geschützt, mit Fingerabdruck"
                             Area.ROMANCE -> if (!romanceAllowed) "aus: global ausgeschaltet" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
-                        Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT) { areaName = a.name }) {
+                        Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT || saved) { areaName = a.name }) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(a.label + if (changed(a)) " ●" else "", style = MaterialTheme.typography.titleMedium)
@@ -452,7 +452,7 @@ fun CharacterEditScreen(
                 TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
             }
-            Area.ADULT -> Unit
+            Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
             else -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Categories(area)
