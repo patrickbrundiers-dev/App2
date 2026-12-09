@@ -487,3 +487,53 @@ private val VALUES: List<Option> get() = listOf(
     "kreativitaet" to "Kreativität", "sicherheit" to "Sicherheit", "abenteuer" to "Abenteuer", "wissen" to "Wissen und Lernen",
     "respekt" to "Respekt", "verantwortung" to "Verantwortung",
 ).map { (k, l) -> Option(k, l, l) }
+
+/**
+ * Charakter-Zentrale 3.0 (docs/CHARAKTERZENTRALE_PHASE_A.md §4, freigegeben 2026-12-09): 8 Gruppen auf der Übersicht.
+ * Ersetzt die 7 Seiten des Editors 2.0 als Navigation; die Kategorien selbst bleiben.
+ */
+enum class Group(val label: String) {
+    WHO("Wer sie ist"),
+    LOOKS("Aussehen und Stimme"),
+    SPEAKS("Wie sie spricht und fühlt"),
+    REACTS("Wie sie reagiert"),
+    LIFE("Ihr Leben"),
+    US("Ihr und sie"),
+    MEMORY_LIMITS("Gedächtnis und Grenzen"),
+    TECH("Technik und Daten"),
+}
+
+/**
+ * Ein Bereich der Charakter-Zentrale = eine Karte auf der Übersicht und eine eigene Unterseite.
+ * [categories]: Katalog-Kategorien auf dieser Seite. [special]: Seite hat eigene Inhalte außerhalb des Katalogs
+ * (Profilfelder, Bilder, Gedächtnis, Daten …).
+ */
+enum class Area(val label: String, val group: Group, val about: String, val categories: List<Category> = emptyList(), val special: Boolean = false) {
+    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", special = true),
+    PERSONALITY("Persönlichkeit", Group.WHO, "Grundtyp, Eigenschaften, Denkstil", listOf(Category.BASE_TYPE, Category.PERSONALITY, Category.THINKING)),
+    VALUES("Werte", Group.WHO, "Was ihr wichtig ist", listOf(Category.VALUES)),
+    APPEARANCE("Aussehen und Bilder", Group.LOOKS, "Profilbild, Gesichtsausdrücke, Aussehen", special = true),
+    VOICE("Stimme", Group.LOOKS, "Welche Stimme sie beim Vorlesen hat", special = true),
+    COMMUNICATION("Kommunikation", Group.SPEAKS, "Länge, Emojis, Rückfragen, Ton, Anrede", listOf(Category.COMMUNICATION), special = true),
+    EMOTIONS("Gefühle und Stimmung", Group.SPEAKS, "Wie stark und wie sie Gefühle zeigt", listOf(Category.EMOTIONS)),
+    HUMOR("Humor", Group.SPEAKS, "Art, Häufigkeit, Tabus", listOf(Category.HUMOR)),
+    INITIATIVE("Eigenständigkeit", Group.SPEAKS, "Eigene Meinung, Ideen, Themen", listOf(Category.INITIATIVE)),
+    REACTIONS("Reaktionen und eigene Regeln", Group.REACTS, "Wenn … dann …", special = true),
+    CONFLICT("Konflikte", Group.REACTS, "Streit, Kritik, Versöhnung", listOf(Category.CONFLICT)),
+    INTERESTS("Interessen und Vorlieben", Group.LIFE, "Hobbys, Lieblingsdinge, Abneigungen", listOf(Category.INTERESTS), special = true),
+    HABITS("Alltag und Gewohnheiten", Group.LIFE, "Tagesrhythmus, kleine Eigenheiten", listOf(Category.HABITS)),
+    RELATIONSHIP("Beziehung und Nähe", Group.US, "Kennenlernen, Stufe, Vertrauen", listOf(Category.CLOSENESS), special = true),
+    ROMANCE("Romantik", Group.US, "Stil, Flirten, Tempo", listOf(Category.ROMANCE)),
+    ROLEPLAY("Rollenspiel", Group.US, "Perspektive, Länge, Ton der Geschichten", listOf(Category.ROLEPLAY)),
+    MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, ansehen und löschen", special = true),
+    BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
+    ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
+    AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Hinweise, Platzbedarf", special = true),
+    NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", special = true),
+    DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
+
+    companion object {
+        fun of(category: Category): Area = entries.first { category in it.categories }
+        fun of(group: Group): List<Area> = entries.filter { it.group == group }
+    }
+}

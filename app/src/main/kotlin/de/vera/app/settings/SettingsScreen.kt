@@ -37,6 +37,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Setting
         Entry("Profil von $name", "Name, Bild, Persönlichkeit, Anrede") { onOpen(SettingsTarget.PROFILE) }
         Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
         Entry("Neuer Charakter", "Eigenes Bild, Profil, Verlauf und Gedächtnis") { onOpen(SettingsTarget.NEW_CHARACTER) }
+        ImportCharacterEntry(container)
         Entry("Nähe und Intimmodus", "Romantik und Intimmodus erlauben, Themen ausschließen (alles standardmäßig aus)") { onOpen(SettingsTarget.INTIMACY) }
         Section("Technik")
         Entry("Stimme und Sprachnachrichten", "Frauenstimme importieren, automatisch vorlesen, Spracheingabe") { onOpen(SettingsTarget.VOICE) }
@@ -98,4 +99,21 @@ private fun SetAsideSection(container: AppContainer) {
     if (restored) {
         TextButton(onClick = { de.vera.app.backup.BackupManager(context, container.database).restartApp() }) { Text("Jetzt neu starten") }
     }
+}
+
+/** Figur aus einer „.vera-figur“-Datei als neue Figur anlegen (Charaktereditor 2.0, ADR-038). */
+@Composable
+private fun ImportCharacterEntry(container: AppContainer) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            result = when (val r = container.characters.import(uri)) {
+                is de.vera.character.ImportResult.Ok -> "„${r.character.name}“ importiert." + if (r.notes.isNotEmpty()) " " + r.notes.joinToString(" ") else ""
+                is de.vera.character.ImportResult.Failed -> r.reason
+            }
+        }
+    }
+    Entry("Figur importieren", "Aus einer exportierten Datei (.vera-figur), ohne Gedächtnis und Verlauf") { launcher.launch(arrayOf("*/*")) }
+    result?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp)) }
 }
