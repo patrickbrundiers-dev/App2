@@ -55,6 +55,7 @@ import de.vera.app.AppContainer
 import de.vera.app.data.Directory
 import de.vera.character.CharacterIndex
 import de.vera.core.model.CharacterId
+import kotlinx.coroutines.launch
 
 /**
  * Tab „Charaktere“ (docs/NAVIGATION_2_PHASE_A_B.md §3): Kartenraster mit Suche, Filterchips und Sortierung.
@@ -68,6 +69,7 @@ fun CharacterListScreen(
     onOpenChat: (CharacterId) -> Unit,
     onOpenSettings: (CharacterId) -> Unit,
     onNew: () -> Unit,
+    onDeleted: (CharacterId) -> Unit = {},
 ) {
     val list by container.characters.list.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
@@ -85,10 +87,16 @@ fun CharacterListScreen(
     val filter = filters.firstOrNull { it.label == filterLabel } ?: CharacterIndex.Filter.All
     val shown = remember(cards, query, filter, nav.sort) { CharacterIndex.apply(cards, query, filter, nav.sort, now) }
     val gridState = rememberLazyGridState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirmDelete by remember { mutableStateOf<CharacterIndex.Card?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Charaktere", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = { container.navPrefs.setListMode(!nav.listMode) },
+                modifier = Modifier.semantics { contentDescription = if (nav.listMode) "Als Raster zeigen" else "Als Liste zeigen" },
+            ) { Text(if (nav.listMode) "▦" else "☰") }
             Box {
                 TextButton(onClick = { sortMenu = true }, modifier = Modifier.semantics { contentDescription = "Sortieren" }) { Text("⇅") }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -120,6 +128,14 @@ fun CharacterListScreen(
                 }
             }
         }
+        if (list.isNotEmpty()) {
+            Text(
+                "${shown.size} von ${cards.size} · ${nav.sort.label}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         when {
             !data.loaded && list.isEmpty() -> Placeholders()
             data.error != null && list.isEmpty() -> Message("Die Charaktere ließen sich nicht laden: ${data.error}", "Erneut versuchen") { container.directory.refreshAsync() }
@@ -129,19 +145,20 @@ fun CharacterListScreen(
                 "Suche und Filter zurücksetzen",
             ) { query = ""; filterLabel = CharacterIndex.Filter.All.label }
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val columns = if (maxWidth >= 600.dp) 3 else 2
+                val columns = if (nav.listMode) 1 else if (maxWidth >= 600.dp) 3 else 2
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (nav.listMode) 4.dp else 12.dp),
                 ) {
                     items(shown, key = { it.id }) { card ->
                         val id = CharacterId(card.id)
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            CharacterCard(
+                            if (nav.listMode) CharacterRow(card, avatars[id], { onOpenProfile(id) }, { menu = true }) { container.navPrefs.toggleFavorite(card.id) }
+                            else CharacterCard(
                                 card = card,
                                 bitmap = avatars[id],
                                 onClick = { onOpenProfile(id) },
@@ -149,15 +166,60 @@ fun CharacterListScreen(
                                 onToggleFavorite = { container.navPrefs.toggleFavorite(card.id) },
                             )
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Chat öffnen") }, onClick = { menu = false; onOpenChat(id) })
+                                DropdownMenuItem(text = { Text(if (card.entry.lastUsedAt != null) "Weiterchatten" else "Chat starten") }, onClick = { menu = false; onOpenChat(id) })
                                 DropdownMenuItem(text = { Text(if (card.entry.favorite) "Aus Favoriten entfernen" else "Zu Favoriten") }, onClick = { menu = false; container.navPrefs.toggleFavorite(card.id) })
-                                DropdownMenuItem(text = { Text("Einstellungen") }, onClick = { menu = false; onOpenSettings(id) })
+                                DropdownMenuItem(text = { Text("Bearbeiten") }, onClick = { menu = false; onOpenSettings(id) })
+                                DropdownMenuItem(text = { Text("Duplizieren") }, onClick = { menu = false; scope.launch { container.characters.duplicate(id); container.directory.refresh() } })
+                                if (cards.size > 1) DropdownMenuItem(
+                                    text = { Text("Löschen …", color = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; confirmDelete = card },
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    confirmDelete?.let { card ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("${card.entry.name} löschen?") },
+            text = { Text("Das löscht ${card.entry.name} vollständig: Profil, Bilder, Chatverlauf, Gedächtnis, Tagebuch und Beziehung. Das lässt sich nicht rückgängig machen. Nur den Chat leeren geht unter Chats.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmDelete = null
+                    val id = CharacterId(card.id)
+                    scope.launch { container.characters.delete(id); onDeleted(id) }
+                }) { Text("Endgültig löschen") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CharacterRow(card: CharacterIndex.Card, bitmap: Bitmap?, onClick: () -> Unit, onLongClick: () -> Unit, onToggleFavorite: () -> Unit) {
+    val name = card.entry.name
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClickLabel = "Profil von $name öffnen", onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        de.vera.app.ui.VeraAvatar(bitmap, name, de.vera.app.ui.VeraDimens.avatarList)
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(name + (card.entry.age?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = card.subtitle.ifEmpty { card.tags.joinToString(" · ") }
+            if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TextButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = if (card.entry.favorite) "Favorit entfernen" else "Als Favorit markieren" },
+            contentPadding = PaddingValues(0.dp),
+        ) { Text(if (card.entry.favorite) "★" else "☆", style = MaterialTheme.typography.titleLarge, color = if (card.entry.favorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -189,19 +251,19 @@ private fun CharacterCard(
         }
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().aspectRatio(2f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6101014)))),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, de.vera.app.ui.VeraColorsExtra.cardScrim))),
         )
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(
                 name + (card.entry.age?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = de.vera.app.ui.VeraColorsExtra.onScrim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (card.subtitle.isNotEmpty()) {
-                Text(card.subtitle, style = MaterialTheme.typography.labelMedium, color = Color(0xFFDDD8E4), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.subtitle, style = MaterialTheme.typography.labelMedium, color = de.vera.app.ui.VeraColorsExtra.onScrimSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         TextButton(
