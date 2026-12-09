@@ -61,6 +61,8 @@ data class PromptInput(
     val scene: String? = null,
     /** Bevorzugte Anrede aus der Persona (optional). */
     val userAddress: String? = null,
+    /** Geschlecht des Nutzers aus „Über dich“ (null = unbekannt: dann nie eines annehmen). */
+    val userGender: UserGender? = null,
     val history: List<ChatMessage>,
     val userMessage: String,
     /**
@@ -177,6 +179,10 @@ class PromptBuilder(
             hints.forEach { appendLine("- $it") }
         }
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
+        appendLine(
+            input.userGender?.prompt
+                ?: "Du weißt nicht, ob dein Gegenüber ein Mann oder eine Frau ist. Nimm kein Geschlecht an; formuliere neutral oder frag nach, wenn es wichtig ist.",
+        )
         when (input.kind) {
             ConversationKind.NORMAL ->
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
@@ -216,4 +222,12 @@ class PromptBuilder(
             "text" enthält deine eigentliche Antwort.
         """.trimIndent()
     }
+}
+
+
+/** Wer der Nutzer ist („Über dich“, global). Steuert Anrede und Vorschläge; nie geraten. */
+enum class UserGender(val prompt: String) {
+    MALE("Dein Gegenüber ist ein Mann. Sprich ihn als Mann an; Vorschläge (z. B. Kleidung) passen zu einem Mann."),
+    FEMALE("Dein Gegenüber ist eine Frau. Sprich sie als Frau an; Vorschläge (z. B. Kleidung) passen zu einer Frau."),
+    DIVERSE("Dein Gegenüber ist nicht-binär. Formuliere geschlechtsneutral, ohne „als Mann“ oder „als Frau“."),
 }

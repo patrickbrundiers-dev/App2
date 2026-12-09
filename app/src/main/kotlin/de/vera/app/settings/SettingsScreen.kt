@@ -33,6 +33,8 @@ fun SettingsScreen(container: AppContainer, onBack: (() -> Unit)?, onOpen: (Sett
         Text("Ich und Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         container.database.notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
         SetAsideSection(container)
+        Section("Über dich")
+        UserSelfSection(container)
         Section("Charakter")
         Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
         ImportCharacterEntry(container)

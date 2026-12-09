@@ -188,6 +188,7 @@ fun ChatScreen(
                 }
             }
         }
+        de.vera.app.settings.UserSelfAskDialog(container)
         if (state.romanceEnabled) IntimacyBar(vm, state, container.adultLock)
         state.notice?.let {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

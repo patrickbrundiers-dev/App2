@@ -159,4 +159,11 @@ class PromptBuilderTest {
         assertTrue(withBlock.trimEnd().endsWith("GESCHUETZT"))
         assertTrue(withBlock.indexOf("MODUS") < withBlock.indexOf("GESCHUETZT"))
     }
+
+    @Test fun `Geschlecht des Gegenuebers nie raten`() {
+        val unknown = PromptBuilder().systemPrompt(input(emptyList()))
+        assertTrue("Nimm kein Geschlecht an" in unknown)
+        val man = PromptBuilder().systemPrompt(input(emptyList()).copy(userGender = UserGender.MALE))
+        assertTrue("ist ein Mann" in man && "Nimm kein Geschlecht an" !in man)
+    }
 }
