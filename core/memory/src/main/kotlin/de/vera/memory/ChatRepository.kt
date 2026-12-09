@@ -122,15 +122,17 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     /**
      * Navigation 2.0 (docs/NAVIGATION_2_PHASE_A_B.md §8): je Figur das aktuelle Gespräch mit letzter Nachricht und
      * Nachrichtenzahl, in einer Abfrage. Figuren ohne Gespräch fehlen; leere Gespräche kommen mit [ChatSummary.messageCount] 0.
+     * Der automatische Einstieg (Nachrichten-ID mit Präfix „opening-“) zählt nicht: Ein Gespräch nur aus dem Einstieg gilt als neu.
      */
     fun chatSummaries(): List<ChatSummary> =
         db.query(
             """SELECT c.character_id, c.conversation_id,
-                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id),
+                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id AND x.message_id NOT LIKE 'opening-%'),
                  m.text, m.role, m.intimacy, m.created_at,
-                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id WHERE z.character_id = c.character_id)
+                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id
+                    WHERE z.character_id = c.character_id AND y.message_id NOT LIKE 'opening-%')
                FROM conversations c
-               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id)
+               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id AND message_id NOT LIKE 'opening-%')
                WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id ORDER BY c2.updated_at DESC LIMIT 1)
                ORDER BY coalesce(m.created_at, 0) DESC""",
         ) {

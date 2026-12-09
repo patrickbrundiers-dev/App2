@@ -50,4 +50,21 @@ class ChatSummaryTest {
         assertEquals(setOf(lina.id), chat.characterCreatedAt().keys)
         db.close()
     }
+
+    @Test fun openingMessagesDoNotCount() {
+        val lina = character("lina", "Lina")
+        val c = chat.currentConversation(lina.id)
+        t = 2000; chat.appendMessage(c.conversationId, "ASSISTANT", "Es regnet.", messageId = "opening-scene-1")
+        t = 2500; chat.appendMessage(c.conversationId, "ASSISTANT", "Hallo!", messageId = "opening-first-1")
+        val only = chat.chatSummaries().single()
+        assertEquals(0, only.messageCount)
+        assertNull(only.lastText)
+        assertNull(only.firstAt)
+        t = 3000; chat.appendMessage(c.conversationId, "USER", "Hi Lina")
+        val s = chat.chatSummaries().single()
+        assertEquals(1, s.messageCount)
+        assertEquals("Hi Lina", s.lastText)
+        assertEquals(3000L, s.firstAt)
+        db.close()
+    }
 }
