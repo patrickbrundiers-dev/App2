@@ -78,6 +78,36 @@ class RelationshipEngine(
         finish(characterId, r.model, romanceAllowed, today, 0, save = true)
     }
 
+    /** Alles für die Übersicht (Phase 5): Zustand, Timeline, Vorschläge zum Bestätigen, offene Versprechen. */
+    data class Overview(
+        val model: RelationshipModel,
+        val display: RelationshipState,
+        val timeline: List<de.vera.relationship.domain.RelEvent>,
+        val pending: List<de.vera.relationship.domain.RelEvent>,
+        val promises: List<de.vera.relationship.domain.OpenThread>,
+    )
+
+    fun overview(characterId: CharacterId, romanceAllowed: Boolean): Overview = db.transaction {
+        val m = store.load(characterId)
+        Overview(
+            m, LegacyBridge.toState(m, romanceAllowed), store.timeline(characterId, limit = 100), store.pending(characterId),
+            m.threads.filter { it.isOpen && it.kind == de.vera.relationship.domain.ThreadKind.PROMISE },
+        )
+    }
+
+    /** Vorschlag bestätigen (Erlebnis, Ritual, Meilenstein). */
+    fun confirm(characterId: CharacterId, eventId: String, romanceAllowed: Boolean): Turn = db.transaction {
+        val m = store.confirm(characterId, eventId)
+        finish(characterId, m, romanceAllowed, LocalDate.now(zone), 0, save = true)
+    }
+
+    /** „Stimmt nicht“ (korrigiert) oder „Löschen“: Eintrag gilt nie wieder, Werte werden neu berechnet (Test M). */
+    fun correct(characterId: CharacterId, eventId: String, delete: Boolean, romanceAllowed: Boolean): Turn = db.transaction {
+        val status = if (delete) de.vera.relationship.domain.ValidationStatus.DELETED else de.vera.relationship.domain.ValidationStatus.CORRECTED
+        val m = store.setStatus(characterId, eventId, status)
+        finish(characterId, m, romanceAllowed, LocalDate.now(zone), 0, save = true)
+    }
+
     fun acceptProposal(characterId: CharacterId, romanceAllowed: Boolean): Turn = update(characterId, romanceAllowed) { StateUpdater.acceptKind(it) }
 
     fun declineProposal(characterId: CharacterId, romanceAllowed: Boolean, today: LocalDate = LocalDate.now(zone)): Turn =

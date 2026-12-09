@@ -9,75 +9,158 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import de.vera.relationship.state.RelationshipRules
+import de.vera.app.AppContainer
+import de.vera.core.model.CharacterId
+import de.vera.memory.RelationshipEngine
+import de.vera.relationship.domain.ConflictStatus
+import de.vera.relationship.domain.Dimension
+import de.vera.relationship.domain.Phase
+import de.vera.relationship.domain.RelationshipKind
 import de.vera.relationship.state.RelationshipState
-import de.vera.relationship.state.Stage
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
 /**
- * Sichtbarer Beziehungsfortschritt (Wunsch Patrick 2026-12-09, beantwortet BEZIEHUNGSSYSTEM §8 „Werte sichtbar?“ mit Ja).
- * Eigene Stufennamen, keine Punkte zum Kaufen: Fortschritt entsteht nur durch Gespräche und gemeinsame Zeit.
+ * Beziehungsübersicht (Beziehungssystem 2.0, Phase 5, ADR-043). Die Phase steht in Worten da. Zahlen und Balken gibt es
+ * nur mit „Werte anzeigen“, Standard aus (W1). Dazu kommen die gemeinsame Geschichte mit „Stimmt nicht“ und „Löschen“,
+ * Vorschläge zum Bestätigen und offene Versprechen. [onChanged] meldet den neuen Stand an Chat oder Profil.
  */
 @Composable
-fun RelationshipProgress(r: RelationshipState, romanceAllowed: Boolean) {
-    val p = RelationshipRules.progress(r, romanceAllowed)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(r.stage.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(p.next?.label ?: "höchste Stufe", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().height(10.dp))
-        when {
-            p.next == null -> Text("Ihr seid auf der höchsten Stufe.", style = MaterialTheme.typography.labelMedium)
-            p.waitingForYou -> Text(
-                "Bereit für „${p.next!!.label}“. Sie spricht es an, du entscheidest.",
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-            )
-            p.missing.isNotEmpty() -> Text("Bis „${p.next!!.label}“: " + p.missing.joinToString(", "), style = MaterialTheme.typography.labelMedium)
-        }
-        Value("Vertrautheit", r.familiarity)
-        Value("Vertrauen", r.trust)
-        Value("Zuneigung", r.affection)
-        Text("${r.conversationDays} Gesprächstage", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun RelationshipOverview(
+    container: AppContainer,
+    characterId: CharacterId,
+    romanceAllowed: Boolean,
+    characterName: String,
+    onChanged: (RelationshipState) -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    var data by remember { mutableStateOf<RelationshipEngine.Overview?>(null) }
+    var showValues by rememberSaveable { mutableStateOf(false) }
+    fun reload() = scope.launch { data = container.database.use { it.relationship.engine.overview(characterId, romanceAllowed) } }
+    fun act(block: (RelationshipEngine) -> RelationshipEngine.Turn) = scope.launch {
+        val t = container.database.use { block(it.relationship.engine) }
+        onChanged(t.display)
+        data = container.database.use { it.relationship.engine.overview(characterId, romanceAllowed) }
+    }
+    LaunchedEffect(characterId, romanceAllowed) { reload() }
+    val o = data ?: run { Text("Lädt …", style = MaterialTheme.typography.labelMedium); return }
+    val m = o.model
+    val kind = if (romanceAllowed) m.kind else RelationshipKind.FRIENDSHIP
 
-        Text("Stufen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-        Stage.entries.forEach { s ->
-            val mark = when {
-                s.ordinal < r.stage.ordinal -> "✓"
-                s == r.stage -> "●"
-                s.needsRomance && !romanceAllowed -> "🔒"
-                else -> "○"
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("${m.phase.label} · ${kind.label}", style = MaterialTheme.typography.titleSmall)
+        Text(phaseText(m.phase), style = MaterialTheme.typography.bodySmall)
+        if (m.isGuarded) {
+            Text("$characterName ist gerade etwas vorsichtiger. Eure Beziehung als Ganzes bleibt.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        m.conflicts.lastOrNull { it.isOpen }?.let { c ->
+            Text("Offen: ${c.description} · ${conflictText(c.status)}", style = MaterialTheme.typography.labelMedium)
+        }
+
+        m.proposedKind?.takeIf { romanceAllowed }?.let { k ->
+            Text("$characterName wünscht sich mehr: ${k.label}. Du entscheidest.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { act { it.acceptProposal(characterId, romanceAllowed) } }) { Text("Ja") }
+                TextButton(onClick = { act { it.declineProposal(characterId, romanceAllowed) } }) { Text("Noch nicht") }
             }
-            val note = when {
-                s.needsRomance && !romanceAllowed && s.ordinal > r.stage.ordinal -> " · nur mit Romantik (Einstellungen)"
-                else -> ""
+        }
+
+        if (o.pending.isNotEmpty()) {
+            Text("Stimmt das?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            o.pending.forEach { e ->
+                Text("${e.type.label}: ${e.description}", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { act { it.confirm(characterId, e.id, romanceAllowed) } }) { Text("Ja, war so") }
+                    TextButton(onClick = { act { it.correct(characterId, e.id, delete = true, romanceAllowed = romanceAllowed) } }) { Text("Nein") }
+                }
             }
+        }
+
+        if (o.promises.isNotEmpty()) {
+            Text("Offene Versprechen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            o.promises.forEach { Text("• ${it.description}", style = MaterialTheme.typography.bodySmall) }
+        }
+
+        Text("Eure gemeinsame Geschichte", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        if (o.timeline.isEmpty()) {
+            Text("Noch nichts Besonderes. Das entsteht aus euren Gesprächen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val fmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
+        o.timeline.forEach { e ->
             Column(Modifier.padding(vertical = 2.dp)) {
-                Text(
-                    "$mark  ${s.label}$note",
-                    style = if (s == r.stage) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                    color = if (s.ordinal > r.stage.ordinal) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(s.about, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 22.dp))
+                Text("${fmt.format(Date(e.createdAt))} · ${e.type.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (e.description.isNotBlank() && e.description != e.type.label) Text(e.description, style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { act { it.correct(characterId, e.id, delete = false, romanceAllowed = romanceAllowed) } }) { Text("Stimmt nicht") }
+                    TextButton(onClick = { act { it.correct(characterId, e.id, delete = true, romanceAllowed = romanceAllowed) } }) { Text("Löschen") }
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Werte anzeigen", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Switch(checked = showValues, onCheckedChange = { showValues = it })
+        }
+        if (showValues) {
+            Text("Interne Werte der Figur, keine Bewertung von dir.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Dimension.entries.forEach { d -> Value(d.label, m.dims[d], d.describe(m.dims[d])) }
+            Text("Phasen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            Phase.entries.forEach { p ->
+                val mark = when {
+                    p.ordinal < m.phase.ordinal -> "✓"
+                    p == m.phase -> "●"
+                    else -> "○"
+                }
+                Text("$mark  ${p.label}", style = MaterialTheme.typography.bodySmall)
             }
         }
         Text(
-            "Die Beziehung wächst mit Gesprächstagen, Persönlichem, 👍 und gemeinsamen Erlebnissen. Grober Ton kostet Vertrauen. " +
-                "Eine neue Stufe gibt es nur, wenn du zustimmst.",
+            "Die Beziehung wächst durch Persönliches, ehrliche Gespräche, gehaltene Versprechen und gemeinsame Erlebnisse. " +
+                "Pausen kosten nichts. Romantik schlägt $characterName höchstens vor, entscheiden tust du.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+private fun phaseText(p: Phase) = when (p) {
+    Phase.GETTING_TO_KNOW -> "Ihr lernt euch gerade kennen."
+    Phase.BECOMING_FAMILIAR -> "Ihr werdet miteinander vertraut und habt erste gemeinsame Themen."
+    Phase.BUILDING_TRUST -> "Ihr baut Vertrauen auf, durch ehrliche Gespräche und gemeinsame Erlebnisse."
+    Phase.EMOTIONAL_CLOSENESS -> "Ihr steht euch nah und teilt Persönliches."
+    Phase.ESTABLISHED -> "Eure Verbindung ist gefestigt. Auch Meinungsverschiedenheiten haben Platz."
+    Phase.LONG_HISTORY -> "Ihr habt eine lange gemeinsame Geschichte."
+}
+
+private fun conflictText(s: ConflictStatus) = when (s) {
+    ConflictStatus.OPEN -> "noch nicht besprochen"
+    ConflictStatus.ACKNOWLEDGED -> "angesprochen"
+    ConflictStatus.DISCUSSING -> "ihr redet darüber"
+    ConflictStatus.REPAIR_IN_PROGRESS -> "auf gutem Weg"
+    ConflictStatus.RESOLVED -> "geklärt"
+    ConflictStatus.CLOSED_WITHOUT_RESOLUTION -> "offen gelassen"
+}
+
 @Composable
-private fun Value(label: String, v: Int) {
+private fun Value(label: String, v: Int, words: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(96.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(120.dp))
         LinearProgressIndicator(progress = { v / 100f }, modifier = Modifier.weight(1f).height(6.dp))
-        Text(" $v", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(36.dp))
+        Text(" $words", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(110.dp))
     }
 }
