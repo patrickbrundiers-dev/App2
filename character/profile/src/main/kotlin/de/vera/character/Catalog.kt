@@ -31,6 +31,7 @@ enum class Category(val label: String, val page: Page, val help: String) {
     REACTIONS("Typische Situationen", Page.RULES, "Wie sie in häufigen Momenten reagiert. Für alles andere gibt es eigene Regeln."),
     MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
     AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
+    NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
 
 data class Option(val key: String, val label: String, val prompt: String)
@@ -425,6 +426,10 @@ object Catalog {
 
         // -------------------------------------------------------------- Kategorie 6: Romantik
         choice(
+            "romantik.figur", Category.ROMANCE, "Romantik mit dieser Figur", o("an", "erlaubt", ""), o("aus", "aus", ""),
+            help = "Aus: keine Romantik und kein Intimmodus mit ihr, auch wenn beides für alle erlaubt ist.",
+        ),
+        choice(
             "romantik.stil", Category.ROMANCE, "Romantischer Stil",
             o("keine", "nicht romantisch", "KEINE"),
             o("langsam", "langsam und vorsichtig", "langsam und vorsichtig"),
@@ -516,6 +521,12 @@ object Catalog {
             help = "Aus: Deine Bewertungen ändern ihren Stil nicht mehr."),
         choice("stimmung.tag", Category.MEMORY_SWITCHES, "Eigene Tagesstimmung", o("an", "an", ""), o("aus", "aus", ""),
             help = "Aus: Sie hat keine wechselnde Tagesstimmung."),
+
+        // -------------------------------------------------------------- 3.0: Melden je Figur
+        choice("melden.aktiv", Category.NOTIFY, "Sie meldet sich von selbst", o("an", "an", ""), o("aus", "aus", ""),
+            help = "Aus: Diese Figur schickt keine Benachrichtigungen."),
+        choice("melden.zeit", Category.NOTIFY, "Wann", o("beides", "morgens und abends", ""), o("morgen", "nur morgens", ""), o("abend", "nur abends", ""),
+            help = "Innerhalb der Zeiten, die für alle eingestellt sind."),
 
         // -------------------------------------------------------------- 3.0: KI-Feinheiten
         choice(
@@ -637,7 +648,7 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
     ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
     AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Kreativität, Platzbedarf", listOf(Category.AI_TUNING), special = true),
-    NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", special = true),
+    NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", listOf(Category.NOTIFY), special = true),
     DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
 
     companion object {
@@ -655,6 +666,12 @@ object FigureSwitches {
     fun diary(s: CharacterSettings): Boolean = s.single("gedaechtnis.tagebuch") != "aus"
     fun learning(s: CharacterSettings): Boolean = s.single("gedaechtnis.lernen") != "aus"
     fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
+
+    /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
+    fun romance(s: CharacterSettings): Boolean = s.single("romantik.figur") != "aus"
+    /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
+    fun notify(s: CharacterSettings, slot: String): Boolean =
+        s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }
 
     /** Temperatur je Figur: beständig −0,2, verspielt +0,2, in sicheren Grenzen. */
     fun temperature(s: CharacterSettings, base: Double): Double = when (s.single("ki.kreativitaet")) {

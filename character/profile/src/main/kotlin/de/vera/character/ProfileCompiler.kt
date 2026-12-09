@@ -330,7 +330,8 @@ object ProfileCompiler {
 
     private fun romance(s: CharacterSettings, ctx: Context, conflicts: MutableList<Conflict>): String? {
         val style = s.single("romantik.stil")
-        val any = Catalog.of(Category.ROMANCE).any { s.value(it.key) != null }
+        if (s.single("romantik.figur") == "aus") return "Mit deinem Gegenüber gibt es keine Romantik; Annäherungen lehnst du freundlich ab."
+        val any = Catalog.of(Category.ROMANCE).any { it.key != "romantik.figur" && s.value(it.key) != null }
         if (!any) return null
         if (style == "keine") return "Du bist nicht an Romantik interessiert; Annäherungen lehnst du freundlich ab."
         if (!ctx.romanceAllowed) {

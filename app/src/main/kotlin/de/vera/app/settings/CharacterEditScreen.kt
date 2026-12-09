@@ -275,9 +275,13 @@ fun CharacterEditScreen(
                         val n = countOf(a)
                         val status = when (a) {
                             Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) "eigene Stimme" else "wie alle Figuren"
-                            Area.NOTIFY -> "gilt für alle Figuren (je Figur kommt)"
+                            Area.NOTIFY -> when {
+                                settings.single("melden.aktiv") == "aus" -> "aus für diese Figur"
+                                !container.proactive.settings.value.enabled -> "aus für alle"
+                                else -> "an"
+                            }
                             Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
-                            Area.ROMANCE -> if (!romanceAllowed) "aus: global ausgeschaltet" else if (n == 0) "Standard" else "eingerichtet · $n"
+                            Area.ROMANCE -> if (!romanceAllowed) "aus: für alle ausgeschaltet" else if (settings.single("romantik.figur") == "aus") "aus für diese Figur" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
@@ -432,11 +436,22 @@ fun CharacterEditScreen(
             }
             Area.NOTIFY -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Im Moment gilt die Einstellung für alle Figuren; es meldet sich die zuletzt gewählte. Je Figur kommt in einem späteren Schritt.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(onClick = onOpenNotify) { Text("Benachrichtigungen für alle") }
+                val globalNotify = container.proactive.settings.collectAsState().value
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Für alle Figuren", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (!globalNotify.enabled) "Aus. Solange das aus ist, meldet sich keine Figur."
+                            else listOfNotNull(
+                                "morgens um ${globalNotify.morningHour} Uhr".takeIf { globalNotify.morning },
+                                "abends um ${globalNotify.eveningHour} Uhr".takeIf { globalNotify.evening },
+                            ).joinToString(" und ").ifBlank { "an, aber keine Zeit gewählt" },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = onOpenNotify) { Text("Ändern") }
+                    }
+                }
+                Categories(area)
             }
             Area.DATA -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)

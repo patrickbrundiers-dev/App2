@@ -75,6 +75,18 @@ class Proactive(private val context: Context) {
             .putString("character_name", characterName).apply()
     }
 
+    /**
+     * Welche Figur sich meldet und in welchen Zeitfenstern sie darf (Charakter-Zentrale 3.0). Wird beim Vorbereiten
+     * gesetzt, auch wenn kein Text vorbereitet werden kann; [fire] hält sich daran.
+     */
+    fun setFigure(characterId: String, characterName: String, slots: Set<String>) {
+        prefs.edit().putString("character_id", characterId).putString("character_name", characterName)
+            .putString("figure_slots", slots.joinToString(",")).apply()
+    }
+
+    private fun figureAllows(slot: String): Boolean =
+        prefs.getString("figure_slots", null)?.let { slot in it.split(',') } ?: true
+
     fun clearPrepared() { prefs.edit().remove("text").remove("slot").apply() }
 
     fun schedule() {
@@ -96,6 +108,7 @@ class Proactive(private val context: Context) {
         if (System.currentTimeMillis() - lastChat < 3 * 60 * 60 * 1000L) { schedule(); return }
         val hour = LocalTime.now().hour
         val slot = if (hour < 14) "morgen" else "abend"
+        if (!figureAllows(slot)) { clearPrepared(); schedule(); return }
         val name = prefs.getString("character_name", null) ?: "VERA"
         val prepared = prefs.getString("text", null)?.takeIf { prefs.getString("slot", null) == slot }
         val text = prepared ?: fallback(slot, LocalDate.now())

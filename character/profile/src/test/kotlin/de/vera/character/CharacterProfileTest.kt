@@ -257,3 +257,25 @@ class FigureSwitchesTest {
         assertTrue(ProfileCompiler.explain(s, Category.MEMORY_SWITCHES).isEmpty())
     }
 }
+
+class FigureRomanceNotifyTest {
+    @Test fun `Romantik aus fuer die Figur lehnt ab, auch wenn global erlaubt`() {
+        val s = CharacterSettings().with("romantik.figur", "aus").with("romantik.flirt", "deutlich")
+        assertTrue(!FigureSwitches.romance(s))
+        val text = ProfileCompiler.compile(s, ProfileCompiler.Context(romanceAllowed = true)).lines.joinToString(" ")
+        assertTrue("keine Romantik" in text && "flirtest" !in text, text)
+    }
+
+    @Test fun `Romantik erlaubt allein erzeugt keine Zeile`() {
+        val s = CharacterSettings().with("romantik.figur", "an")
+        assertTrue(FigureSwitches.romance(s))
+        assertTrue(ProfileCompiler.explain(s, Category.ROMANCE, ProfileCompiler.Context(romanceAllowed = true)).isEmpty())
+    }
+
+    @Test fun `Melden je Figur und Zeitfenster`() {
+        assertTrue(FigureSwitches.notify(CharacterSettings(), "morgen"))
+        val abends = CharacterSettings().with("melden.zeit", "abend")
+        assertTrue(!FigureSwitches.notify(abends, "morgen") && FigureSwitches.notify(abends, "abend"))
+        assertTrue(!FigureSwitches.notify(CharacterSettings().with("melden.aktiv", "aus"), "abend"))
+    }
+}
