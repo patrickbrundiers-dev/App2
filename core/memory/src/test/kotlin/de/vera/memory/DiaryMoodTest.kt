@@ -59,4 +59,12 @@ class DiaryMoodTest {
         assertEquals(99L, back.until)
         assertEquals(DayMood.CALM, m.get(nele).mood)
     }
+
+    @Test fun residenceQuestionFindsResidence() {
+        // Gerätetest 2026-12-09 (restart_persist): „Wo wohne ich?“ fand „wohnt in Köln“ nicht (wohne* ≠ wohnt).
+        val mem = MemoryRepository(db, clock = { now++ })
+        FactExtractor.extract(vera, "Ich heiße Patrick und wohne in Köln.").candidates.forEach { mem.propose(it) }
+        val r = mem.retrieve(MemoryRepository.RetrievalQuery(vera, "Wo wohne ich?")).map { it.item.content }
+        assertTrue(r.any { "Köln" in it }, r.toString())
+    }
 }

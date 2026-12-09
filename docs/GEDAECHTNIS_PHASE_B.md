@@ -52,3 +52,10 @@ Stand: 2026-12-08 (Nacht) · Grundlage: `docs/GEDAECHTNIS_PHASE_A.md` (freigegeb
 3. **Gedächtnis im Gespräch:** „Ich heiße …“, „Mein Lieblingsessen ist …“ schreiben → unter der Nachricht muss „Gemerkt: …“ stehen. App beenden, neu starten, fragen „Wie heiße ich?“ und „Was esse ich am liebsten?“.
 4. **Zweiter Charakter:** anlegen, Bild wählen, dieselbe Frage stellen → darf nichts vom ersten wissen.
 5. **Sicherung mit Passwort** erstellen und auf demselben Gerät einspielen → Chats und Gedächtnis müssen danach lesbar sein.
+
+## Gerätelauf 2026-12-09 (OPPO PMA110, SM8850, Android 17, Build 71)
+- 30 von 31 Schritten bestanden. SQLCipher 4.21.0 mit FTS5, StrongBox-Schlüssel, WAL, secure_delete, kein Klartext auf der Platte, falscher Schlüssel abgelehnt.
+- Suche: 2.000 Einträge Median 0,15 ms (p95 0,29 ms); 20.000 Einträge Median 3,8 ms (p95 16,6 ms). Ziel < 200 ms weit unterschritten.
+- Öffnen mit Rohschlüssel 8,6 ms (mit Passwort-Ableitung wären es 571 ms).
+- Schema v4 migriert, BM-L (intime Erinnerungen getrennt, Widerruf löscht alles), Charaktere getrennt: bestanden.
+- **Nicht bestanden: `restart_persist`.** Die Daten überleben den Neustart (Name gefunden), aber „Wo wohne ich?“ fand „wohnt in Köln“ nicht: „wohne“ (5 Zeichen) wurde nicht auf „wohn“ gekürzt. Behoben in `TextNormalizer.stem` (ab 5 Zeichen), Test `residenceQuestionFindsResidence`.

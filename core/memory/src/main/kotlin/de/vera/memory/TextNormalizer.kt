@@ -34,7 +34,7 @@ object TextNormalizer {
      * Nur bei längeren Wörtern und nie kürzer als 4 Zeichen, damit die Suche nicht beliebig wird.
      */
     internal fun stem(word: String): String {
-        if (word.length < 6) return word
+        if (word.length < 5) return word
         val e = ENDINGS.firstOrNull { word.endsWith(it) && word.length - it.length >= 4 } ?: return word
         return word.dropLast(e.length)
     }
