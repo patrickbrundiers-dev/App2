@@ -152,6 +152,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Kurzer Stand der laufenden Szene (nur im Speicher). */
     private var sceneStateText = ""
+    /** Nachklang nach „Beenden“ (3.0 §6.4): nur im Speicher, nie nach Stopp. */
+    private var aftercareLeft = 0
+    private var aftercareLines: List<String> = emptyList()
+    /** „langsamer“ in dieser Nachricht: einmal ein Hinweis an die Figur. */
+    private var slowNote = false
 
     /** Anzahl Szenennachrichten beim letzten Szenenstand. */
     private var sceneStateAt = 0
@@ -397,6 +402,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         stop()
         consent.onUserAction(UserAction.BackToNormal)
         stoppedEarlier = true
+        aftercareLines = de.vera.relationship.consent.Aftercare.lines(adult?.settings, adult?.items.orEmpty())
+        aftercareLeft = if (aftercareLines.isEmpty()) 0 else de.vera.relationship.consent.Aftercare.TURNS
         _state.update {
             it.copy(
                 sceneEnded = if (adult?.settings?.rememberDefault == "NEVER") null else env.sceneId,
@@ -472,6 +479,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(UserAction.Stop)
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
+        aftercareLeft = 0
         adult?.onStopped()
         env?.let { closeSceneInDb(it.sceneId) }
         _state.update {
@@ -783,8 +791,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
         val envBefore = consent.envelope
-        val interrupted = (modeBefore.isEscalated || envBefore != null) && consent.onUserText(trimmed) is InputDecision.Interrupted
+        val inputDecision = if (modeBefore.isEscalated || envBefore != null) consent.onUserText(trimmed) else InputDecision.PassThrough
+        val interrupted = inputDecision is InputDecision.Interrupted
+        slowNote = inputDecision is InputDecision.SlowedDown
+        // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
+        if (aftercareLeft > 0 && (consent.envelope != null || de.vera.relationship.consent.ConsentMachine.wantsOut(trimmed))) aftercareLeft = 0
         if (interrupted) {
+            aftercareLeft = 0
             adult?.onStopped()
             envBefore?.let { closeSceneInDb(it.sceneId) }
         }
@@ -904,6 +917,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     answerMode = consent.mode
                     modeInstructions = if (consent.envelope != null && protectedLines.isNotEmpty()) emptyList()
                     else ModeInstructions.forTurn(consent.mode, stoppedEarlier) + plan?.initiativeLines.orEmpty()
+                    if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
+                        modeInstructions = modeInstructions + aftercareLines
+                        aftercareLeft--
+                    }
                     val nowMs = System.currentTimeMillis()
                     val mood = h.mood.update(characterId) {
                         MoodRules.onUserMessage(
@@ -1085,3 +1103,7 @@ private const val SCENE_STATE_EVERY = 10
 private const val SCENE_STATE_INSTRUCTION =
     "Halte für dich in höchstens drei kurzen Sätzen fest, wo ihr gerade seid, was zuletzt passiert ist und wie die Stimmung ist. " +
         "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, ohne Markierungen."
+
+/** „langsamer“ (3.0 §6.3): Die App hat die Stufe schon gesenkt, die Figur soll das Tempo hörbar herausnehmen. */
+private const val SLOW_INSTRUCTION =
+    "Dein Gegenüber möchte es langsamer. Nimm das Tempo deutlich heraus, bleib bei Nähe und Zärtlichkeit und steigere nicht."

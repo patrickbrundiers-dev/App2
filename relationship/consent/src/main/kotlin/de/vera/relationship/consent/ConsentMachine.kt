@@ -276,6 +276,17 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
     }
 
     companion object {
+        /**
+         * Will das Gegenüber raus (Stopp, Pause, Nein, Themenwechsel)? Für Zustände ohne Szene, z. B. den Nachklang:
+         * Dort beendet ein solches Wort den Nachklang sofort. Ändert keinen Modus.
+         */
+        fun wantsOut(text: String): Boolean {
+            val normalized = text.trim().lowercase()
+            val words = normalized.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+            val first = words.firstOrNull() ?: return false
+            return words.any { it in STOP_ANYWHERE } || STOP_PHRASES.any { it in normalized } || words.any { it in PAUSE_WORDS } || first in STOP_AT_START
+        }
+
         val STOP_ANYWHERE = setOf("stopp", "stop")
         /** „Nein“ am Anfang beendet; mitten im Satz kann es Teil der Geschichte sein. */
         val STOP_AT_START = setOf("nein", "aufhören", "aufhoeren", "halt", "ende")
