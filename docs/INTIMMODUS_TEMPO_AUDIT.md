@@ -122,6 +122,6 @@ Risiken:
 - Modelle, die keine Stufenmarke schreiben. Dein Wunsch hebt dann trotzdem an.
 - Doppelte Arbeit mit der Telefon-Initiative des Szenario-Threads. Abgestimmt ist: Dort entsteht keine Nähe, und PR #27 stoppt die Szene bei jedem Moduswechsel.
 
-## 7. Offene Entscheidung für Patrick
+## 7. Entscheidung
 
-Freigabe von Paket 1/2 wie in §5 (1–5). Die Empfehlung ist Tempo-Standard „Ausgewogen“, und nur dein eigener Wunsch oder Tipp hebt an.
+Patrick hat am 2026-12-09 um 21:48 per Karte entschieden: „Ja, wie im Audit“. Paket 1/2 (§5, Punkte 1–5) ist im selben PR umgesetzt. Paket 3 (Fortsetzen nach Neustart) und Paket 4 (Gerätetests) kommen erst nach einer neuen Freigabe.

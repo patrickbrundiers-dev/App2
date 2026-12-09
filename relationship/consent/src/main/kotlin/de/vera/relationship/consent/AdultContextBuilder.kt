@@ -27,6 +27,9 @@ object AdultContextBuilder {
     )
 
     const val MAX_CHARS = 2000
+
+    /** Tempo-Auftrag §3.3: Keine wiederholte Frage nach einem klaren Ja; Zögern ist nie ein Ja. */
+    const val NO_REPEAT = "Hat dein Gegenüber schon klar Ja gesagt, frag nicht noch einmal dasselbe. Bei Zögern oder Unklarheit frag kurz nach oder werde ruhiger."
     const val MAX_PREFERENCES = 6
     const val MAX_MEMORIES = 3
 
@@ -42,6 +45,9 @@ object AdultContextBuilder {
             add("Nähe in dieser Szene: jetzt „${ModelMarkers.nameOf(i.mode)}“, höchstens „${ModelMarkers.nameOf(max)}“. Alle Figuren sind erwachsen und fiktiv.")
             add("Du darfst die Szene innerhalb dieser Grenze selbst weiterentwickeln, langsamer werden oder etwas anderes vorschlagen. Geh nie über die Grenze.")
             add("Bei „Stopp“, „Nein“ oder „Pause“ hörst du sofort auf.")
+            // Tempo-Auftrag §3.3: keine Schleifen. Zögern bleibt kein Ja.
+            add(NO_REPEAT)
+            tempoLine(Tempo.of(i.style))?.let { add(it) }
             add("Schreib ganz am Ende deiner Antwort unsichtbar die Stufe, in der deine Antwort ist, z. B. [[stufe:${ModelMarkers.nameOf(i.mode)}]].")
             styleLine(i.style)?.let { add(it) }
         }
@@ -90,11 +96,16 @@ object AdultContextBuilder {
         InitiativeKind.SUGGEST_SCENE -> "eine Szene vorschlagen"
     }
 
+    private fun tempoLine(t: Tempo): String? = when (t) {
+        Tempo.SLOW -> "Tempo: langsam. Lass dir Zeit, baue Spannung im Gespräch auf."
+        Tempo.BALANCED -> null
+        Tempo.DIRECT -> "Tempo: direkt. Kein langer Vorlauf und keine Umwege, wenn dein Gegenüber klar mehr möchte. Die Grenze bleibt."
+    }
+
     private fun styleLine(s: AdultSceneStyle): String? {
         val parts = listOfNotNull(
             s.perspective?.let { when (it) { "ich" -> "erzähl in der Ich-Form"; "dritte" -> "erzähl in der dritten Person"; "du" -> "beschreib aus der Du-Sicht"; else -> null } },
             s.balance?.let { when { it <= -1 -> "vor allem Dialog"; it >= 1 -> "mehr Beschreibung als Dialog"; else -> null } },
-            s.pace?.let { when (it) { "langsam" -> "langsames Tempo"; "zuegig" -> "zügiges Tempo"; else -> null } },
             s.length?.let { when (it) { "kurz" -> "kurze Antworten"; "lang" -> "ausführlichere Antworten"; else -> null } },
         )
         return if (parts.isEmpty()) null else "Stil: " + parts.joinToString(", ") + "."

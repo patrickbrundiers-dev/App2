@@ -388,12 +388,24 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sceneStateText = ""
         sceneStateAt = 0
         stoppedEarlier = false
-        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Nähe an, höchstens „${ModelMarkers.nameOf(cap)}“. „Stopp“ wirkt immer sofort.") }
+        val why = ceilingReason(cap, a.settings?.maxMode)
+        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Nähe an, höchstens „${ModelMarkers.nameOf(cap)}“" + (why?.let { w -> " ($w)" } ?: "") + ". „Stopp“ wirkt immer sofort.") }
         refreshAdultState()
         container.appScope.launch {
             runCatching { database.use { it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting) } }
         }
         return true
+    }
+
+    /** Warum die Grenze unter der Profil-Grenze liegt (Tempo-Auftrag R6/R7). Nur zur Anzeige, ändert nichts. */
+    private fun ceilingReason(cap: IntimacyMode, figureMax: IntimacyMode?): String? {
+        if (figureMax == null || cap.rank >= figureMax.rank) return null
+        return when {
+            figureMax.isAdult && !container.adultLock.isOpen() -> "18+ ist gesperrt, Fingerabdruck entsperrt"
+            figureMax.isAdult && !(global().adultIntimateEnabled && global().adultOnlyAcknowledged) -> "18+ ist in den Nähe-Einstellungen aus"
+            maxOffer.rank < figureMax.rank -> "mehr passt gerade nicht zu eurer Beziehung"
+            else -> null
+        }
     }
 
     /** Vorschlag der Figur ablehnen: in diesem Gespräch kein neuer Vorschlag. */
@@ -814,6 +826,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         container.proactive.noteUserMessage()
         // „Ja im Gespräch“: Die Figur hat gerade Nähe vorgeschlagen und du sagst klar Ja. Nur deine Worte zählen.
         if (consent.envelope == null && s.sceneSuggested && de.vera.relationship.consent.ConsentPhrases.isClearYes(trimmed)) startNearness()
+        // Tempo-Auftrag §3.2: Dein eigener, eindeutiger Wunsch startet wie der Knopf „Mehr Nähe“ (alle Prüfungen gelten).
+        // Nicht bei Tempo „Langsam“ und nie aus Worten der Figur.
+        else if (consent.envelope == null && adult?.enabled == true && adult?.tempo?.userWishCounts == true &&
+            de.vera.relationship.consent.ConsentPhrases.wantsToStart(trimmed)
+        ) startNearness()
         // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
         val modeBefore = consent.mode
         val envBefore = consent.envelope
@@ -857,6 +874,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
                 null -> Unit
             }
+            // Tempo-Auftrag §3.2: In der laufenden Szene hebt dein klarer Wunsch nach „mehr“ eine Stufe an, nie über die Grenze.
+            if (envBefore != null && consent.envelope != null && !slowNote && adult?.tempo?.userWishCounts == true &&
+                de.vera.relationship.consent.ConsentPhrases.wantsMore(trimmed)
+            ) consent.onUserWantsMore()
         }
         val mode = consent.mode
         val env = consent.envelope
@@ -1033,7 +1054,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                     stoppedEarlier = true
                                     _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
                                 }
-                                if (post.suggestsScene) _state.update { it.copy(sceneSuggested = true) }
+                                // Fragt die Figur ohne Marke nach mehr Nähe, gibt es die Ja-Chips trotzdem (Tempo-Auftrag R4). Gestartet wird nur mit deinem Ja.
+                                val asksWithoutMarker = initiativeOffered && consent.envelope == null && post.text.trimEnd().endsWith("?") &&
+                                    adult?.settings?.initiativeKinds.orEmpty().any {
+                                        it == de.vera.relationship.consent.InitiativeKind.SUGGEST_SCENE || it == de.vera.relationship.consent.InitiativeKind.SUGGEST_ROMANCE
+                                    }
+                                if (post.suggestsScene || asksWithoutMarker) _state.update { it.copy(sceneSuggested = true) }
                                 // Dazulernen (C7): nur in der laufenden Szene, nur mit Beleg aus deiner Nachricht, Grenzen nie.
                                 val sc = consent.envelope?.sceneId
                                 val learner = adult

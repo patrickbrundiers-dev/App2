@@ -4,6 +4,7 @@ import de.vera.core.model.CharacterId
 import de.vera.relationship.consent.AdultCharacterSettings
 import de.vera.relationship.consent.AdultContextBuilder
 import de.vera.relationship.consent.AdultExpressionCompiler
+import de.vera.relationship.consent.Tempo
 import de.vera.relationship.consent.AdultItem
 import de.vera.relationship.consent.AdultPolicy
 import de.vera.relationship.consent.AgeGuard
@@ -40,7 +41,13 @@ class AdultSession(
     var items: List<AdultItem> = items
         private set
 
-    private val budget = InitiativeBudget(settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF)
+    /** Tempo dieser Figur (Tempo-Auftrag §3.1). Nur Ablauf, nie Zustimmung. */
+    val tempo: Tempo = Tempo.of(settings?.sceneStyle)
+
+    private val budget = InitiativeBudget(
+        settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF,
+        if (tempo == Tempo.DIRECT) InitiativeBudget.MIN_MESSAGES_DIRECT else InitiativeBudget.MIN_MESSAGES,
+    )
     private var suggestionOpenFor = -1
 
     /** Szene hatte einen Altersschutz-Treffer: kein Lernen, keine Erinnerung. */

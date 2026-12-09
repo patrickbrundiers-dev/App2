@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Intimmodus: Tempo und schnellerer Einstieg
+- Neu je Figur unter Szenenverhalten: Tempo Langsam, Ausgewogen (Standard) oder Direkt. Das Tempo ist nie eine Zustimmung und ändert keine Grenze.
+- Bei Ausgewogen und Direkt zählt dein eigener klarer Wunsch: „Komm näher“ oder „mehr Nähe“ startet wie der Knopf, in einer Szene hebt „ich möchte mehr“ eine Stufe an. Zögern, „vielleicht“, „aber“, Nein und Stopp zählen nie.
+- Fragt die Figur nach mehr Nähe, erscheinen „Ja ♥ / Lieber nicht“ auch dann, wenn das Modell die Frage nicht markiert hat.
+- Die Figur fragt nach deinem Ja nicht noch einmal dasselbe. Bei Direkt darf sie früher fragen, nur wenn Initiative an ist.
+- Der Hinweis beim Start sagt, warum die Grenze niedriger ist (Fingerabdruck, Einstellungen oder Beziehung).
+
 ### 2026-12-09 – Szenario 1.1, Paket 2b: mehr Emojis und innere Gedanken
 - Emojis: neue Stufe „lebhaft“ (vielfältig, auch mehrere, keine Ketten). Ohne Einstellung gilt jetzt „ausgewogen“ (gern zwei oder drei, nicht in jeder Nachricht) statt „höchstens eins“. Mehr als drei Emojis hintereinander kürzt die App auf drei.
 - Innere Gedanken `((…))` in allen Gesprächsarten, nicht mehr nur im Rollenspiel. Einstellung „Innere Gedanken“: aus / gelegentlich (Standard) / häufiger. Anzeige auf eigener Zeile mit 💭.
