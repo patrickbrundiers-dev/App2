@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Intimmodus: Szene nach Neustart fortsetzen
+- Lief beim Schließen der App eine Szene, die nicht gestoppt oder beendet war, erscheint im selben Gespräch 24 Stunden lang „Szene fortsetzen“. Erst dein Tipp startet sie neu, auf „romantisch“ und mit allen Prüfungen. Die Grenze ist höchstens die alte. Schreibst du stattdessen einfach weiter, bleibt die Szene beendet.
+- Nach „Beenden“ oder „Stopp“ gibt es nie ein Fortsetzen.
+- Neuer Opt-in-Modelltest BM-K4: keine doppelte Frage nach einem Ja.
+
 ### 2026-12-09 – Szenario 1.0, Paket 3: ausgewogene Eigeninitiative im Handy-Chat
 - Figuren bringen ab und zu von sich aus etwas ein: ein eigenes Thema, eine Idee für ein erfundenes gemeinsames Erlebnis (Café, Spaziergang, Filmabend …) oder eine Erinnerung an ein pausiertes Treffen. Höchstens eins je Antwort, gesteuert über die vorhandenen Werte „Eigene Vorschläge“, „Bringt eigene Themen ein“ und „Gesprächsinitiative“.
 - Grenzen im Code: höchstens ein Treffen-Vorschlag am Tag und je 20 Nachrichten, dieselbe Idee frühestens nach 7 Tagen, nach einem Nein 3 Tage Pause. Keine Initiative bei ernsten Themen, gedrückter Stimmung, Fragen, in Treffen, Rollenspiel oder Nähe-Szenen.

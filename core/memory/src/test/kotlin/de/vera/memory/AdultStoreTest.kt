@@ -122,6 +122,22 @@ class AdultStoreTest {
         db.close()
     }
 
+    @Test fun reopenAfterRestartStartsRomanticAndNeverRaisesCeiling() {
+        val (db, chat, store) = setup()
+        val conv = chat.newConversation(a, "ROLEPLAY").conversationId
+        store.startScene(a, "s1", conv, IntimacyMode.SENSUAL, IntimacyMode.ROMANTIC, adults, "Hütte")
+        store.updateScene("s1", "ACTIVE", IntimacyMode.SENSUAL)
+        store.endScene("s1", null)
+        store.reopenScene("s1", IntimacyMode.ROMANTIC)
+        val s = store.scene("s1")!!
+        assertEquals("ACTIVE", s.status); assertEquals(IntimacyMode.ROMANTIC, s.lastMode); assertEquals(IntimacyMode.ROMANTIC, s.ceiling)
+        assertEquals(null, s.endedAt)
+        // Nur beendete Szenen lassen sich wieder öffnen; eine laufende bleibt unverändert.
+        store.reopenScene("s1", IntimacyMode.ADULT_INTIMATE_TEXT)
+        assertEquals(IntimacyMode.ROMANTIC, store.scene("s1")!!.ceiling)
+        db.close()
+    }
+
     @Test fun rememberedSceneIsSearchableOnlyForThatCharacterAndNotInGeneralMemory() {
         val (db, chat, store) = setup()
         store.startScene(a, "s1", chat.newConversation(a, "ROLEPLAY").conversationId, IntimacyMode.SENSUAL, IntimacyMode.ROMANTIC, adults, "")

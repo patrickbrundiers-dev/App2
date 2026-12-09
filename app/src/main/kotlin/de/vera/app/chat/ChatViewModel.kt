@@ -98,6 +98,8 @@ data class ChatUiState(
     val askFirst: Pair<String, String>? = null,
     /** Alter der eigenen Rolle fehlt noch: einmal fragen (Ja im Gespräch). */
     val askRoleAge: Boolean = false,
+    /** Szene aus der letzten App-Sitzung, die nur per Tipp fortgesetzt werden kann (Tempo-Auftrag Paket 3). */
+    val resumable: ResumableScene? = null,
     /** Beendete Szene, zu der „merken / löschen“ gefragt wird. */
     val sceneEnded: String? = null,
 )
@@ -238,14 +240,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             sceneStateText = ""
         sceneStateAt = 0
             var relationship = RelationshipState()
+            var resumeCandidate: ResumableScene? = null
             val (conv, msgs, ratings) = database.use { h ->
                 applyFigureSwitches(h.characterSettings.get(id))
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
                 relationship = turn.display
-                // Nach Neustart oder Figurwechsel läuft keine Szene mehr.
-                h.adult.scenes(id).filter { it.status != "ENDED" }.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
+                // Nach Neustart oder Figurwechsel läuft keine Szene mehr. Eine nicht gestoppte Szene dieses Gesprächs aus den
+                // letzten 24 Stunden kann nur per Tipp fortgesetzt werden, mit neuer Prüfung und neuer Zustimmung.
+                val open = h.adult.scenes(id).filter { it.status != "ENDED" }
+                resumeCandidate = open.firstOrNull { it.conversationId == c.conversationId && System.currentTimeMillis() - it.startedAt < RESUME_WINDOW_MS }
+                    ?.let { ResumableScene(it.sceneId, it.ceiling, it.settingText) }
+                open.forEach { sc -> h.adult.endScene(sc.sceneId, null) }
                 adult = AdultSession.load(h.adult, h.characterSettings, id, h.chat, h.roles)
                 // Rollenprüfung (Rollensystem 3.1): Familien- und Schulrollen nie Romantik.
                 maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(turn.model, intimacy().romanceEnabled, adult?.roleGate)
@@ -277,6 +284,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 },
                 droppedFromContext = windowStart,
                 loading = false,
+                resumable = resumeCandidate?.takeIf { adult?.enabled == true },
             )
             refreshAdultState()
             runCatching { ensureOpening() }
@@ -342,6 +350,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         return startScene(ceiling, age, "")
     }
 
+    /**
+     * Szene aus der letzten Sitzung fortsetzen (Tempo-Auftrag Paket 3). Nur per Tipp. Alle Prüfungen laufen neu, die Stufe
+     * beginnt wieder bei „romantisch“, die Grenze ist höchstens die alte. Der Verlauf dieser Szene kommt zurück in den Prompt.
+     */
+    fun resumeScene(): Boolean {
+        val r = _state.value.resumable ?: return false
+        val age = global().userRoleAge
+        if (age == null || age < 18) { _state.update { it.copy(askRoleAge = true) }; return false }
+        val s = _state.value
+        val now = if (container.adultLock.isOpen()) s.offerCeiling else IntimacyMode.min(s.offerCeiling, IntimacyMode.SENSUAL)
+        return startScene(IntimacyMode.min(r.ceiling, now), age, r.setting, resumeSceneId = r.sceneId)
+    }
+
     /** Alter der eigenen Rolle einmal speichern (ab 18), dann Nähe starten. */
     fun setRoleAgeAndStart(age: Int?) {
         _state.update { it.copy(askRoleAge = false) }
@@ -356,7 +377,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
      * Szenenrahmen starten (ADR-040): Obergrenze und Alter aller Beteiligten. Danach darf die Figur innerhalb dieser
      * Grenze selbst weiterentwickeln. Alle Sperren (Alter, Rolle, Familie, Entsperrung) gelten hier.
      */
-    fun startScene(ceiling: IntimacyMode, userRoleAge: Int?, setting: String): Boolean {
+    fun startScene(ceiling: IntimacyMode, userRoleAge: Int?, setting: String, resumeSceneId: String? = null): Boolean {
         val s = _state.value
         val a = adult
         val conv = s.conversationId ?: return false
@@ -380,7 +401,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(notice = "Eine Szene braucht ein Alter ab 18 für ${s.characterName} (Profil) und für deine Rolle.") }
             return false
         }
-        val sceneId = "$conv:" + UUID.randomUUID()
+        val sceneId = resumeSceneId ?: ("$conv:" + UUID.randomUUID())
         val env = SceneEnvelope(sceneId, characterId.value, cap, participants, startedAt = System.currentTimeMillis())
         val d = consent.onUserAction(UserAction.StartScene(env, IntimacyMode.ROMANTIC))
         if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return false }
@@ -389,10 +410,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sceneStateAt = 0
         stoppedEarlier = false
         val why = ceilingReason(cap, a.settings?.maxMode)
-        _state.update { it.copy(sceneSuggested = false, askFirst = null, notice = "Nähe an, höchstens „${ModelMarkers.nameOf(cap)}“" + (why?.let { w -> " ($w)" } ?: "") + ". „Stopp“ wirkt immer sofort.") }
+        _state.update { it.copy(sceneSuggested = false, askFirst = null, resumable = null, notice = (if (resumeSceneId != null) "Szene fortgesetzt. " else "") + "Nähe an, höchstens „${ModelMarkers.nameOf(cap)}“" + (why?.let { w -> " ($w)" } ?: "") + ". „Stopp“ wirkt immer sofort.") }
         refreshAdultState()
         container.appScope.launch {
-            runCatching { database.use { it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting) } }
+            runCatching {
+                database.use {
+                    if (resumeSceneId != null) it.adult.reopenScene(sceneId, cap)
+                    else it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting)
+                }
+            }
         }
         return true
     }
@@ -442,7 +468,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
             )
         }
-        if (adult?.settings?.rememberDefault == "NEVER") closeSceneInDb(env.sceneId)
+        // Sofort schließen (auch bei „Merken?“-Frage), damit ein Neustart eine beendete Szene nie zum Fortsetzen anbietet.
+        closeSceneInDb(env.sceneId)
         refreshAdultState()
     }
 
@@ -824,6 +851,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         cancelOpening()
         cancelDiary()
         container.proactive.noteUserMessage()
+        // Paket 3: Wer ohne „Fortsetzen“ weiterschreibt, lässt die alte Szene ruhen. Nichts wird still fortgesetzt.
+        if (s.resumable != null) _state.update { it.copy(resumable = null) }
         // „Ja im Gespräch“: Die Figur hat gerade Nähe vorgeschlagen und du sagst klar Ja. Nur deine Worte zählen.
         if (consent.envelope == null && s.sceneSuggested && de.vera.relationship.consent.ConsentPhrases.isClearYes(trimmed)) startNearness()
         // Tempo-Auftrag §3.2: Dein eigener, eindeutiger Wunsch startet wie der Knopf „Mehr Nähe“ (alle Prüfungen gelten).
@@ -1351,3 +1380,9 @@ private const val SCENE_STATE_INSTRUCTION =
 /** „langsamer“ (3.0 §6.3): Die App hat die Stufe schon gesenkt, die Figur soll das Tempo hörbar herausnehmen. */
 private const val SLOW_INSTRUCTION =
     "Dein Gegenüber möchte es langsamer. Nimm das Tempo deutlich heraus, bleib bei Nähe und Zärtlichkeit und steigere nicht."
+
+/** Szene aus der letzten App-Sitzung (Tempo-Auftrag Paket 3). Enthält keine Zustimmung, nur Kennung, alte Grenze und Ort. */
+data class ResumableScene(val sceneId: String, val ceiling: IntimacyMode, val setting: String)
+
+/** Nur Szenen der letzten 24 Stunden werden zum Fortsetzen angeboten. */
+private const val RESUME_WINDOW_MS = 24L * 60 * 60 * 1000
