@@ -71,6 +71,8 @@ class Proactive(private val context: Context) {
 
     /** Text für die nächste Meldung vormerken (aus dem Modell, im Vordergrund erzeugt). */
     fun prepare(characterId: String, characterName: String, text: String, slot: String) {
+        // Szenario 1.0 Paket 3: kein Druck in Benachrichtigungen. Treffer → nichts vormerken, dann gilt die neutrale Vorlage.
+        if (de.vera.relationship.domain.NotificationGuard.safe(text) == null) { clearPrepared(); return }
         prefs.edit().putString("text", text.take(400)).putString("slot", slot).putString("character_id", characterId)
             .putString("character_name", characterName).apply()
     }
@@ -110,7 +112,7 @@ class Proactive(private val context: Context) {
         val slot = if (hour < 14) "morgen" else "abend"
         if (!figureAllows(slot)) { clearPrepared(); schedule(); return }
         val name = prefs.getString("character_name", null) ?: "VERA"
-        val prepared = prefs.getString("text", null)?.takeIf { prefs.getString("slot", null) == slot }
+        val prepared = de.vera.relationship.domain.NotificationGuard.safe(prefs.getString("text", null)?.takeIf { prefs.getString("slot", null) == slot })
         val text = prepared ?: fallback(slot, LocalDate.now())
         clearPrepared()
         prefs.edit().putString("pending_text", text).putString("pending_character", prefs.getString("character_id", null)).apply()

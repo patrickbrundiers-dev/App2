@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Szenario 1.0, Paket 3: ausgewogene Eigeninitiative im Handy-Chat
+- Figuren bringen ab und zu von sich aus etwas ein: ein eigenes Thema, eine Idee für ein erfundenes gemeinsames Erlebnis (Café, Spaziergang, Filmabend …) oder eine Erinnerung an ein pausiertes Treffen. Höchstens eins je Antwort, gesteuert über die vorhandenen Werte „Eigene Vorschläge“, „Bringt eigene Themen ein“ und „Gesprächsinitiative“.
+- Grenzen im Code: höchstens ein Treffen-Vorschlag am Tag und je 20 Nachrichten, dieselbe Idee frühestens nach 7 Tagen, nach einem Nein 3 Tage Pause. Keine Initiative bei ernsten Themen, gedrückter Stimmung, Fragen, in Treffen, Rollenspiel oder Nähe-Szenen.
+- Vorschläge sind immer als ausgedachte Szene gerahmt, nie als echtes Treffen; ohne Romantik-Freigabe freundschaftlich.
+- Benachrichtigungen mit Druck oder Schuldgefühlen werden zur Laufzeit verworfen, dann gilt die neutrale Vorlage.
+
 ### 2026-12-09 – Intimmodus: Tempo und schnellerer Einstieg
 - Neu je Figur unter Szenenverhalten: Tempo Langsam, Ausgewogen (Standard) oder Direkt. Das Tempo ist nie eine Zustimmung und ändert keine Grenze.
 - Bei Ausgewogen und Direkt zählt dein eigener klarer Wunsch: „Komm näher“ oder „mehr Nähe“ startet wie der Knopf, in einer Szene hebt „ich möchte mehr“ eine Stufe an. Zögern, „vielleicht“, „aber“, Nein und Stopp zählen nie.
