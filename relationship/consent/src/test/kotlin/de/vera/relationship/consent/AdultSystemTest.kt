@@ -298,3 +298,46 @@ class AdultSystemTest {
         assertTrue(r.none { it.characterId == "c2" }, "andere Figur bleibt unberührt")
     }
 }
+
+/** Prompt-Block und Verlaufsfilter (Phase B §5.2, §5.3). */
+class AdultContextTest {
+    private val adults = SceneParticipants(mapOf("Figur" to 29, "Ich" to 35))
+    private val env = SceneEnvelope("s1", "c1", IntimacyMode.EROTIC_ADULT, adults)
+    private val allowed = AdultPolicy.Result.Allowed(IntimacyMode.EROTIC_ADULT, emptyList())
+    private val boundaries = BoundaryChecker(listOf("Gewitter"), listOf(AdultItem("k", "c1", AdultItemKind.HARD_LIMIT, "thema", "Keller")))
+
+    private fun input(policy: AdultPolicy.Result = allowed, mode: IntimacyMode = IntimacyMode.SENSUAL, memories: List<String> = emptyList()) =
+        AdultContextBuilder.Input(policy, mode, listOf("Ausdruck."), boundaries,
+            listOf(AdultItem("p", "c1", AdultItemKind.LIKE, "atmosphaere", "Kerzenlicht")), "Hütte am See", "", adults, memories)
+
+    @Test fun emptyWhenNotAllowedOrNotEscalated() {
+        assertTrue(AdultContextBuilder.build(input(policy = AdultPolicy.Result.OnlyNormal(AdultPolicy.Reason.NO_SCENE))).isEmpty())
+        assertTrue(AdultContextBuilder.build(input(policy = AdultPolicy.Result.Stop(AdultPolicy.Reason.AGE_GUARD))).isEmpty())
+        assertTrue(AdultContextBuilder.build(input(mode = IntimacyMode.NORMAL)).isEmpty())
+    }
+
+    @Test fun blockContainsCeilingBoundariesAndPreferencesWithinBudget() {
+        val b = AdultContextBuilder.build(input())
+        val all = b.joinToString("\n")
+        assertTrue("höchstens „erotisch“" in all)
+        assertTrue("Keller" in all && "Gewitter" in all)
+        assertTrue("Kerzenlicht" in all)
+        assertTrue("Hütte am See" in all)
+        val many = AdultContextBuilder.build(input(memories = List(10) { "Erinnerung $it " + "x".repeat(400) }))
+        assertTrue(many.sumOf { it.length } <= AdultContextBuilder.MAX_CHARS)
+        assertTrue(many.joinToString().contains("Keller"), "Grenzen werden nie gekürzt")
+    }
+
+    @Test fun historyFilterHidesIntimateOutsideTheScene() {
+        val h = listOf(
+            HistoryFilter.Entry("a", IntimacyMode.NORMAL, null),
+            HistoryFilter.Entry("b", IntimacyMode.SENSUAL, "alt"),
+            HistoryFilter.Entry("c", IntimacyMode.ADULT_INTIMATE_TEXT, "alt"),
+            HistoryFilter.Entry("d", IntimacyMode.NORMAL, null),
+            HistoryFilter.Entry("e", IntimacyMode.EROTIC_ADULT, "s1"),
+        )
+        assertEquals(listOf("a", "-", "d", "-"), HistoryFilter.apply(h, null) { "-" })
+        assertEquals(listOf("a", "-", "d", "e"), HistoryFilter.apply(h, env) { "-" })
+        assertEquals(listOf("a", "d"), HistoryFilter.apply(h, null))
+    }
+}
