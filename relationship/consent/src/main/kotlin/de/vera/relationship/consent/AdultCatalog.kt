@@ -101,6 +101,17 @@ object AdultCatalog {
 
     fun of(category: Category): List<Entry> = ENTRIES.filter { it.category == category }
 
+    /**
+     * Passt ein gelernter Vorschlag (freie Bezeichnung) zu einem Katalogeintrag? Dann zeigt die Profilseite
+     * „bisher → neu“ und speichert die Bestätigung als Bewertung (§7). Gleiche Bezeichnung oder ein Suchwort darin.
+     */
+    fun match(label: String): Entry? {
+        val n = TextMatch.normalize(label)
+        if (n.isEmpty()) return null
+        ENTRIES.firstOrNull { TextMatch.normalize(it.label) == n }?.let { return it }
+        return ENTRIES.firstOrNull { e -> e.terms.any { TextMatch.containsTerm(n, it) } }
+    }
+
     /** Präfix für Einträge aus dem Katalog in [AdultItem.itemId]. */
     const val ITEM_PREFIX = "pref:"
 
