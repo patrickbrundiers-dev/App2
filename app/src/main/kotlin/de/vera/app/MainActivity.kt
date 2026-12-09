@@ -148,7 +148,13 @@ private fun VeraRoot(container: AppContainer) {
                         SettingsTarget.PRIVACY -> Screen.Privacy
                     }
                 }
-                is Screen.EditCharacter -> CharacterEditScreen(container, s.id, onDone = { screen = Screen.Main })
+                is Screen.EditCharacter -> CharacterEditScreen(
+                    container, s.id, onDone = { screen = Screen.Main },
+                    onOpenMemory = { screen = Screen.Memory },
+                    onOpenVoice = { screen = Screen.Voice },
+                    onOpenNotify = { screen = Screen.Notify },
+                    onOpenIntimacy = { screen = Screen.Intimacy },
+                )
                 Screen.Memory -> MemoryScreen(container, onBack = toSettings)
                 Screen.Intimacy -> IntimacySettingsScreen(container, onBack = toSettings)
                 Screen.Voice -> de.vera.app.voice.VoiceSettingsScreen(container, onBack = toSettings)

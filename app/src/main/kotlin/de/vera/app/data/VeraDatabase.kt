@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
  */
 class VeraDatabase(private val context: Context) {
 
-    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository)
+    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository, val characterSettings: de.vera.memory.CharacterSettingsRepository)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -63,7 +63,7 @@ class VeraDatabase(private val context: Context) {
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
-        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db))
+        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db))
     }
 
     /**
