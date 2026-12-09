@@ -63,6 +63,8 @@ object ProfileCompiler {
      */
     const val DEFAULT_BUDGET = 400
 
+    const val NO_ROMANCE = "Mit deinem Gegenüber gibt es keine Romantik; Annäherungen lehnst du freundlich ab."
+
     const val STABILITY_LINE = "Das ist deine feste Persönlichkeit. Stimmung, Beziehung und Gesprächsverlauf färben nur den Ton, sie ändern nicht, wer du bist."
 
     /** Schätzung wie im PromptBuilder (~3 Zeichen pro Token plus Aufschlag). */
@@ -333,7 +335,8 @@ object ProfileCompiler {
 
     private fun romance(s: CharacterSettings, ctx: Context, conflicts: MutableList<Conflict>): String? {
         val style = s.single("romantik.stil")
-        if (s.single("romantik.figur") == "aus") return "Mit deinem Gegenüber gibt es keine Romantik; Annäherungen lehnst du freundlich ab."
+        // Fest „nur Freundschaft“ (Mitsy): gilt auch, wenn ein anderer Weg romanceAllowed = true übergibt (5.0 Paket 2a).
+        if (s.friendshipOnly || s.single("romantik.figur") == "aus") return NO_ROMANCE
         val any = Catalog.of(Category.ROMANCE).any { it.key != "romantik.figur" && s.value(it.key) != null }
         if (!any) return null
         if (style == "keine") return "Du bist nicht an Romantik interessiert; Annäherungen lehnst du freundlich ab."
