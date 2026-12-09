@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Beziehungssystem 2.0, Phase 6: Eigeninitiative und Beziehungstests (ADR-044)
+- VERA greift ein offenes Versprechen höchstens einmal auf: am nächsten Tag oder wenn du selbst davon anfängst, nicht in jeder Antwort.
+- Im Messen-Tab gibt es fünf neue Beziehungstests (BM-R-…): eigene Meinung, gemischte Gefühle nach Streit, offenes Thema, lange Pause und keine Abhängigkeit.
+
 ### 2026-12-09 – Beziehungssystem 2.0, Phase 5: neue Übersicht (ADR-043)
 - Beziehung in Worten (Phase und Art). Zahlen nur mit „Werte anzeigen“.
 - Eure gemeinsame Geschichte als Liste, mit „Stimmt nicht“ und „Löschen“. Vorschläge der Figur bestätigst oder verwirfst du dort.

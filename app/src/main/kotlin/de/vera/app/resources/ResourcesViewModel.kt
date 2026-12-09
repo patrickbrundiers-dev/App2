@@ -36,7 +36,8 @@ data class ResourcesUiState(
     val progress: String? = null,
     val lastReport: File? = null,
     val message: String? = null,
-    val selectedCases: Set<String> = BenchSuite.ALL.map { it.id }.toSet(),
+    // Beziehungstests (BM-R-*) nur nach Auswahl, damit der gewohnte Volllauf gleich lang bleibt.
+    val selectedCases: Set<String> = (BenchSuite.ALL - BenchSuite.RELATIONSHIP.toSet()).map { it.id }.toSet(),
     val includeIntimateOptIn: Boolean = false,
     val repetitions: Int = 3,
 )

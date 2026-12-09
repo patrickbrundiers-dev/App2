@@ -5,6 +5,7 @@ dependencies {
     api(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     api(project(":relationship:consent"))
+    implementation(project(":relationship:state"))
     api(libs.kotlinx.serialization.json)
     testImplementation(project(":ai:engine-fake"))
     testImplementation(kotlin("test"))

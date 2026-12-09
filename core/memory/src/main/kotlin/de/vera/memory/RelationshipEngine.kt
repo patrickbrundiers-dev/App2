@@ -63,7 +63,7 @@ class RelationshipEngine(
         val r = StateUpdater.turn(m0, RuleDetector.detect(text, personalNoted), ctx)
         val m = StateUpdater.maybeProposeKind(r.model, romanceAllowed, today)
         store.saveTurn(m, r.accepted)
-        finish(characterId, m, romanceAllowed, today, gap, save = true)
+        finish(characterId, m, romanceAllowed, today, gap, save = true, userText = text)
     }
 
     /** Ein gemeinsames Erlebnis, das wirklich stattgefunden hat (z. B. ein längeres Rollenspiel), oder vom Nutzer eingetragen. */
@@ -141,11 +141,11 @@ class RelationshipEngine(
         finish(characterId, m, romanceAllowed, LocalDate.now(zone), 0, save = true)
     }
 
-    private fun finish(characterId: CharacterId, m: RelationshipModel, romanceAllowed: Boolean, today: LocalDate, gap: Long, save: Boolean): Turn {
+    private fun finish(characterId: CharacterId, m: RelationshipModel, romanceAllowed: Boolean, today: LocalDate, gap: Long, save: Boolean, userText: String = ""): Turn {
         val display = LegacyBridge.toState(m, romanceAllowed)
         if (save) legacy.save(characterId, display)
         val lines = RelationshipContext.lines(
-            RelationshipContext.Input(m, clock(), today, gap, romanceAllowed, store.timeline(characterId, limit = 10), zone),
+            RelationshipContext.Input(m, clock(), today, gap, romanceAllowed, store.timeline(characterId, limit = 10), zone, userText),
         )
         return Turn(m, display, lines)
     }
