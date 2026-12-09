@@ -102,6 +102,10 @@ fun CharacterEditScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var templateName by remember { mutableStateOf<String?>(null) }
+    val ownTemplates by chars.templates.collectAsState()
+    var storage by remember { mutableStateOf<de.vera.app.data.Characters.Storage?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { chars.loadTemplates() }
     androidx.compose.runtime.LaunchedEffect(original.id) {
         if (!isNew) chars.settings(original.id).also { settings = it; loadedSettings = it }
     }
@@ -456,6 +460,22 @@ fun CharacterEditScreen(
             Area.DATA -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Text("Speichern legt jedes Mal eine Version an; die letzten 10 kannst du zurückholen.", style = MaterialTheme.typography.bodySmall)
+                if (saved) {
+                    androidx.compose.runtime.LaunchedEffect(original.id) { storage = runCatching { chars.storage(original.id) }.getOrNull() }
+                    storage?.let { st ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("Was zu ihr gespeichert ist", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${st.memories} Erinnerungen · ${st.diary} Tagebucheinträge · ${st.feedback} Bewertungen · ${st.versions} frühere Versionen",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text("Alles liegt verschlüsselt nur auf diesem Handy.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { templateName = "" }) { Text("Als eigene Vorlage speichern") }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { showPresets = true }) { Text("Vorlage wählen") }
                     if (saved) {
@@ -489,6 +509,33 @@ fun CharacterEditScreen(
                 showPresets = false
             },
             onDismiss = { showPresets = false },
+            own = ownTemplates,
+            onPickOwn = { t ->
+                settings = t.settings.copy(presetId = null)
+                showPresets = false
+                info = "Eigene Vorlage „${t.name}“ übernommen. Wirksam nach „Speichern“."
+            },
+            onDeleteOwn = { t -> scope.launch { chars.deleteTemplate(t.id) } },
+        )
+    }
+    if (templateName != null) {
+        AlertDialog(
+            onDismissRequest = { templateName = null },
+            title = { Text("Als eigene Vorlage speichern") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gespeichert werden nur die Einstellungen und Regeln, nicht Name, Bilder, Verlauf oder Gedächtnis.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(templateName.orEmpty(), { templateName = it.take(de.vera.character.OwnTemplates.MAX_NAME) }, label = { Text("Name der Vorlage") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !templateName.isNullOrBlank(), onClick = {
+                    val n = templateName.orEmpty()
+                    templateName = null
+                    scope.launch { info = if (chars.saveTemplate(n, settings)) "Vorlage „$n“ gespeichert. Du findest sie unter „Vorlage wählen“." else "Es gibt schon ${de.vera.character.OwnTemplates.MAX} eigene Vorlagen. Lösch zuerst eine." }
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { templateName = null }) { Text("Abbrechen") } },
         )
     }
     if (showVersions) VersionsDialog(container, original.id, onRestored = {
@@ -517,7 +564,7 @@ fun CharacterEditScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("${original.name} löschen?") },
-            text = { Text("Bild, Profil, alle Gespräche und das ganze Gedächtnis dieses Charakters werden endgültig gelöscht.") },
+            text = { Text("Endgültig gelöscht werden: Bilder, Profil, alle Gespräche, das ganze Gedächtnis, Tagebuch, Bewertungen, Beziehung, frühere Versionen und ihre Stimmwahl. Eigene Vorlagen und Exporte bleiben.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

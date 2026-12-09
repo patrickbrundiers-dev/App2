@@ -279,3 +279,18 @@ class FigureRomanceNotifyTest {
         assertTrue(!FigureSwitches.notify(CharacterSettings().with("melden.aktiv", "aus"), "abend"))
     }
 }
+
+class OwnTemplatesTest {
+    @Test fun `Vorlagen hin und zurueck, kaputte Eintraege werden uebersprungen`() {
+        val s = CharacterSettings(presetId = "vera").with("humor.art", "trocken").with("reaktion.lob", "verlegen")
+        val text = OwnTemplates.encode(listOf(OwnTemplate("a", "Meine Ruhige", 5L, s)))
+        val back = OwnTemplates.decode(text)
+        assertEquals(1, back.size)
+        assertEquals("Meine Ruhige", back[0].name)
+        assertEquals(listOf("trocken"), back[0].settings.multi("humor.art"))
+        assertEquals(null, back[0].settings.presetId)
+        val broken = text.dropLast(1) + ",{\"id\":\"b\"}]"
+        assertEquals(1, OwnTemplates.decode(broken).size)
+        assertTrue(OwnTemplates.decode("kein json").isEmpty())
+    }
+}

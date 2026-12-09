@@ -160,13 +160,29 @@ fun ConflictList(compiled: ProfileCompiler.Compiled) {
 
 /** Vorlage auswählen (Auftrag §4). */
 @Composable
-fun PresetDialog(onPick: (Preset) -> Unit, onDismiss: () -> Unit) {
+fun PresetDialog(
+    onPick: (Preset) -> Unit,
+    onDismiss: () -> Unit,
+    own: List<de.vera.character.OwnTemplate> = emptyList(),
+    onPickOwn: (de.vera.character.OwnTemplate) -> Unit = {},
+    onDeleteOwn: (de.vera.character.OwnTemplate) -> Unit = {},
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Vorlage wählen") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Setzt Startwerte. Du kannst danach alles ändern. Deine eigenen Regeln bleiben erhalten.", style = MaterialTheme.typography.labelMedium)
+                if (own.isNotEmpty()) {
+                    Text("Eigene Vorlagen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    own.forEach { t ->
+                        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(t.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).clickable { onPickOwn(t) }.padding(vertical = 6.dp))
+                            TextButton(onClick = { onDeleteOwn(t) }) { Text("Löschen") }
+                        }
+                    }
+                    Text("Mitgelieferte Vorlagen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
                 Presets.ALL.forEach { p ->
                     Column(Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 4.dp)) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
