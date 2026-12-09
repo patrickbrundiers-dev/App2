@@ -68,23 +68,34 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+
+/** Scrollzustand je Figur; liegt oberhalb des Chats, damit Profil öffnen und zurück die Position behält. */
+class ChatScroll {
+    val list = androidx.compose.foundation.lazy.LazyListState()
+    /** Zuletzt behandelte Nachrichtenzahl; -1 = noch nie angezeigt (dann einmal nach unten). */
+    var handledCount = -1
+    var handledLength = 0
+}
 
 /**
- * Hauptbildschirm: Avatar des aktiven Charakters in der Mitte, darunter der Chat.
- * Modelle, Messen und Datenschutz liegen in den Einstellungen (Zahnrad).
+ * Chat mit kompakter Kopfzeile (Navigation 2.0, docs/NAVIGATION_2_PHASE_A_B.md §5). Großes Bild, Figurenleiste und
+ * Beziehungszeile sind ins Profil bzw. in die Übersichten gewandert; der Verlauf bekommt den Platz.
  */
 @Composable
 fun ChatScreen(
     vm: ChatViewModel,
     container: AppContainer,
-    onOpenSettings: () -> Unit,
-    onEditCharacter: (CharacterId?) -> Unit,
+    scroll: ChatScroll,
+    onBack: () -> Unit,
+    onOpenProfile: (CharacterId) -> Unit,
+    onOpenCharacterSettings: (CharacterId) -> Unit,
+    onOpenMemory: () -> Unit,
+    onOpenModels: () -> Unit,
 ) {
     val state by vm.state.collectAsState()
     val engineState by container.activeEngine.state.collectAsState()
     val testEngine by container.useTestEngine.collectAsState()
-    val characters by container.characters.list.collectAsState()
-    val activeId by container.characters.activeId.collectAsState()
     val avatars by container.characters.avatars.collectAsState()
     val expressions by container.characters.expressions.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
@@ -93,109 +104,63 @@ fun ChatScreen(
     val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) container.speechInput.start { text -> vm.send(text) }
     }
-    val listState = rememberLazyListState()
+    val listState = scroll.list
     val ready = engineState is EngineState.Ready || engineState is EngineState.Generating
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(Unit) { vm.refreshRelationship() }
+    // Nur bei wirklich neuen Nachrichten (oder wachsendem Text) nach unten, und nur wenn man schon unten war.
+    // Beim Zurückkommen aus dem Profil bleibt die Position so, wie sie war.
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.text?.length) {
-        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1)
+        val count = state.messages.size
+        val length = state.messages.lastOrNull()?.text?.length ?: 0
+        if (count == 0) { scroll.handledCount = 0; scroll.handledLength = 0; return@LaunchedEffect }
+        val first = scroll.handledCount < 0
+        val changed = count != scroll.handledCount || length != scroll.handledLength
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val nearBottom = lastVisible >= scroll.handledCount - 2
+        scroll.handledCount = count
+        scroll.handledLength = length
+        if (first) listState.scrollToItem(count - 1)
+        else if (changed && (nearBottom || state.messages.last().role == ChatRole.USER)) listState.animateScrollToItem(count - 1)
+    }
+    // Wer den Chat sieht, hat ihre letzte Nachricht gesehen (Ungelesen-Punkt in der Chatliste).
+    LaunchedEffect(state.characterId, state.messages.size) {
+        val id = state.characterId ?: return@LaunchedEffect
+        if (state.messages.isNotEmpty()) container.navPrefs.markSeen(id.value, System.currentTimeMillis())
     }
 
     val empty = state.messages.isEmpty()
-    val avatarSize by animateDpAsState(if (empty) 220.dp else 88.dp, label = "avatar")
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        // Kopfzeile: Charakterwahl und Einstellungen.
-        Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (characters.size > 1) characters.forEach { c ->
-                    SmallAvatar(
-                        bitmap = avatars[c.id],
-                        letter = c.name.take(1),
-                        selected = c.id == activeId,
-                        onClick = { container.characters.select(c.id) },
-                    )
-                }
-                TextButton(onClick = { onEditCharacter(null) }) { Text("+ Charakter") }
+        val expression = remember(state.messages.lastOrNull()?.streaming, state.messages.size, state.mood) { vm.currentExpression() }
+        val bmp = state.characterId?.let { id -> expression?.let { expressions[id]?.get(it) } ?: avatars[id] }
+        val status = when {
+            state.dbError != null -> state.dbError!!
+            testEngine -> "Test-Engine (ohne Sprachmodell)"
+            else -> when (val s = engineState) {
+                is EngineState.Ready -> null
+                is EngineState.Generating -> "schreibt …"
+                is EngineState.Loading -> "Modell wird geladen …"
+                is EngineState.Failed -> "Fehler: ${s.error.message}"
+                EngineState.NotLoaded -> "Kein Modell geladen – hier tippen"
             }
-            TextButton(onClick = onOpenSettings) { Text("⚙", style = MaterialTheme.typography.titleLarge) }
         }
-
-        // Avatar in der Mitte.
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(avatarSize).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onEditCharacter(state.characterId) },
-                contentAlignment = Alignment.Center,
-            ) {
-                val expression = remember(state.messages.lastOrNull()?.streaming, state.messages.size, state.mood) { vm.currentExpression() }
-                val bmp = state.characterId?.let { id -> expression?.let { expressions[id]?.get(it) } ?: avatars[id] }
-                if (bmp != null) {
-                    Image(bmp.asImageBitmap(), contentDescription = "Bild von ${state.characterName}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Text(
-                        if (empty) "Tippen, um ein Bild\nauszuwählen" else state.characterName.take(1),
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = if (empty) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.headlineMedium,
-                    )
-                }
-            }
-            Text(state.characterName, style = if (empty) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
-            var showRelationship by remember { mutableStateOf(false) }
-            val progress = de.vera.relationship.state.RelationshipRules.progress(state.relationship, state.romanceEnabled)
-            Column(
-                Modifier.clickable { showRelationship = true }.padding(horizontal = 48.dp, vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("Beziehung: ${state.relationship.stage.label} · Stimmung: ${state.mood.label}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                if (progress.next != null) {
-                    androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(4.dp))
-                }
-            }
-            if (showRelationship) {
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showRelationship = false },
-                    title = { Text("Beziehung mit ${state.characterName}") },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            de.vera.app.settings.RelationshipProgress(state.relationship, state.romanceEnabled)
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showRelationship = false }) { Text("Schließen") } },
-                )
-            }
-            val status = when {
-                state.dbError != null -> state.dbError!!
-                testEngine -> "Test-Engine (ohne Sprachmodell)"
-                else -> when (val s = engineState) {
-                    is EngineState.Ready -> "bereit"
-                    is EngineState.Generating -> "schreibt …"
-                    is EngineState.Loading -> "Modell wird geladen …"
-                    is EngineState.Failed -> "Fehler: ${s.error.message}"
-                    EngineState.NotLoaded -> "Kein Modell geladen. Einstellungen → Modelle"
-                }
-            }
-            Text(
-                status,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (state.dbError != null || engineState is EngineState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KIND_LABELS.forEach { (kind, label) ->
-                FilterChip(selected = state.kind == kind, onClick = { vm.setKind(kind) }, label = { Text(label) })
-            }
-            TextButton(onClick = vm::clear, enabled = !empty) { Text("Neues Gespräch") }
-        }
+        ChatTopBar(
+            name = state.characterName,
+            bitmap = bmp,
+            status = status,
+            statusIsError = state.dbError != null || engineState is EngineState.Failed,
+            kind = state.kind,
+            canClear = !empty,
+            onBack = onBack,
+            onProfile = { state.characterId?.let(onOpenProfile) },
+            onStatusClick = if (engineState == EngineState.NotLoaded && !testEngine) onOpenModels else null,
+            onKind = vm::setKind,
+            onClear = { vm.clear(); container.directory.refreshAsync() },
+            onCharacterSettings = { state.characterId?.let(onOpenCharacterSettings) },
+            onMemory = onOpenMemory,
+        )
         if (state.kind == ConversationKind.ROLEPLAY) {
             OutlinedTextField(
                 value = state.scene,
@@ -234,7 +199,8 @@ fun ChatScreen(
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(8.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(8.dp)) {
             items(state.messages, key = { it.id }) { m ->
                 MessageBubble(
                     m,
@@ -244,6 +210,13 @@ fun ChatScreen(
                     onSpeak = { vm.toggleSpeak(m.id) },
                 )
             }
+        }
+        if (listState.canScrollForward && state.messages.isNotEmpty()) {
+            androidx.compose.material3.SmallFloatingActionButton(
+                onClick = { scope.launch { listState.animateScrollToItem(state.messages.size - 1) } },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            ) { Text("↓") }
+        }
         }
         val sttError = sttState.error ?: voiceState.error
         if (sttError != null) {
@@ -290,23 +263,6 @@ fun ChatScreen(
     }
 }
 
-@Composable
-private fun SmallAvatar(bitmap: android.graphics.Bitmap?, letter: String, selected: Boolean, onClick: () -> Unit, size: Dp = 40.dp) {
-    val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    Box(
-        Modifier.size(size).clip(CircleShape).border(2.dp, ring, CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Text(letter.uppercase())
-    }
-}
-
-private val KIND_LABELS = listOf(
-    ConversationKind.NORMAL to "Alltag",
-    ConversationKind.COMPANION to "Begleiterin",
-    ConversationKind.ROLEPLAY to "Rollenspiel",
-)
 
 @Composable
 private fun MessageBubble(

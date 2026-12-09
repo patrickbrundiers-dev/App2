@@ -1,0 +1,231 @@
+package de.vera.app.characters
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.vera.app.AppContainer
+import de.vera.app.data.Directory
+import de.vera.character.CharacterIndex
+import de.vera.core.model.CharacterId
+
+/**
+ * Tab „Charaktere“ (docs/NAVIGATION_2_PHASE_A_B.md §3): Kartenraster mit Suche, Filterchips und Sortierung.
+ * Antippen öffnet das Profil, langes Drücken ein kleines Menü.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CharacterListScreen(
+    container: AppContainer,
+    onOpenProfile: (CharacterId) -> Unit,
+    onOpenChat: (CharacterId) -> Unit,
+    onOpenSettings: (CharacterId) -> Unit,
+    onNew: () -> Unit,
+) {
+    val list by container.characters.list.collectAsState()
+    val avatars by container.characters.avatars.collectAsState()
+    val data by container.directory.data.collectAsState()
+    val nav by container.navPrefs.state.collectAsState()
+    LaunchedEffect(Unit) { container.directory.refresh() }
+
+    var query by rememberSaveable { mutableStateOf("") }
+    var filterLabel by rememberSaveable { mutableStateOf(CharacterIndex.Filter.All.label) }
+    var sortMenu by remember { mutableStateOf(false) }
+    val now = remember(data) { System.currentTimeMillis() }
+
+    val cards = remember(list, data, nav) { Directory.cards(list, data, nav) }
+    val filters = remember(cards) { CharacterIndex.availableFilters(cards, now) }
+    val filter = filters.firstOrNull { it.label == filterLabel } ?: CharacterIndex.Filter.All
+    val shown = remember(cards, query, filter, nav.sort) { CharacterIndex.apply(cards, query, filter, nav.sort, now) }
+    val gridState = rememberLazyGridState()
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Charaktere", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Box {
+                TextButton(onClick = { sortMenu = true }, modifier = Modifier.semantics { contentDescription = "Sortieren" }) { Text("⇅") }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    CharacterIndex.Sort.entries.forEach { s ->
+                        DropdownMenuItem(
+                            text = { Text((if (s == nav.sort) "✓ " else "    ") + s.label) },
+                            onClick = { container.navPrefs.setSort(s); sortMenu = false },
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onNew, modifier = Modifier.semantics { contentDescription = "Neuer Charakter" }) {
+                Text("＋", style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("🔍 Name, Interesse, Beruf …") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            trailingIcon = if (query.isNotEmpty()) ({ TextButton(onClick = { query = "" }) { Text("✕") } }) else null,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        if (filters.size > 1) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filters, key = { it.label }) { f ->
+                    FilterChip(selected = f == filter, onClick = { filterLabel = f.label }, label = { Text(f.label) })
+                }
+            }
+        }
+        when {
+            !data.loaded && list.isEmpty() -> Placeholders()
+            data.error != null && list.isEmpty() -> Message("Die Charaktere ließen sich nicht laden: ${data.error}", "Erneut versuchen") { container.directory.refreshAsync() }
+            list.isEmpty() -> Message("Noch keine Charaktere.", "Charakter erstellen", onNew)
+            shown.isEmpty() -> Message(
+                if (query.isNotBlank()) "Nichts gefunden für „${query.trim()}“." else "Keine Charaktere in diesem Filter.",
+                "Suche und Filter zurücksetzen",
+            ) { query = ""; filterLabel = CharacterIndex.Filter.All.label }
+            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val columns = if (maxWidth >= 600.dp) 3 else 2
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    state = gridState,
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(shown, key = { it.id }) { card ->
+                        val id = CharacterId(card.id)
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            CharacterCard(
+                                card = card,
+                                bitmap = avatars[id],
+                                onClick = { onOpenProfile(id) },
+                                onLongClick = { menu = true },
+                                onToggleFavorite = { container.navPrefs.toggleFavorite(card.id) },
+                            )
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Chat öffnen") }, onClick = { menu = false; onOpenChat(id) })
+                                DropdownMenuItem(text = { Text(if (card.entry.favorite) "Aus Favoriten entfernen" else "Zu Favoriten") }, onClick = { menu = false; container.navPrefs.toggleFavorite(card.id) })
+                                DropdownMenuItem(text = { Text("Einstellungen") }, onClick = { menu = false; onOpenSettings(id) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CharacterCard(
+    card: CharacterIndex.Card,
+    bitmap: Bitmap?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    val name = card.entry.name
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(onClickLabel = "Profil von $name öffnen", onClick = onClick, onLongClick = onLongClick),
+    ) {
+        if (bitmap != null) {
+            val image = remember(bitmap) { bitmap.asImageBitmap() }
+            Image(image, contentDescription = "Bild von $name", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(
+                name.take(1).uppercase(),
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().aspectRatio(2f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6101014)))),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            Text(
+                name + (card.entry.age?.let { " · $it" } ?: ""),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (card.subtitle.isNotEmpty()) {
+                Text(card.subtitle, style = MaterialTheme.typography.labelMedium, color = Color(0xFFDDD8E4), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        TextButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
+                .semantics { contentDescription = if (card.entry.favorite) "Favorit entfernen" else "Als Favorit markieren" },
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Text(if (card.entry.favorite) "★" else "☆", style = MaterialTheme.typography.titleLarge, color = if (card.entry.favorite) MaterialTheme.colorScheme.secondary else Color.White)
+        }
+    }
+}
+
+@Composable
+private fun Placeholders() {
+    LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(4) { Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) }
+    }
+}
+
+@Composable
+internal fun Message(text: String, action: String, onAction: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onAction) { Text(action) }
+    }
+}

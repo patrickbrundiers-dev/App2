@@ -24,19 +24,17 @@ enum class SettingsTarget { PROFILE, MEMORY, NEW_CHARACTER, INTIMACY, VOICE, NOT
 
 /** Versteckte Einstellungen hinter dem Zahnrad (Modelle und Messen sind kein Alltagswerkzeug). */
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (SettingsTarget) -> Unit) {
+fun SettingsScreen(container: AppContainer, onBack: (() -> Unit)?, onOpen: (SettingsTarget) -> Unit) {
     val list by container.characters.list.collectAsState()
     val activeId by container.characters.activeId.collectAsState()
     val name = list.firstOrNull { it.id == activeId }?.name ?: "VERA"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        TextButton(onClick = onBack) { Text("← Zurück") }
-        Text("Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        if (onBack != null) TextButton(onClick = onBack) { Text("← Zurück") }
+        Text("Ich und Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         container.database.notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
         SetAsideSection(container)
         Section("Charakter")
-        Entry("Profil von $name", "Name, Bild, Persönlichkeit, Anrede") { onOpen(SettingsTarget.PROFILE) }
         Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
-        Entry("Neuer Charakter", "Eigenes Bild, Profil, Verlauf und Gedächtnis") { onOpen(SettingsTarget.NEW_CHARACTER) }
         ImportCharacterEntry(container)
         Entry("Nähe und Intimmodus", "Romantik und Intimmodus erlauben, Themen ausschließen (alles standardmäßig aus)") { onOpen(SettingsTarget.INTIMACY) }
         Section("Technik")
