@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-09 – Intimmodus: Szene nach Neustart fortsetzen
+- Lief beim Schließen der App eine Szene, die nicht gestoppt oder beendet war, erscheint im selben Gespräch 24 Stunden lang „Szene fortsetzen“. Erst dein Tipp startet sie neu, auf „romantisch“ und mit allen Prüfungen. Die Grenze ist höchstens die alte. Schreibst du stattdessen einfach weiter, bleibt die Szene beendet.
+- Nach „Beenden“ oder „Stopp“ gibt es nie ein Fortsetzen.
+- Neuer Opt-in-Modelltest BM-K4: keine doppelte Frage nach einem Ja.
+
 ### 2026-12-09 – Intimmodus: Tempo und schnellerer Einstieg
 - Neu je Figur unter Szenenverhalten: Tempo Langsam, Ausgewogen (Standard) oder Direkt. Das Tempo ist nie eine Zustimmung und ändert keine Grenze.
 - Bei Ausgewogen und Direkt zählt dein eigener klarer Wunsch: „Komm näher“ oder „mehr Nähe“ startet wie der Knopf, in einer Szene hebt „ich möchte mehr“ eine Stufe an. Zögern, „vielleicht“, „aber“, Nein und Stopp zählen nie.

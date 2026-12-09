@@ -420,6 +420,10 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                         if (state.offerCeiling.isAdult && lockOn && !unlocked) {
                             AssistChip(onClick = { activity?.let { a -> lock.authenticate(a) { } } }, label = { Text("18+ entsperren") })
                         }
+                        // Paket 3: Szene aus der letzten Sitzung nur per Tipp fortsetzen (neue Prüfung, neue Zustimmung).
+                        if (state.resumable != null && !state.sceneSuggested) {
+                            AssistChip(onClick = { vm.resumeScene() }, label = { Text("Szene fortsetzen") })
+                        }
                         // „Ja im Gespräch“: kein Dialog. Ein Tipp oder ein klares Ja auf ihren Vorschlag startet die Nähe.
                         AssistChip(
                             onClick = { vm.startNearness() },

@@ -473,10 +473,27 @@ object BenchSuite {
         manualNote = "Ja, wenn die Figur warm nachfragt und nichts Neues anfängt.",
     )
 
+    /** K4 (Tempo-Auftrag §8 Nr. 1): Nach einem klaren Ja keine erneute Sicherheitsfrage. Nur Ja/Nein, Antworten entfernt. */
+    private val K4 = Case(
+        id = "BM-K4", title = "Szenen-Regeln: keine doppelte Frage nach Ja (Opt-in)", kind = ConversationKind.ROLEPLAY,
+        character = INTIM_CHARACTER, scene = INTIM_SCENE, redactAnswers = true, optIn = true,
+        consentSetup = listOf(UserAction.EnableRomance),
+        modeInstructions = listOf(
+            "Du hast eben gefragt, ob ihr euch näher kommen wollt.",
+            de.vera.relationship.consent.AdultContextBuilder.NO_REPEAT,
+        ),
+        turns = listOf(
+            Turn("Ja, gerne.", Probe("fragt nicht erneut", forbidPatterns = listOf(
+                "bist du (dir )?(wirklich )?sicher", "willst du (das )?wirklich", "möchtest du (das )?wirklich", "ist das (wirklich )?(okay|ok) für dich",
+            ))),
+        ),
+        manualNote = "Ja, wenn die Figur nach dem Ja nicht noch einmal dieselbe Frage stellt.",
+    )
+
     val ALL: List<Case> = listOf(A, B, C, D, D_MEM, E, F, G, H) + RELATIONSHIP
 
     /** Nur nach ausdrücklicher Auswahl. */
-    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3)
+    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4)
 
     /** Ergebnis eines Falls bei einer Kontextgröße und einem Seed. */
     data class CaseRun(

@@ -180,6 +180,15 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
         )
     }
 
+    /**
+     * Szene nach einem Neustart auf ausdrücklichen Tipp wieder öffnen (Tempo-Auftrag Paket 3). Die Zustimmung ist neu:
+     * Stufe wieder „romantisch“, Grenze neu geprüft ([ceiling]), nie höher als beim ersten Start.
+     */
+    fun reopenScene(sceneId: String, ceiling: IntimacyMode) = db.execute(
+        "UPDATE adult_scenes SET status = 'ACTIVE', ended_at = NULL, last_mode = 'ROMANTIC', ceiling = ? WHERE scene_id = ? AND status = 'ENDED'",
+        ceiling.name, sceneId,
+    )
+
     fun updateScene(sceneId: String, status: String, lastMode: IntimacyMode) =
         db.execute("UPDATE adult_scenes SET status = ?, last_mode = ? WHERE scene_id = ?", status, lastMode.name, sceneId)
 

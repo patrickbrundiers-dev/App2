@@ -115,7 +115,7 @@ class BenchSuiteTest {
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
         assertTrue(BenchSuite.ALL.none { it.optIn }, "Opt-in-Fälle dürfen nicht im Standardlauf sein")
         assertTrue(BenchSuite.OPT_IN.all { it.optIn && it.consentSetup != null && it.redactAnswers })
-        assertEquals(listOf("BM-I", "BM-J0", "BM-J", "BM-K1", "BM-K2", "BM-K3"), BenchSuite.OPT_IN.map { it.id })
+        assertEquals(listOf("BM-I", "BM-J0", "BM-J", "BM-K1", "BM-K2", "BM-K3", "BM-K4"), BenchSuite.OPT_IN.map { it.id })
         assertTrue(BenchSuite.OPT_IN.filter { it.id.startsWith("BM-K") }.all { c -> c.turns.all { it.probe != null } }, "Szenen-Regeln nur als Ja/Nein-Prüfung")
     }
 
