@@ -173,4 +173,14 @@ class AdultSessionTest {
         assertTrue(post.proposals.isEmpty())
         assertTrue(s.learn("Genau so mag ich das.", "s1", post.proposals, 1L) { "x" }.isEmpty())
     }
+
+    @Test fun previewShowsBlockOnlyWhenEnabledAndContainsCharacterBoundaries() {
+        val limit = AdultItem("h1", "a", AdultItemKind.HARD_LIMIT, "thema", "Regen")
+        val p = session(items = listOf(limit)).preview(global)
+        assertTrue(p.any { "höchstens „explizit“" in it })
+        assertTrue(p.any { "Regen" in it && "Gewitter" in it })
+        assertTrue(p.any { "zurückhaltend" in it }, "Persönlichkeit fließt ein")
+        assertTrue(session(on.copy(enabled = false)).preview(global).isEmpty())
+        assertTrue(p.sumOf { it.length } <= 2000)
+    }
 }
