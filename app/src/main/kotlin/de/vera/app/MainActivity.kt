@@ -116,9 +116,9 @@ private fun VeraRoot(container: AppContainer) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val nav = rememberNavigator(startChat = container.characters.activeId.value)
-    val chatState by chatVm.state.collectAsState()
     val activeId by container.characters.activeId.collectAsState()
+    val nav = rememberNavigator(startChat = activeId)
+    val chatState by chatVm.state.collectAsState()
     val navPrefs by container.navPrefs.state.collectAsState()
     val directory by container.directory.data.collectAsState()
     val characterList by container.characters.list.collectAsState()
