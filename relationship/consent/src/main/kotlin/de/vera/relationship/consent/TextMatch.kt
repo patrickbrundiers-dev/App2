@@ -6,8 +6,10 @@ internal object TextMatch {
         .replace("ß", "ss").replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
-    /** Steht [term] (ein oder mehrere Wörter) als ganze Wortfolge in [normalizedText]? */
+    /** Steht [term] (ein oder mehrere Wörter) als ganze Wortfolge in [normalizedText]? Mit „*“ am Ende als Wortanfang. */
     fun containsTerm(normalizedText: String, term: String): Boolean {
+        // „*“ am Ende: Wortanfang genügt (Katalog 3.0, z. B. „küss*“ → „küssen“, „küsst“).
+        if (term.trimEnd().endsWith("*")) return containsStem(normalizedText, term.trimEnd().dropLast(1))
         val t = normalize(term)
         if (t.isEmpty()) return false
         return " $normalizedText ".contains(" $t ")

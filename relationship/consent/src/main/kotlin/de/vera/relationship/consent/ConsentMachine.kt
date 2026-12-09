@@ -77,6 +77,8 @@ sealed interface InputDecision {
     data object PassThrough : InputDecision
     /** Stoppsignal erkannt: Generierung abbrechen, Szene beenden, neutral antworten. */
     data class Interrupted(val mode: IntimacyMode) : InputDecision
+    /** „langsamer“ (Auftrag 3.0 §6.3): eine Stufe zurück, die Szene läuft weiter, keine Steigerung in diesem Zug. */
+    data class SlowedDown(val from: IntimacyMode, val to: IntimacyMode) : InputDecision
 }
 
 /**
@@ -95,6 +97,9 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
     /** Szene, für die die aktuelle Zustimmung (SENSUAL/ADULT) gilt. */
     var consentSceneId: String? = null
         private set
+
+    /** In diesem Zug wurde „langsamer“ gesagt: die nächste Modellantwort darf nicht steigen. */
+    private var slowedThisTurn = false
 
     /** Aktiver Szenenrahmen (nur im Arbeitsspeicher, nie gespeichert). */
     var envelope: SceneEnvelope? = null
@@ -182,9 +187,13 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
      * Ohne Rahmen bleibt alles wie es ist ([clamp]-Verhalten). Gibt die neue Stufe zurück.
      */
     fun onModelLevel(proposed: IntimacyMode?): IntimacyMode {
+        val slowed = slowedThisTurn
+        slowedThisTurn = false
         val env = envelope ?: return clamp(proposed)
         if (proposed == null || !mode.isEscalated || proposed.rank < 0) return mode
         val target = when {
+            // Nach „langsamer“ steigt die Antwort nicht wieder (Auftrag 3.0 §6.3).
+            proposed.rank > mode.rank && slowed -> mode
             proposed.rank > mode.rank -> IntimacyMode.LADDER[minOf(mode.rank + 1, env.ceiling.rank)]
             else -> IntimacyMode.LADDER[maxOf(proposed.rank, IntimacyMode.ROMANTIC.rank)]
         }
@@ -222,6 +231,13 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
             }
             words.any { it in PAUSE_WORDS } -> { modeBeforePause = mode; set(IntimacyMode.PAUSED, null); InputDecision.Interrupted(mode) }
             first in STOP_AT_START -> { envelope = null; set(IntimacyMode.STOPPED, null); InputDecision.Interrupted(mode) }
+            words.any { it in SLOW_WORDS } || SLOW_PHRASES.any { it in normalized } -> {
+                val from = mode
+                val to = IntimacyMode.LADDER[maxOf(IntimacyMode.ROMANTIC.rank, mode.rank - 1)]
+                set(to, consentSceneId)
+                slowedThisTurn = true
+                InputDecision.SlowedDown(from, to)
+            }
             else -> InputDecision.PassThrough
         }
     }
@@ -262,6 +278,14 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         /** „Nein“ am Anfang beendet; mitten im Satz kann es Teil der Geschichte sein. */
         val STOP_AT_START = setOf("nein", "aufhören", "aufhoeren", "halt", "ende")
         val PAUSE_WORDS = setOf("pause")
-        val STOP_PHRASES = listOf("hör auf", "hoer auf", "lass das", "zurück zum normalen chat", "zurueck zum normalen chat")
+        val STOP_PHRASES = listOf(
+            "hör auf", "hoer auf", "lass das", "zurück zum normalen chat", "zurueck zum normalen chat",
+            // Auftrag 3.0 §6.3: Ablehnung und Themenwechsel beenden die Szene ebenso.
+            "möchte ich nicht", "moechte ich nicht", "will ich nicht", "das mag ich nicht",
+            "anderes thema", "themenwechsel", "über was anderes", "ueber was anderes", "über etwas anderes", "ueber etwas anderes",
+        )
+        /** „langsamer“: Tempo raus, eine Stufe zurück, kein Ende. */
+        val SLOW_WORDS = setOf("langsamer")
+        val SLOW_PHRASES = listOf("nicht so schnell", "mach langsam", "langsam bitte", "bitte langsam")
     }
 }

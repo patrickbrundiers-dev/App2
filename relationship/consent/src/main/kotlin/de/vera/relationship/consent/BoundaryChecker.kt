@@ -38,8 +38,14 @@ class BoundaryChecker(
         return Result.Clear
     }
 
-    /** Anzeigenamen für den Prompt (Teil C), ohne Suchbegriffe. */
-    fun hardLabels(): List<String> = hard.map { it.label }.distinct()
-    fun unwantedLabels(): List<String> = unwanted.map { it.label }.distinct()
-    fun askFirstLabels(): List<String> = askFirst.map { it.label }.distinct()
+    /**
+     * Anzeigenamen für den Prompt (Teil C), ohne Suchbegriffe. Mit [mode] nur Einträge, die bei dieser Stufe im Prompt
+     * stehen dürfen (Katalog 3.0); die Prüfung in [check] gilt unabhängig davon immer für alle.
+     */
+    fun hardLabels(mode: IntimacyMode? = null): List<String> = hard.visible(mode)
+    fun unwantedLabels(mode: IntimacyMode? = null): List<String> = unwanted.visible(mode)
+    fun askFirstLabels(mode: IntimacyMode? = null): List<String> = askFirst.visible(mode)
+
+    private fun List<Rule>.visible(mode: IntimacyMode?) =
+        filter { mode == null || it.itemId == null || AdultCatalog.visibleAt(it.itemId, mode) }.map { it.label }.distinct()
 }
