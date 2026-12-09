@@ -36,10 +36,10 @@ class PromptBuilderTest {
 
     @Test
     fun dropsOldestMessagesFirstAndRespectsBudget() {
-        val builder = PromptBuilder(perChar, ContextBudget(contextWindow = 2_000, answerReserve = 100))
+        val builder = PromptBuilder(perChar, ContextBudget(contextWindow = 3_000, answerReserve = 100))
         val system = builder.systemPrompt(input(emptyList()))
         val fixed = system.length + "neu".length
-        val room = 2_000 - 100 - fixed
+        val room = 3_000 - 100 - fixed
         val history = (0 until 300).map { msg(it, len = 10) }
 
         val built = builder.build(input(history))
@@ -48,7 +48,7 @@ class PromptBuilderTest {
         // Bei Überlauf wird auf 60 % des Platzes gekürzt (ContextBudget.trimTargetRatio).
         assertEquals((room * 0.6).toInt() / 10, kept.size)
         assertEquals(history.takeLast(kept.size), kept)       // neueste bleiben, Reihenfolge erhalten
-        assertTrue(built.estimatedPromptTokens <= 2_000 - 100)
+        assertTrue(built.estimatedPromptTokens <= 3_000 - 100)
         assertEquals(300 - kept.size, built.droppedMessages)
         assertTrue(kept.size < 300)
     }
@@ -133,7 +133,7 @@ class PromptBuilderTest {
     fun characterStyleReplacesOnlyTheRulesItSets() {
         val base = PromptInput("r", PromptBuilder.VERA_DEFAULT, ConversationKind.COMPANION, history = emptyList(), userMessage = "Hi")
         val default = PromptBuilder().build(base).request.systemPrompt
-        assertTrue("Höchstens ein Emoji pro Antwort" in default)
+        assertTrue(PromptBuilder.DEFAULT_EMOJIS in default)
         assertTrue("warm, locker" in default)
         val custom = PromptBuilder().build(
             base.copy(
@@ -141,7 +141,7 @@ class PromptBuilderTest {
                 characterStyle = CharacterStyle(emojis = "Benutze keine Emojis.", tone = "Schreib natürlich, ganz in deiner eigenen Art."),
             ),
         ).request.systemPrompt
-        assertFalse("Höchstens ein Emoji pro Antwort" in custom)
+        assertFalse(PromptBuilder.DEFAULT_EMOJIS in custom)
         assertFalse("warm, locker" in custom)
         assertTrue("Benutze keine Emojis." in custom)
         assertTrue("Stell höchstens eine Frage pro Antwort" in custom)
@@ -165,5 +165,35 @@ class PromptBuilderTest {
         assertTrue("Nimm kein Geschlecht an" in unknown)
         val man = PromptBuilder().systemPrompt(input(emptyList()).copy(userGender = UserGender.MALE))
         assertTrue("ist ein Mann" in man && "Nimm kein Geschlecht an" !in man)
+    }
+}
+
+/** Szenario 1.1: Emojis ausgewogen als Standard, innere Gedanken in allen Gesprächsarten, ernster Moment im Zugkontext. */
+class EmojiThoughtPromptTest {
+    private fun input(kind: ConversationKind, style: CharacterStyle = CharacterStyle(), serious: Boolean = false) =
+        PromptInput("r", PromptBuilder.VERA_DEFAULT, kind, history = emptyList(), userMessage = "Hi", characterStyle = style, serious = serious)
+
+    @Test fun thoughtsInEveryKind() {
+        for (k in ConversationKind.entries) {
+            val p = PromptBuilder().build(input(k)).request.systemPrompt
+            assertTrue(PromptBuilder.DEFAULT_THOUGHTS in p, k.name)
+            assertTrue(PromptBuilder.THOUGHT_RULES in p, k.name)
+            assertTrue(PromptBuilder.DEFAULT_EMOJIS in p, k.name)
+        }
+    }
+
+    @Test fun thoughtsOffDropsTheRules() {
+        val p = PromptBuilder().build(input(ConversationKind.COMPANION, CharacterStyle(thoughts = "Zeig keine inneren Gedanken.", thoughtsOff = true))).request.systemPrompt
+        assertTrue("Zeig keine inneren Gedanken." in p)
+        assertFalse(PromptBuilder.THOUGHT_RULES in p)
+        assertFalse(PromptBuilder.DEFAULT_THOUGHTS in p)
+    }
+
+    @Test fun seriousOnlyInTurnContextSystemPromptStaysStable() {
+        val calm = PromptBuilder().build(input(ConversationKind.COMPANION)).request
+        val serious = PromptBuilder().build(input(ConversationKind.COMPANION, serious = true)).request
+        assertEquals(calm.systemPrompt, serious.systemPrompt)
+        assertTrue(serious.turnContext!!.contains(PromptBuilder.SERIOUS_TURN))
+        assertEquals(null, calm.turnContext)
     }
 }

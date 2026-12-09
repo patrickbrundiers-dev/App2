@@ -331,18 +331,24 @@ private fun MessageBubble(
     }
 }
 
-/** Handlung kursiv, Gedanken kursiv und blasser, Rede normal (ADR-023). */
+/**
+ * Handlung kursiv, Rede normal (ADR-023). Innere Gedanken (Szenario 1.1) stehen auf eigener Zeile mit 💭, kursiv und
+ * blasser, damit sie klar von gesprochener Sprache getrennt sind.
+ */
 @Composable
 private fun styled(text: String): AnnotatedString {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     return buildAnnotatedString {
+        var lastWasThought = false
         RoleplaySegmenter.segment(text).forEachIndexed { i, seg ->
-            if (i > 0) append(" ")
+            val thought = seg.kind == RoleplaySegmenter.Segment.Kind.THOUGHT
+            if (i > 0) append(if (thought || lastWasThought) "\n" else " ")
             when (seg.kind) {
                 RoleplaySegmenter.Segment.Kind.ACTION -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = muted)) { append(seg.text) }
-                RoleplaySegmenter.Segment.Kind.THOUGHT -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = muted.copy(alpha = 0.7f))) { append("(${seg.text})") }
+                RoleplaySegmenter.Segment.Kind.THOUGHT -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = muted.copy(alpha = 0.75f))) { append("💭 ${seg.text}") }
                 RoleplaySegmenter.Segment.Kind.SPEECH -> append(seg.text)
             }
+            lastWasThought = thought
         }
     }
 }

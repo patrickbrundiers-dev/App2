@@ -62,7 +62,7 @@ object EmotionRules {
         val h = { n: Int -> DecayPolicy.Hours(n) }
         return when (e.type) {
             EventType.PERSONAL_SHARE -> listOf(em(EmotionType.AFFECTION, 1, h(12)), em(EmotionType.CURIOSITY, 1, h(6)))
-            EventType.SHARED_EXPERIENCE -> listOf(em(EmotionType.JOY, 2, h(24)))
+            EventType.SHARED_EXPERIENCE, EventType.FICTIONAL_SCENE -> listOf(em(EmotionType.JOY, 2, h(24)))
             EventType.HONEST_TALK -> listOf(em(EmotionType.GRATITUDE, 1, h(12)))
             EventType.PROMISE_KEPT -> listOf(em(EmotionType.JOY, 1, h(12)))
             EventType.BOUNDARY_RESPECTED -> listOf(em(EmotionType.RELIEF, 1, h(6)))

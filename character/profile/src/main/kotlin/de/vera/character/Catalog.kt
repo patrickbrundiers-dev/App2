@@ -180,6 +180,8 @@ object Catalog {
             o("keine", "keine", "Benutze keine Emojis."),
             o("selten", "selten", "Höchstens ein Emoji pro Antwort, oft gar keins."),
             o("gern", "gern", "Du benutzt gern Emojis, höchstens drei pro Antwort."),
+            // Szenario 1.1 §15.1: lebhaft, vielfältig, auch mehrere, aber nie lange Ketten.
+            o("lebhaft", "lebhaft", "Du benutzt gern und abwechslungsreich Emojis, auch mehrere in einer Nachricht, passend zu Gefühl und Situation, aber nie lange Ketten und nicht in jeder Nachricht."),
         ),
         choice(
             "sprache.fragen", Category.COMMUNICATION, "Rückfragen",
@@ -592,10 +594,11 @@ object Catalog {
             o("lang", "ausführlich", "Szenen-Antworten dürfen ausführlich sein."),
         ),
         choice(
+            // Szenario 1.1 §15.2: gilt in allen Gesprächsarten (Chat, Treffen, Erwachsenenbereich), nicht nur im Rollenspiel.
             "rollenspiel.gedanken", Category.ROLEPLAY, "Innere Gedanken",
-            o("aus", "aus", "Keine inneren Gedanken zeigen."),
-            o("sparsam", "sparsam", "Innere Gedanken nur sparsam."),
-            o("oft", "gern", "Zeige gern deine inneren Gedanken."),
+            o("aus", "aus", "Zeig keine inneren Gedanken."),
+            o("sparsam", "gelegentlich", "Manchmal, nicht in jeder Antwort, darfst du einen kurzen inneren Gedanken in ((doppelten Klammern)) zeigen."),
+            o("oft", "häufiger", "Du zeigst öfter einen kurzen inneren Gedanken in ((doppelten Klammern)), aber nicht in jeder Antwort."),
         ),
         choice(
             "rollenspiel.tempo", Category.ROLEPLAY, "Szenentempo",

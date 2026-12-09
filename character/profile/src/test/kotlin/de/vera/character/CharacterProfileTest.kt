@@ -328,7 +328,7 @@ class TraitComparisonTest {
     @Test fun `Varianten fuer Auswahl, Stufe und Text`() {
         val s = CharacterSettings().with("humor.haeufigkeit", "oft").with("sprache.emojis", "gern")
         val emojis = TraitComparison.variants(s, Catalog.find("sprache.emojis")!!)
-        assertEquals(listOf("ohne Einstellung", "keine", "selten", "gern"), emojis.map { it.label })
+        assertEquals(listOf("ohne Einstellung", "keine", "selten", "gern", "lebhaft"), emojis.map { it.label })
         assertEquals(null, emojis[0].settings.single("sprache.emojis"))
         assertEquals("oft", emojis[1].settings.single("humor.haeufigkeit"), "andere Einstellungen bleiben")
         val scale = TraitComparison.variants(s, Catalog.find("gespraech.menge")!!)

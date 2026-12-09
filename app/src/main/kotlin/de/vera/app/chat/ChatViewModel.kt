@@ -286,6 +286,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setKind(kind: ConversationKind) {
+        if (kind == _state.value.kind) return
+        // Szenario 1.0 (Fix R3): Ein Moduswechsel beendet eine laufende Nähe-Szene zuerst, ohne Merken-Frage und ohne
+        // Nachklang (abgestimmt mit dem Erwachsenenbereich: stopScene, nicht endScene). Keine Zustimmung geht mit.
+        if (consent.envelope != null) stopScene()
         _state.update { it.copy(kind = kind) }
         saveConversation()
     }
@@ -599,7 +603,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val r = database.use { h ->
                 h.chat.clearConversation(conv)
-                if (experience && characterId != null) h.relationship.engine.sharedExperience(characterId, "Gemeinsames Rollenspiel", romance).display else null
+                if (experience && characterId != null) h.relationship.engine.sharedExperience(characterId, "Gemeinsames Rollenspiel", romance, fiction = true).display else null
             }
             r?.let { rs -> _state.update { it.copy(relationship = rs) } }
             // „Neues Gespräch“ ist ein ausdrücklich neuer Verlauf: der Chat-Einstieg darf wieder kommen.
@@ -888,6 +892,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
+                var serious = false
                 var figure = de.vera.character.CharacterSettings()
                 // 1. Nachricht speichern, Erinnerungen erkennen (nicht im Rollenspiel), passende abrufen.
                 val memory = database.use { h ->
@@ -920,6 +925,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         sceneId = consent.envelope?.sceneId ?: sceneId(),
                     )
                     val rel = bond.display
+                    // Szenario 1.1: ernster Moment = kaum Emojis, keine Gedanken (Prompt und Prüfung im Code).
+                    serious = de.vera.relationship.domain.SeriousTurn.detect(trimmed, bond.model.conflicts.any { it.isOpen })
                     maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled, adult?.roleGate)
                     // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
                     val a = adult
@@ -997,6 +1004,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
                         protectedLines = protectedLines,
+                        serious = serious,
                         sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
                             d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
                         },
@@ -1038,7 +1046,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             }
                             updateMessage(answerId) { m ->
                                 // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
-                                var text = if (post?.hidden == true) post.text else HumanStyle.polish(post?.text ?: raw.toString())
+                                // Szenario 1.1: Gedanken prüfen (Länge, Anzahl, keine Modell-Überlegungen, keine im ernsten Moment).
+                                var text = if (post?.hidden == true) post.text
+                                else de.vera.ai.parser.ThoughtGuard.clean(HumanStyle.polish(post?.text ?: raw.toString()), allowThoughts = !serious)
                                 if (post?.hidden != true && (modeBefore.isEscalated || answerMode.isEscalated) && consent.blockedTopicsIn(text).isNotEmpty()) {
                                     text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
                                 }
@@ -1231,7 +1241,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
 /** Stil aus dem Charaktereditor 2.0 in die Form des PromptBuilders bringen. */
 private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(): de.vera.ai.prompt.CharacterStyle =
-    if (this == null) de.vera.ai.prompt.CharacterStyle() else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length)
+    if (this == null) de.vera.ai.prompt.CharacterStyle() else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length, thoughts, thoughtsOff)
 
 /** Auftrag an das Modell für „Szene merken“ (Auftrag §9.3): kurz, ohne explizite Einzelheiten. */
 private const val SCENE_SUMMARY_INSTRUCTION =

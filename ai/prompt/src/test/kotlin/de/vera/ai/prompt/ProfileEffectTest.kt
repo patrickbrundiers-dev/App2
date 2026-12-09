@@ -20,7 +20,7 @@ class ProfileEffectTest {
         val input = PromptInput(
             requestId = "r", character = CharacterBrief("Testfigur", "Test."), kind = ConversationKind.ROLEPLAY, scene = "Ein Café",
             history = emptyList(), userMessage = "Hi", characterLines = c.lines,
-            characterStyle = CharacterStyle(c.style.tone, c.style.emojis, c.style.questions, c.style.length),
+            characterStyle = CharacterStyle(c.style.tone, c.style.emojis, c.style.questions, c.style.length, c.style.thoughts, c.style.thoughtsOff),
         )
         return PromptBuilder().systemPrompt(input)
     }

@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
  */
 class VeraDatabase(private val context: Context) {
 
-    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository, val characterSettings: de.vera.memory.CharacterSettingsRepository, val adult: de.vera.memory.AdultStore, val roles: de.vera.memory.RoleStore)
+    data class Handle(val db: SqlCipherDb, val chat: ChatRepository, val memory: MemoryRepository, val style: de.vera.memory.StyleRepository, val relationship: de.vera.memory.RelationshipRepository, val mood: de.vera.memory.MoodRepository, val diary: de.vera.memory.DiaryRepository, val characterSettings: de.vera.memory.CharacterSettingsRepository, val adult: de.vera.memory.AdultStore, val roles: de.vera.memory.RoleStore, val scenarios: de.vera.memory.ScenarioStore)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -64,7 +64,10 @@ class VeraDatabase(private val context: Context) {
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
-        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db), de.vera.memory.AdultStore(db), de.vera.memory.RoleStore(db))
+        // Szenario 1.0 (Konzept E3): Nach App-Start oder wiederhergestellter Sicherung läuft kein Treffen ungefragt weiter.
+        val scenarios = de.vera.memory.ScenarioStore(db)
+        runCatching { scenarios.pauseAllActive() }
+        return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db), de.vera.memory.AdultStore(db), de.vera.memory.RoleStore(db), scenarios)
     }
 
     /**

@@ -156,7 +156,9 @@ class MemoryRepository(
     fun retrieve(q: RetrievalQuery): List<Retrieved> {
         val scopes = if (q.includeFiction) listOf("USER_REAL", "CHARACTER", "SHARED_FICTION") else listOf("USER_REAL", "CHARACTER")
         val scopeSql = scopes.joinToString(",") { "'$it'" }
-        val base = "m.character_id = ? AND m.status = 'ACTIVE' AND m.confirmation_status <> 'DISPUTED' AND m.scope IN ($scopeSql)"
+        // Szenario 1.0: Ereignisse eines Treffens kommen nur über ihr Szenario in den Prompt, nie über den allgemeinen Abruf.
+        val base = "m.character_id = ? AND m.status = 'ACTIVE' AND m.confirmation_status <> 'DISPUTED' AND m.scope IN ($scopeSql) " +
+            "AND m.normalized_key NOT LIKE '$SCENARIO_KEY_PREFIX%'"
         val fts = TextNormalizer.ftsQuery(TextNormalizer.terms(q.text))
         val textHits: Map<String, Double> = if (fts == null) emptyMap() else db.query(
             "SELECT m.memory_id, bm25(memory_items_fts) FROM memory_items_fts f JOIN memory_items m ON m.id = f.rowid " +
@@ -307,3 +309,6 @@ class MemoryRepository(
             "importance, last_retrieved_at, retrieval_count, status"
     }
 }
+
+/** Schlüssel-Präfix der Szenarioereignisse ([ScenarioStore.addEvent]). */
+internal const val SCENARIO_KEY_PREFIX = "szenario."

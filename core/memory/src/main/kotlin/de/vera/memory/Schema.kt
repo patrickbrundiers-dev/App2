@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 11
+    const val VERSION = 12
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -518,7 +518,40 @@ object Schema {
         "ALTER TABLE character_adult_items ADD COLUMN pref_key TEXT",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11)
+    /**
+     * v12: Szenario- und Interaktionssystem 1.0 (docs/briefs/VERA_SCENARIO_SYSTEM_1_KONZEPT.md §2). Ein fiktives Treffen
+     * je Zeile mit eigenem Gespräch. Bewusst ohne Nähe-Stufe, Obergrenze, Zustimmung, Rolle oder Alter: ein Szenario kann
+     * nie eine Freigabe tragen. Ereignisse liegen in memory_items (STORY_EVENT, SHARED_FICTION, PART_OF_SCENE).
+     * Nur CREATE: alte Chats bleiben unverändert, es werden keine Szenarien aus alten Nachrichten erzeugt.
+     */
+    private val V12 = listOf(
+        """CREATE TABLE scenarios (
+            scenario_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT NOT NULL UNIQUE REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            scenario_type TEXT NOT NULL CHECK (scenario_type IN ('CAFE','RESTAURANT','WALK','CITY','TRIP','MOVIE_GAME_NIGHT','QUIET_EVENING','FREE')),
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE','PAUSED','ENDED','ARCHIVED')),
+            title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+            setting TEXT NOT NULL DEFAULT '' CHECK (length(setting) <= 300),
+            tone TEXT NOT NULL DEFAULT '' CHECK (length(tone) <= 80),
+            phase TEXT NOT NULL DEFAULT 'START',
+            location TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 120),
+            situation TEXT NOT NULL DEFAULT '' CHECK (length(situation) <= 300),
+            open_points TEXT NOT NULL DEFAULT '[]',
+            summary TEXT NOT NULL DEFAULT '' CHECK (length(summary) <= 600),
+            summary_version INTEGER NOT NULL DEFAULT 0,
+            summary_until_message TEXT,
+            last_message_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            started_at INTEGER,
+            ended_at INTEGER
+        )""",
+        "CREATE INDEX idx_scen_char ON scenarios(character_id, status, updated_at)",
+        "CREATE UNIQUE INDEX idx_scen_one_active ON scenarios(character_id) WHERE status = 'ACTIVE'",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11, 12 to V12)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

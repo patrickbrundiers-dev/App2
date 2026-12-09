@@ -66,13 +66,21 @@ class RelationshipEngine(
         finish(characterId, m, romanceAllowed, today, gap, save = true, userText = text)
     }
 
-    /** Ein gemeinsames Erlebnis, das wirklich stattgefunden hat (z. B. ein längeres Rollenspiel), oder vom Nutzer eingetragen. */
-    fun sharedExperience(characterId: CharacterId, description: String, romanceAllowed: Boolean, today: LocalDate = LocalDate.now(zone)): Turn = db.transaction {
+    /**
+     * Ein gemeinsames Erlebnis, vom Nutzer eingetragen. [fiction] = es war eine erfundene Szene (Rollenspiel, Treffen):
+     * dann [EventType.FICTIONAL_SCENE], das nie als reales Erlebnis im Prompt steht (Szenario 1.0, Fix R1).
+     * [sceneId] verbindet das Ereignis mit seinem Szenario (Löschen ohne Reste).
+     */
+    fun sharedExperience(
+        characterId: CharacterId, description: String, romanceAllowed: Boolean, today: LocalDate = LocalDate.now(zone),
+        fiction: Boolean = false, sceneId: String? = null,
+    ): Turn = db.transaction {
         val m0 = StateUpdater.onDay(store.load(characterId), today)
         val id = "exp-${clock()}"
+        val type = if (fiction) EventType.FICTIONAL_SCENE else EventType.SHARED_EXPERIENCE
         val r = StateUpdater.turn(
-            m0, listOf(EventProposal(EventType.SHARED_EXPERIENCE, description, EventSource.USER, description)),
-            TurnContext(characterId.value, id, description, clock()),
+            m0, listOf(EventProposal(type, description, EventSource.USER, description)),
+            TurnContext(characterId.value, id, description, clock(), sceneId = sceneId),
         )
         store.saveTurn(r.model, r.accepted)
         finish(characterId, r.model, romanceAllowed, today, 0, save = true)
