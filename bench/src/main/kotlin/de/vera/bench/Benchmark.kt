@@ -6,6 +6,8 @@ import de.vera.ai.engine.LlmEngine
 import de.vera.ai.engine.SamplingParams
 import de.vera.ai.parser.RoleplaySegmenter
 import de.vera.ai.prompt.CharacterBrief
+import de.vera.ai.prompt.CharacterStyle
+import de.vera.ai.prompt.UserGender
 import de.vera.ai.prompt.PromptBuilder
 import de.vera.ai.prompt.PromptInput
 import de.vera.ai.prompt.TokenEstimator
@@ -96,6 +98,11 @@ class TurnRunner(
         modeInstructions: List<String> = emptyList(),
         character: CharacterBrief = this.character,
         promptBuilder: PromptBuilder = this.promptBuilder,
+        // Konsistenz-Benchmark (5.0): Figurenprofil und „Über dich“ wie im Chat. Standard = bisheriges Verhalten.
+        characterLines: List<String> = emptyList(),
+        characterStyle: CharacterStyle = CharacterStyle(),
+        userAddress: String? = null,
+        userGender: UserGender? = null,
     ): TurnResult {
         val built = promptBuilder.build(
             PromptInput(
@@ -108,6 +115,10 @@ class TurnRunner(
                 sampling = sampling,
                 knownFacts = knownFacts,
                 modeInstructions = modeInstructions,
+                characterLines = characterLines,
+                characterStyle = characterStyle,
+                userAddress = userAddress,
+                userGender = userGender,
             ),
         )
         val before = probe.snapshot()

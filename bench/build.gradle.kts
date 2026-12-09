@@ -5,6 +5,8 @@ dependencies {
     api(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     api(project(":relationship:consent"))
+    // Konsistenz-Benchmark (5.0): Figurenprofile und Compiler wie im Chat (nur lesen, keine Datenbank).
+    api(project(":character:profile"))
     implementation(project(":relationship:state"))
     api(libs.kotlinx.serialization.json)
     testImplementation(project(":ai:engine-fake"))

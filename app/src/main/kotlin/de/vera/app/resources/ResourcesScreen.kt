@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import de.vera.bench.BenchSuite
+import de.vera.bench.ConsistencyScripts
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -71,6 +72,39 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
             Switch(checked = ui.includeIntimateOptIn, onCheckedChange = vm::setIntimateOptIn)
         }
 
+        Text("Konsistenz (Charakter 5.0)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Ein Zug = deine Nachricht plus ihre Antwort. Läuft nur im Speicher mit Livia und der neutralen Testfigur Mara; " +
+                "deine Figuren, Chats und Erinnerungen bleiben unberührt. Wiederholungen oben = Anzahl Seeds (11, 22, 33).",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("livia" to "Livia", "neutral" to "Testfigur", "beide" to "Beide").forEach { (k, l) ->
+                FilterChip(selected = ui.consistencyFigure == k, onClick = { vm.setConsistencyFigure(k) }, label = { Text(l) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConsistencyScripts.ALL.forEach { sc ->
+                FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text("${sc.turns} Züge") })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Antworttexte mit exportieren")
+                Text("Nur für die manuelle Prüfung. Standard: aus, dann enthält der Export nur Messwerte.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = ui.consistencyTexts, onCheckedChange = vm::setConsistencyTexts)
+        }
+        if (ui.engineLabel.isNotEmpty()) Text(ui.engineLabel, style = MaterialTheme.typography.labelSmall)
+        if (ui.consistencyOverview.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ui.consistencyOverview.forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+        }
+
         if (ui.running != null) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
@@ -88,6 +122,7 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
             )
             Button(onClick = { vm.runSuite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Testfälle starten") }
             OutlinedButton(onClick = { vm.runQuickBenchmark(context) }, modifier = Modifier.fillMaxWidth()) { Text("Tempo-Test (40 Prompts)") }
+            OutlinedButton(onClick = { vm.runConsistency(context) }, modifier = Modifier.fillMaxWidth()) { Text("Konsistenz-Test starten") }
             OutlinedButton(onClick = { vm.runDialogueTests(context) }, modifier = Modifier.fillMaxWidth()) { Text("Dialogtests §16 (A–H)") }
             OutlinedButton(onClick = { vm.runDbSpike(context) }, modifier = Modifier.fillMaxWidth()) { Text("Datenbank-Test (Gedächtnis, ohne Modell)") }
         }
