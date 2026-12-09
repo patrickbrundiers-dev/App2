@@ -31,6 +31,7 @@ enum class Category(val label: String, val page: Page, val help: String) {
     REACTIONS("Typische Situationen", Page.RULES, "Wie sie in häufigen Momenten reagiert. Für alles andere gibt es eigene Regeln."),
     MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
     AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
+    PUBLIC("Kurzbeschreibung", Page.WHO, "Nur für dich sichtbar in der Figurenübersicht. Geht nicht an die KI."),
     NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
 
@@ -522,6 +523,10 @@ object Catalog {
         choice("stimmung.tag", Category.MEMORY_SWITCHES, "Eigene Tagesstimmung", o("an", "an", ""), o("aus", "aus", ""),
             help = "Aus: Sie hat keine wechselnde Tagesstimmung."),
 
+        // -------------------------------------------------------------- 3.0: sichtbare Kurzbeschreibung (nicht im Prompt)
+        text("identitaet.kurz", Category.PUBLIC, "Kurzbeschreibung", "z. B. Brautmodenberaterin aus Köln, liebt Flohmärkte", 120,
+            help = "Erscheint auf ihrer Karte in der Figurenübersicht."),
+
         // -------------------------------------------------------------- 3.0: Melden je Figur
         choice("melden.aktiv", Category.NOTIFY, "Sie meldet sich von selbst", o("an", "an", ""), o("aus", "aus", ""),
             help = "Aus: Diese Figur schickt keine Benachrichtigungen."),
@@ -628,7 +633,7 @@ enum class Group(val label: String) {
  * (Profilfelder, Bilder, Gedächtnis, Daten …).
  */
 enum class Area(val label: String, val group: Group, val about: String, val categories: List<Category> = emptyList(), val special: Boolean = false) {
-    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", special = true),
+    IDENTITY("Identität", Group.WHO, "Name, Alter, Herkunft, Beruf, eigene Worte", listOf(Category.PUBLIC), special = true),
     PERSONALITY("Persönlichkeit", Group.WHO, "Grundtyp, Eigenschaften, Denkstil", listOf(Category.BASE_TYPE, Category.PERSONALITY, Category.THINKING)),
     VALUES("Werte", Group.WHO, "Was ihr wichtig ist", listOf(Category.VALUES)),
     APPEARANCE("Aussehen und Bilder", Group.LOOKS, "Profilbild, Gesichtsausdrücke, Aussehen", special = true),

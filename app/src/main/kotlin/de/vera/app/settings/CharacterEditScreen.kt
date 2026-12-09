@@ -322,6 +322,7 @@ fun CharacterEditScreen(
                     description, { description = it }, label = { Text("Eigene Worte (geht so an die KI)") },
                     placeholder = { Text("z. B. ruhig, neugierig, trockener Humor, mag Bücher") }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
                 )
+                CategorySection(Category.PUBLIC, settings, { s -> settings = s }, initiallyOpen = true)
                 Text(
                     "Ohne Altersangabe bleibt der Intimmodus gesperrt. Jeder Charakter hat seinen eigenen Verlauf und sein eigenes Gedächtnis.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

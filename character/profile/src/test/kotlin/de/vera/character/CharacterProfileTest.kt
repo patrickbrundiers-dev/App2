@@ -302,3 +302,12 @@ class PreviewSituationsTest {
         assertTrue(PreviewSituations.available(true).any { it.label == "Flirt" })
     }
 }
+
+class PublicShortTextTest {
+    @Test fun `Kurzbeschreibung geht nicht in den Prompt und wird auf 120 Zeichen gekuerzt`() {
+        val s = CharacterSettings().with("identitaet.kurz", "x".repeat(200))
+        assertTrue(ProfileCompiler.compile(s).lines.none { "xxx" in it })
+        assertEquals(120, Catalog.find("identitaet.kurz")!!.sanitize(listOf("y".repeat(200)))!!.single().length)
+        assertEquals(Area.IDENTITY, Area.of(Category.PUBLIC))
+    }
+}
