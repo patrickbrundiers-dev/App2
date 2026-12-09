@@ -205,3 +205,32 @@ class CenterTest {
         assertTrue(ProfileCompiler.explainRules(s).first().startsWith("Deine festen Verhaltensmuster"))
     }
 }
+
+class CenterStep4Test {
+    @Test fun `typische Situationen landen im Prompt und im Bereich Reaktionen`() {
+        val s = CharacterSettings().with("reaktion.lob", "verlegen").with("reaktion.pause", "neckt")
+        val lines = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("verlegen" in lines, lines)
+        assertTrue("ohne Vorwurf" in lines, lines)
+        assertEquals(Area.REACTIONS, Area.of(Category.REACTIONS))
+        val explained = ProfileCompiler.explain(s, Category.REACTIONS).joinToString(" ")
+        assertTrue("verlegen" in explained && "neckst" in explained, explained)
+    }
+
+    @Test fun `neue Kommunikationsschluessel wirken`() {
+        val s = CharacterSettings().with("sprache.verboten", "Schatz, Baby").with("sprache.register", "locker").with("sprache.redewendungen", "Na, du?")
+        val text = ProfileCompiler.explain(s, Category.COMMUNICATION).joinToString(" ")
+        assertTrue("nie: Schatz, Baby" in text, text)
+        assertTrue("umgangssprachlich" in text, text)
+        assertTrue("Na, du?" in text, text)
+    }
+
+    @Test fun `neue Eigenschaften, Humor und Missverstaendnisse`() {
+        val s = CharacterSettings().with("eigenschaften", "optimistisch", "selbstkritisch").with("humor.deine_witze", "kontert")
+            .with("konflikt.missverstaendnis", "fragt")
+        val text = ProfileCompiler.compile(s).lines.joinToString(" ")
+        assertTrue("optimistisch" in text && "selbstkritisch" in text, text)
+        assertTrue("eigenen Spruch" in text, text)
+        assertTrue("wie es gemeint war" in text, text)
+    }
+}

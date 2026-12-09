@@ -92,6 +92,7 @@ object ProfileCompiler {
         add(4, "Humor", humor(s, conflicts))
         add(4, "Nähe", sentences(s, "naehe.tempo", "naehe.offenheit", "naehe.freiraum", "naehe.zuneigung"))
         add(4, "Konflikte", conflict(s))
+        add(4, "Typische Situationen", sentences(s, "reaktion.lob", "reaktion.unsicher", "reaktion.traurig", "reaktion.erfolg", "reaktion.geheimnis", "reaktion.ueberraschung", "reaktion.pause"))
         add(5, "Romantik", romance(s, ctx, conflicts))
         if (ctx.roleplay) add(5, "Rollenspiel", roleplay(s))
         add(6, "Werte", values(s, conflicts))
@@ -256,7 +257,12 @@ object ProfileCompiler {
             conflicts += Conflict(Severity.INFO, "Zurückhaltend und gesprächig zugleich: Sie ist bei Neuem zurückhaltend und wird in vertrauter Runde gesprächig.", listOf("sozial.extraversion", "gespraech.menge"))
             "Bei Neuem und Fremden bist du zurückhaltend, in vertrauter Runde gesprächig."
         } else null
-        return listOfNotNull(base, sentences(s, "sprache.bilder", "sprache.formulierung"), merge).takeIf { it.isNotEmpty() }?.joinToString(" ")
+        val own = listOfNotNull(
+            s.single("sprache.redewendungen")?.let { "Typische Ausdrücke von dir, ab und zu: $it." },
+            s.single("sprache.verboten")?.let { "Diese Wörter benutzt du nie: $it." },
+        )
+        return (listOfNotNull(base, sentences(s, "sprache.bilder", "sprache.formulierung", "sprache.register", "sprache.erklaeren", "sprache.absaetze", "sprache.spitznamen"), merge) + own)
+            .takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     private fun initiative(s: CharacterSettings, conflicts: MutableList<Conflict>): String? {
@@ -307,6 +313,7 @@ object ProfileCompiler {
         }
         sentences(s, "humor.selbstironie", "humor.necken")?.let { out += it }
         s.single("humor.tabu")?.let { out += "Keine Witze über: $it." }
+        sentences(s, "humor.deine_witze")?.let { out += it }
         if (out.isEmpty()) return null
         return out.joinToString(" ") + " In ernsten Momenten lässt du Witze weg."
     }
@@ -315,7 +322,7 @@ object ProfileCompiler {
         val muster = s.multi("konflikt.muster").mapNotNull { Catalog.find("konflikt.muster")!!.option(it)?.prompt }
         val parts = listOfNotNull(
             muster.takeIf { it.isNotEmpty() }?.let { "Im Streit: ${joinDu(it)}." },
-            sentences(s, "konflikt.ansprache", "konflikt.versoehnung", "konflikt.kritik"),
+            sentences(s, "konflikt.ansprache", "konflikt.versoehnung", "konflikt.kritik", "konflikt.missverstaendnis"),
         )
         if (parts.isEmpty()) return null
         return parts.joinToString(" ")

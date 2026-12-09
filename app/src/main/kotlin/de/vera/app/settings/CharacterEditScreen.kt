@@ -373,6 +373,8 @@ fun CharacterEditScreen(
             }
             Area.REACTIONS -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                Categories(area)
+                Text("Eigene Regeln", style = MaterialTheme.typography.titleMedium)
                 RulesSection(settings) { s -> settings = s }
                 Explain(ProfileCompiler.explainRules(settings))
             }
