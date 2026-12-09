@@ -80,4 +80,17 @@ class BuiltInFiguresTest {
         assertTrue(repo.get(mitsy).values.keys.none { it.startsWith("_") })
         db.close()
     }
+
+    @Test fun liviaFremdeMitRomantikMoeglichAberOhneVorgeschichte() {
+        val livia = CharacterId("livia-1")
+        repo.create(livia, BuiltInFigures.LIVIA.character, 1, chat)
+        val rec = chat.character(livia)!!
+        assertEquals(27, rec.age)
+        assertTrue(rec.profile.backstory.isBlank(), "keine erfundene gemeinsame Vergangenheit")
+        assertFalse(repo.get(livia).friendshipOnly)
+        // „Nonna“ im Profil ist ihre eigene Großmutter: keine Familienrolle zum Nutzer
+        roles.setUserRole(livia, "role.nachbar", "Fremde, falsche Nummer")
+        assertTrue(roles.gate(livia, rec).romanceAllowed)
+        db.close()
+    }
 }
