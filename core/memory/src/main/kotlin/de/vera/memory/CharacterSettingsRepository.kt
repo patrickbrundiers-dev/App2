@@ -30,6 +30,7 @@ class CharacterSettingsRepository(private val db: SqlDb, private val clock: () -
     fun get(id: CharacterId): CharacterSettings {
         val values = db.query("SELECT trait_key, trait_value, source, enabled FROM character_traits WHERE character_id = ?", id.value) { r ->
             val key = r.string(0)!!
+            if (key == FRIENDSHIP_ONLY_KEY || key == ADULT_LOCKED_KEY) return@query null
             val def = Catalog.find(key) ?: return@query null
             val raw = runCatching { Json.parseToJsonElement(r.string(1)!!).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.getOrDefault(emptyList())
             val clean = def.sanitize(raw) ?: return@query null
@@ -45,8 +46,18 @@ class CharacterSettingsRepository(private val db: SqlDb, private val clock: () -
             )
         }
         val preset = db.query("SELECT preset_id FROM characters WHERE character_id = ?", id.value) { it.string(0) }.firstOrNull()
-        return CharacterSettings(preset, values, rules)
+        return CharacterSettings(preset, values, rules, friendshipOnly = isFriendshipOnly(id), adultLocked = isAdultLocked(id))
     }
+
+    /** Fest ohne Erwachsenenbereich (mitgelieferte Figur). */
+    fun isAdultLocked(id: CharacterId): Boolean = hasLock(id, ADULT_LOCKED_KEY)
+
+    private fun hasLock(id: CharacterId, key: String): Boolean =
+        db.query("SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", id.value, key) { 1 }.isNotEmpty()
+
+    /** Fest „nur Freundschaft“ (mitgelieferte Figur). Liegt als reservierter Schlüssel in character_traits, ohne Migration. */
+    fun isFriendshipOnly(id: CharacterId): Boolean =
+        db.query("SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", id.value, FRIENDSHIP_ONLY_KEY) { 1 }.isNotEmpty()
 
     /**
      * Speichert die Einstellungen vollständig (ersetzt die alten). Mit [versionLabel] wird zusätzlich der ganze Stand
@@ -55,7 +66,16 @@ class CharacterSettingsRepository(private val db: SqlDb, private val clock: () -
     fun save(id: CharacterId, settings: CharacterSettings, versionLabel: String? = null, character: CharacterRecord? = null) = db.transaction {
         require(settings.rules.size <= BehaviorRule.MAX_RULES) { "Höchstens ${BehaviorRule.MAX_RULES} Regeln" }
         val now = clock()
+        // Einmal gesetzt, bleibt der Schutz: Speichern ohne Flag (Editor, Wiederherstellen, alte Version) hebt ihn nie auf.
+        val friendshipOnly = settings.friendshipOnly || isFriendshipOnly(id)
+        val adultLocked = settings.adultLocked || isAdultLocked(id)
         db.execute("DELETE FROM character_traits WHERE character_id = ?", id.value)
+        listOfNotNull(FRIENDSHIP_ONLY_KEY.takeIf { friendshipOnly }, ADULT_LOCKED_KEY.takeIf { adultLocked }).forEach { key ->
+            db.execute(
+                "INSERT INTO character_traits(character_id, trait_key, trait_value, source, enabled, updated_at) VALUES (?,?,?,?,?,?)",
+                id.value, key, "[\"an\"]", Source.PRESET.name, 1L, now,
+            )
+        }
         db.execute("DELETE FROM character_rules WHERE character_id = ?", id.value)
         settings.values.values.forEach { v ->
             val def = Catalog.find(v.key) ?: return@forEach
@@ -120,6 +140,9 @@ class CharacterSettingsRepository(private val db: SqlDb, private val clock: () -
 
     companion object {
         const val MAX_VERSIONS = 10
+        /** Reservierter Schlüssel, nicht im Katalog und nicht im Editor. */
+        const val FRIENDSHIP_ONLY_KEY = "_schutz.nur_freundschaft"
+        const val ADULT_LOCKED_KEY = "_schutz.kein_erwachsenenbereich"
         private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E = enumValues<E>().firstOrNull { it.name == name } ?: default
     }
 }

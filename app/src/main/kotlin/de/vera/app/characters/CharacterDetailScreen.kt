@@ -130,6 +130,10 @@ fun CharacterDetailScreen(
                 if (since != null) Stat(formatDate(since), "seit")
                 relationship?.let { Stat(it.stage.label, "Beziehung") }
             }
+            // Chat-Einstieg: Intro (Ausgangssituation) nur hier auf der Profilseite, nie als Chatnachricht.
+            de.vera.character.Opening.intro(settings, record.name, record.userAddress)?.let { intro ->
+                Section(intro.title ?: "Ausgangssituation", listOf(intro.text))
+            }
             val p = record.profile
             Section("Über sie", listOfNotNull(
                 p.backstory.takeIf { it.isNotBlank() }?.let { "Wie ihr euch kennt: $it" },

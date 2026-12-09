@@ -247,12 +247,23 @@ class RoleStore(private val db: SqlDb, private val clock: () -> Long = System::c
         val b = branchId.orEmpty()
         val toUser = relationToUser(characterId, b)
         val back = edgeBetween(characterId.value, RelationGraph.USER, b)?.let { role(it.roleId).adultClass }
-        return RoleGates.forCharacter(
+        val result = RoleGates.forCharacter(
             record,
             roleClass = toUser?.let { AdultClass.strictest(it.adultClass, back) },
             familyByGraph = graph(b).isFamilyOfUser(characterId.value),
             powerAcknowledged = toUser?.edge?.powerAck == true,
         )
+        val friendshipOnly = db.query(
+            "SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", characterId.value, CharacterSettingsRepository.FRIENDSHIP_ONLY_KEY,
+        ) { 1 }.isNotEmpty()
+        val adultLocked = db.query(
+            "SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", characterId.value, CharacterSettingsRepository.ADULT_LOCKED_KEY,
+        ) { 1 }.isNotEmpty()
+        return when {
+            friendshipOnly -> RoleGate.friendshipOnly(result)
+            adultLocked -> RoleGate.adultLocked(result)
+            else -> result
+        }
     }
 
     /** Fällt die Figur durch die Prüfung, wird ihr Erwachsenenbereich ausgeschaltet. Vorlieben und Grenzen bleiben gespeichert. */

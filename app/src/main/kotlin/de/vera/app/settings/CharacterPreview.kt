@@ -84,37 +84,8 @@ fun CharacterPreview(
         onDispose { running?.let { id -> scope.launch { engine.cancel(id) } }; job?.cancel() }
     }
 
-    /** Eine Antwort mit genau diesen Einstellungen; [onText] bekommt den bisherigen Text während des Schreibens. */
-    suspend fun generate(cfg: CharacterSettings, text: String, requestId: String, onText: (String) -> Unit): String {
-        val c = ProfileCompiler.compile(cfg, ProfileCompiler.Context(romanceAllowed = romanceAllowed && FigureSwitches.romance(cfg)))
-        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
-        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-            PromptInput(
-                requestId = requestId,
-                character = CharacterBrief(name.ifBlank { "VERA" }, (listOf(description) + profileLines).filter { it.isNotBlank() }.joinToString("\n")),
-                kind = ConversationKind.COMPANION,
-                userAddress = userAddress,
-                history = emptyList(),
-                userMessage = text,
-                characterLines = c.lines,
-                characterStyle = c.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
-                // Gleicher Startwert (seed) für alle Läufe: Unterschiede kommen dann von der Einstellung, nicht vom Zufall.
-                sampling = SamplingParams.CHAT_DEFAULT.let { d -> d.copy(temperature = FigureSwitches.temperature(cfg, d.temperature)) },
-            ),
-        )
-        val out = StringBuilder()
-        var failure: String? = null
-        engine.generate(built.request).collect { e ->
-            when (e) {
-                is GenerationEvent.Token -> { out.append(e.text); onText(out.toString()) }
-                is GenerationEvent.Error -> failure = e.error.message ?: "Fehler beim Erzeugen"
-                is GenerationEvent.Truncate -> { out.setLength(e.keepChars.coerceAtMost(out.length)); onText(out.toString()) }
-                else -> Unit
-            }
-        }
-        failure?.let { throw IllegalStateException(it) }
-        return HumanStyle.polish(out.toString())
-    }
+    suspend fun generate(cfg: CharacterSettings, text: String, requestId: String, onText: (String) -> Unit): String =
+        previewGenerate(container, name, description, profileLines, userAddress, cfg, romanceAllowed, text, requestId, onText)
 
     fun run() {
         val text = message.trim().ifEmpty { return }
@@ -230,4 +201,43 @@ fun CharacterPreview(
             }
         }
     }
+}
+
+/**
+ * Eine Testantwort mit genau diesen Einstellungen, ohne Verlauf und ohne etwas zu speichern (Vorschau, Eigenschaften-Test,
+ * Chat-Einstieg). [onText] bekommt den bisherigen Text während des Schreibens.
+ */
+suspend fun previewGenerate(
+    container: AppContainer, name: String, description: String, profileLines: List<String>, userAddress: String?,
+    cfg: CharacterSettings, romanceAllowed: Boolean, text: String, requestId: String, onText: (String) -> Unit,
+): String {
+    val engine = container.activeEngine
+    val c = ProfileCompiler.compile(cfg, ProfileCompiler.Context(romanceAllowed = romanceAllowed && FigureSwitches.romance(cfg)))
+    val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+    val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+        PromptInput(
+            requestId = requestId,
+            character = CharacterBrief(name.ifBlank { "VERA" }, (listOf(description) + profileLines).filter { it.isNotBlank() }.joinToString("\n")),
+            kind = ConversationKind.COMPANION,
+            userAddress = userAddress,
+            history = emptyList(),
+            userMessage = text,
+            characterLines = c.lines,
+            characterStyle = c.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length) },
+            // Gleicher Startwert (seed) für alle Läufe: Unterschiede kommen dann von der Einstellung, nicht vom Zufall.
+            sampling = SamplingParams.CHAT_DEFAULT.let { d -> d.copy(temperature = FigureSwitches.temperature(cfg, d.temperature)) },
+        ),
+    )
+    val out = StringBuilder()
+    var failure: String? = null
+    engine.generate(built.request).collect { e ->
+        when (e) {
+            is GenerationEvent.Token -> { out.append(e.text); onText(out.toString()) }
+            is GenerationEvent.Error -> failure = e.error.message ?: "Fehler beim Erzeugen"
+            is GenerationEvent.Truncate -> { out.setLength(e.keepChars.coerceAtMost(out.length)); onText(out.toString()) }
+            else -> Unit
+        }
+    }
+    failure?.let { throw IllegalStateException(it) }
+    return HumanStyle.polish(out.toString())
 }

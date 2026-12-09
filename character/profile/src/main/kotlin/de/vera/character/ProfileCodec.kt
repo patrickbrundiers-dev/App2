@@ -69,6 +69,8 @@ object ProfileCodec {
     private fun settingsJson(s: CharacterSettings): JsonObject = buildJsonObject {
         put("schema", CharacterSettings.SCHEMA_VERSION)
         s.presetId?.let { put("preset", it) }
+        if (s.friendshipOnly) put("friendshipOnly", true)
+        if (s.adultLocked) put("adultLocked", true)
         put("values", buildJsonArray {
             s.values.values.sortedBy { it.key }.forEach { v ->
                 add(buildJsonObject {
@@ -153,7 +155,7 @@ object ProfileCodec {
         }
         if (rules.size > BehaviorRule.MAX_RULES) notes += "Nur die ersten ${BehaviorRule.MAX_RULES} Regeln übernommen."
         val preset = o.str("preset")?.takeIf { Presets.find(it) != null }
-        return CharacterSettings(preset, values, rules.take(BehaviorRule.MAX_RULES))
+        return CharacterSettings(preset, values, rules.take(BehaviorRule.MAX_RULES), friendshipOnly = o.bool("friendshipOnly") == true, adultLocked = o.bool("adultLocked") == true)
     }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

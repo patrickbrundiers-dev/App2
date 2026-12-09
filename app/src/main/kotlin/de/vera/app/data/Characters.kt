@@ -124,6 +124,18 @@ class Characters(private val context: Context, private val database: VeraDatabas
         return ok
     }
 
+    /** Legt eine mitgelieferte Figur als neue Figur an; bestehende Figuren bleiben unverändert. */
+    suspend fun addBuiltIn(figure: de.vera.character.BuiltInFigures.Figure): CharacterId {
+        val newId = draft().id
+        val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
+        database.use { h ->
+            h.characterSettings.create(newId, figure.character, order, h.chat)
+            figure.roleId?.let { runCatching { h.roles.setUserRole(newId, it, figure.roleLabel) } }
+        }
+        refresh()
+        return newId
+    }
+
     /** Kopie ohne Bild, Verlauf, Gedächtnis und Beziehung. */
     suspend fun duplicate(id: CharacterId): CharacterId? {
         val source = _list.value.firstOrNull { it.id == id } ?: return null

@@ -53,7 +53,14 @@ class RelationGraph(edges: List<GraphEdge>) {
  */
 object RoleGate {
 
-    enum class Reason { FAMILY, MINOR_CONTEXT, UNCLEAR, NO_ROLE, POWER_NOT_ACKNOWLEDGED }
+    enum class Reason { FAMILY, MINOR_CONTEXT, UNCLEAR, NO_ROLE, POWER_NOT_ACKNOWLEDGED, FRIENDSHIP_ONLY, ADULT_LOCKED }
+
+    /** Sperrt Romantik und 18+ fest, unabhängig von Rolle und Freitext (mitgelieferte Figur „nur Freundschaft“). */
+    fun friendshipOnly(r: Result): Result = r.copy(adultAllowed = false, romanceAllowed = false, reason = Reason.FRIENDSHIP_ONLY)
+
+    /** Sperrt nur den Erwachsenenbereich fest; Romantik bleibt, wie Rolle und Freitext es erlauben. */
+    fun adultLocked(r: Result): Result = if (!r.adultAllowed && r.reason != null && r.reason != Reason.NO_ROLE) r
+        else r.copy(adultAllowed = false, reason = Reason.ADULT_LOCKED)
 
     data class Result(
         /** Strengste Klasse aus Rolle, Freitext und Graph. */
@@ -102,6 +109,8 @@ object RoleGate {
         Reason.UNCLEAR -> "Diese Rolle ist nicht eindeutig. Für sie gibt es keinen Erwachsenenbereich."
         Reason.NO_ROLE -> "Für den Erwachsenenbereich braucht diese Figur zuerst eine Rolle unter „Beziehung & Rolle“."
         Reason.POWER_NOT_ACKNOWLEDGED -> "Berufliche Rolle mit Machtgefälle: Der Erwachsenenbereich braucht die Bestätigung, dass ihr euch außerhalb des Berufs auf Augenhöhe begegnet."
+        Reason.FRIENDSHIP_ONLY -> "Diese Figur ist fest als Freundschaft angelegt: ohne Romantik und ohne Erwachsenenbereich."
+        Reason.ADULT_LOCKED -> "Für diese Figur gibt es fest keinen Erwachsenenbereich."
     }
 }
 

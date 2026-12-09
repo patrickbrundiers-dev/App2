@@ -32,6 +32,8 @@ enum class Category(val label: String, val page: Page, val help: String) {
     MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
     AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
     DETAILS("Steckbrief", Page.WHO, "Kleine Lebensdetails. Sie erwähnt sie nur, wenn es passt."),
+    OPENING_VARIANTS("Weitere Einstiege", Page.US, "Optional bis zu zwei weitere Einstiege, z. B. Wiedersehen oder Alltag. Einstellungen wie Position und Modus gelten für alle."),
+    OPENING("Chat-Einstieg", Page.US, "Wie ein neues Gespräch mit ihr beginnt. Geht nicht in ihre Persönlichkeit ein und löst nie Intimes aus."),
     PUBLIC("Kurzbeschreibung", Page.WHO, "Nur für dich sichtbar in der Figurenübersicht. Geht nicht an die KI."),
     NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
@@ -46,8 +48,8 @@ sealed interface Kind {
     data class Multi(val options: List<Option>, val max: Int = Int.MAX_VALUE) : Kind
     /** Gegensatzpaar mit 5 Stufen -2..2; 0 = neutral (kommt nicht in den Prompt). */
     data class Scale(val left: String, val right: String, val leftPrompt: String, val rightPrompt: String) : Kind
-    /** Kurzer Freitext. */
-    data class Text(val hint: String, val maxLength: Int = 200) : Kind
+    /** Kurzer Freitext; [multiline] behält Absätze (Chat-Einstieg). */
+    data class Text(val hint: String, val maxLength: Int = 200, val multiline: Boolean = false) : Kind
 }
 
 data class TraitDef(
@@ -69,11 +71,17 @@ data class TraitDef(
             is Kind.Choice -> values.firstOrNull { v -> kind.options.any { it.key == v } }?.let { listOf(it) }.orEmpty()
             is Kind.Multi -> values.filter { v -> kind.options.any { it.key == v } }.distinct().take(kind.max)
             is Kind.Scale -> values.firstOrNull()?.toIntOrNull()?.coerceIn(-2, 2)?.let { listOf(it.toString()) }.orEmpty()
-            is Kind.Text -> values.firstOrNull()?.trim()?.replace(Regex("\\s+"), " ")?.take(kind.maxLength)?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
+            is Kind.Text -> values.firstOrNull()?.let { if (kind.multiline) cleanMultiline(it) else it.trim().replace(Regex("\\s+"), " ") }
+                ?.take(kind.maxLength)?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
         }
         return clean.takeIf { it.isNotEmpty() }
     }
 }
+
+/** Absätze behalten: Zeilenenden vereinheitlichen, Leerzeichen je Zeile zusammenfassen, höchstens eine Leerzeile. */
+internal fun cleanMultiline(t: String): String =
+    t.replace("\r\n", "\n").replace('\r', '\n').lines().joinToString("\n") { it.replace(Regex("[ \\t]+"), " ").trim() }
+        .replace(Regex("\n{3,}"), "\n\n").trim()
 
 /**
  * Alle Eigenschaftsschlüssel des Editors. Schlüssel sind stabil (gespeichert und exportiert): nie umbenennen,
@@ -85,7 +93,8 @@ object Catalog {
     private fun multi(key: String, cat: Category, label: String, vararg opts: Option, max: Int = Int.MAX_VALUE, help: String = "") = TraitDef(key, cat, label, Kind.Multi(opts.toList(), max), help)
     private fun scale(key: String, cat: Category, left: String, right: String, leftPrompt: String, rightPrompt: String, help: String = "") =
         TraitDef(key, cat, "$left ↔ $right", Kind.Scale(left, right, leftPrompt, rightPrompt), help)
-    private fun text(key: String, cat: Category, label: String, hint: String, max: Int = 200, help: String = "") = TraitDef(key, cat, label, Kind.Text(hint, max), help)
+    private fun text(key: String, cat: Category, label: String, hint: String, max: Int = 200, help: String = "", multiline: Boolean = false) =
+        TraitDef(key, cat, label, Kind.Text(hint, max, multiline), help)
 
     // ------------------------------------------------------------------ Kategorie 1: Grundtyp
     val BASE_TYPES = listOf(
@@ -584,6 +593,40 @@ object Catalog {
             o("ja", "darf sie vorschlagen", "Du darfst in Szenen einen Zeitsprung vorschlagen (z. B. „Später am Abend …“), wenn es die Geschichte voranbringt."),
         ),
 
+        // -------------------------------------------------------------- Chat-Einstieg (Opening Message System 1.0), nicht im Prompt
+        text("einstieg.intro_titel", Category.OPENING, "Intro: Titel", "z. B. Die neue Nachbarin", 60),
+        text("einstieg.intro", Category.OPENING, "Intro: Ausgangssituation", "Steht auf ihrer Profilseite, z. B. Sie ist gerade nebenan eingezogen und kennt noch niemanden.", 600,
+            help = "Nur auf der Profilseite, nie als Chatnachricht.", multiline = true),
+        choice("einstieg.szene_an", Category.OPENING, "Startszene", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.szene", Category.OPENING, "Startszene: Erzähltext", "z. B. Samstagmorgen im Treppenhaus. Ein Umzugskarton reißt auf, Bücher rutschen dir vor die Füße.", 1200,
+            help = "Erscheint als Erzähltext (kursiv) am Anfang des Gesprächs. {{user}} = dein Name, {{character}} = ihr Name.", multiline = true),
+        choice("einstieg.szene_position", Category.OPENING, "Startszene steht", o("vor", "vor ihrer ersten Nachricht", ""), o("nach", "nach ihrer ersten Nachricht", "")),
+        choice("einstieg.nachricht_an", Category.OPENING, "Erste Nachricht", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.nachricht", Category.OPENING, "Erste Nachricht: Text", "z. B. *hebt ein Buch auf* Oh nein, sorry! Gehören die … ach, die sind ja meine. Hi, ich bin {{character}}.", 600,
+            help = "Ihre erste Nachricht, genau so. Handlungen in *Sternchen*.", multiline = true),
+        choice("einstieg.modus", Category.OPENING, "Erste Nachricht schreibt", o("fest", "genau mein Text", ""), o("ki", "sie selbst (lokales Modell)", ""),
+            help = "„Sie selbst“: Das Modell auf dem Handy formuliert die Nachricht aus Szene und Stil. Klappt das nicht, kommt dein Text."),
+        choice(
+            "einstieg.stil", Category.OPENING, "Stil der ersten Nachricht",
+            o("herzlich", "herzlich", "herzlich und freundlich"), o("schuechtern", "schüchtern", "schüchtern und vorsichtig"),
+            o("frech", "humorvoll und frech", "humorvoll und ein bisschen frech"), o("geheimnisvoll", "geheimnisvoll", "geheimnisvoll"),
+            o("sachlich", "sachlich", "sachlich und professionell"), o("direkt", "selbstbewusst", "selbstbewusst und direkt"),
+            o("erzaehlend", "erzählend", "erzählerisch, mit einer kleinen Handlung in *Sternchen* und direkter Rede"),
+            help = "Nur für „sie selbst“.",
+        ),
+        text("einstieg.titel", Category.OPENING, "Name dieses Einstiegs", "z. B. Erstes Kennenlernen", 40),
+        choice("einstieg.auswahl", Category.OPENING, "Welcher Einstieg", o("fest", "immer dieser", ""), o("zufall", "abwechselnd zufällig", ""),
+            help = "Zufällig: nie zweimal hintereinander derselbe, wenn es mehrere gibt."),
+        choice("einstieg.v2.aktiv", Category.OPENING_VARIANTS, "Einstieg 2", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.v2.titel", Category.OPENING_VARIANTS, "Einstieg 2: Name", "z. B. Wiedersehen", 40),
+        text("einstieg.v2.szene", Category.OPENING_VARIANTS, "Einstieg 2: Startszene", "Erzähltext", 1200, multiline = true),
+        text("einstieg.v2.nachricht", Category.OPENING_VARIANTS, "Einstieg 2: Erste Nachricht", "Ihre erste Nachricht", 600, multiline = true),
+        choice("einstieg.v3.aktiv", Category.OPENING_VARIANTS, "Einstieg 3", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.v3.titel", Category.OPENING_VARIANTS, "Einstieg 3: Name", "z. B. Gemeinsamer Alltag", 40),
+        text("einstieg.v3.szene", Category.OPENING_VARIANTS, "Einstieg 3: Startszene", "Erzähltext", 1200, multiline = true),
+        text("einstieg.v3.nachricht", Category.OPENING_VARIANTS, "Einstieg 3: Erste Nachricht", "Ihre erste Nachricht", 600, multiline = true),
+        choice("einstieg.wiederholen", Category.OPENING, "Einstieg zeigen", o("immer", "bei jedem neuen Gespräch", ""), o("einmal", "nur beim allerersten Gespräch", "")),
+
         // -------------------------------------------------------------- 3.0: Steckbrief (Identität)
         text("identitaet.spitzname", Category.DETAILS, "Ihr Spitzname", "z. B. Lu", 40),
         text("identitaet.geburtstag", Category.DETAILS, "Geburtstag", "z. B. 14. März", 40),
@@ -662,6 +705,7 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     HABITS("Alltag und Gewohnheiten", Group.LIFE, "Tagesrhythmus, kleine Eigenheiten", listOf(Category.HABITS)),
     RELATIONSHIP("Beziehung und Nähe", Group.US, "Kennenlernen, Stufe, Vertrauen", listOf(Category.CLOSENESS), special = true),
     ROMANCE("Romantik", Group.US, "Stil, Flirten, Tempo", listOf(Category.ROMANCE)),
+    OPENING("Chat-Einstieg", Group.US, "Intro, Startszene, erste Nachricht", listOf(Category.OPENING, Category.OPENING_VARIANTS), special = true),
     ROLEPLAY("Rollenspiel", Group.US, "Perspektive, Länge, Ton der Geschichten", listOf(Category.ROLEPLAY)),
     MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, Tagebuch, Lernen, Tagesstimmung", listOf(Category.MEMORY_SWITCHES), special = true),
     BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
@@ -690,7 +734,9 @@ object FigureSwitches {
     fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
 
     /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
-    fun romance(s: CharacterSettings): Boolean = s.single("romantik.figur") != "aus"
+    fun romance(s: CharacterSettings): Boolean = !s.friendshipOnly && s.single("romantik.figur") != "aus"
+    /** Ob der Erwachsenenbereich für diese Figur überhaupt möglich ist (fest gesperrt bei mitgelieferten Figuren). */
+    fun adult(s: CharacterSettings): Boolean = !s.friendshipOnly && !s.adultLocked && romance(s)
     /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
     fun notify(s: CharacterSettings, slot: String): Boolean =
         s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }

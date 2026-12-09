@@ -129,10 +129,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Charakter-Zentrale 3.0: Romantik je Figur. Global erlaubt bleibt Voraussetzung; aus = auch kein Intimmodus. */
     @Volatile private var figureRomance = true
+    /** Fest gesperrter Erwachsenenbereich je Figur (mitgelieferte Figuren, CharacterSettings.adultLocked). */
+    @Volatile private var figureAdult = true
 
     /** Die Nähe-Einstellungen für alle, eingeschränkt durch die aktuelle Figur. */
     private fun intimacy(): de.vera.relationship.consent.IntimacySettings = container.intimacy.settings.value.let {
-        if (figureRomance) it else it.copy(romanceEnabled = false, adultIntimateEnabled = false)
+        val r = if (figureRomance) it else it.copy(romanceEnabled = false, adultIntimateEnabled = false)
+        if (figureAdult) r else r.copy(adultIntimateEnabled = false)
     }
 
     private fun applyIntimacy() {
@@ -145,6 +148,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (figureRomance == on) return
         figureRomance = on
         applyIntimacy()
+    }
+
+    private fun applyFigureSwitches(s: de.vera.character.CharacterSettings) {
+        val adult = de.vera.character.FigureSwitches.adult(s)
+        if (figureAdult != adult) { figureAdult = adult; if (figureRomance == de.vera.character.FigureSwitches.romance(s)) applyIntimacy() }
+        setFigureRomance(de.vera.character.FigureSwitches.romance(s))
     }
 
     /** Höchstes Angebot aus dem Beziehungssystem (NearnessPolicy.maxOffer), nach jedem Zug aktualisiert. */
@@ -209,13 +218,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name, characterAge = c.age) } }
                 // Profil gespeichert: Romantik je Figur neu lesen (Charakter-Zentrale 3.0).
                 runCatching { database.use { it.characterSettings.get(id) } }.getOrNull()
-                    ?.let { setFigureRomance(de.vera.character.FigureSwitches.romance(it)) }
+                    ?.let { applyFigureSwitches(it) }
             }
         }
     }
 
     private suspend fun load(id: CharacterId) {
         stop()
+        cancelOpening()
         _state.update { it.copy(loading = true) }
         try {
             consent.envelope?.let { closeSceneInDb(it.sceneId) }
@@ -224,7 +234,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sceneStateAt = 0
             var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
-                setFigureRomance(de.vera.character.FigureSwitches.romance(h.characterSettings.get(id)))
+                applyFigureSwitches(h.characterSettings.get(id))
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
@@ -264,6 +274,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 loading = false,
             )
             refreshAdultState()
+            runCatching { ensureOpening() }
         } catch (t: Throwable) {
             _state.update { it.copy(loading = false, dbError = "Datenbank: ${t.message ?: t.javaClass.simpleName}") }
         }
@@ -566,6 +577,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clear() {
         stop()
+        cancelOpening()
         val conv = _state.value.conversationId ?: return
         // Vor dem Leeren: Tagebucheintrag über das, was noch nicht drinsteht (Vorschlag 3).
         writeDiary(_state.value, minNew = 4)
@@ -585,6 +597,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 if (experience && characterId != null) h.relationship.engine.sharedExperience(characterId, "Gemeinsames Rollenspiel", romance).display else null
             }
             r?.let { rs -> _state.update { it.copy(relationship = rs) } }
+            // „Neues Gespräch“ ist ein ausdrücklich neuer Verlauf: der Chat-Einstieg darf wieder kommen.
+            runCatching { ensureOpening() }
         }
     }
 
@@ -670,7 +684,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val characterId = snapshot.characterId ?: return
         val conv = snapshot.conversationId ?: return
         if (snapshot.generating || snapshot.kind == ConversationKind.ROLEPLAY || diaryJob?.isActive == true || !engineReady()) return
-        val msgs = snapshot.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() && it.intimacy == IntimacyMode.NORMAL }
+        // Der Chat-Einstieg ist eine fiktive Ausgangslage, kein Erlebnis: nicht ins Tagebuch.
+        val msgs = snapshot.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() && it.intimacy == IntimacyMode.NORMAL && !it.id.startsWith(de.vera.character.Opening.ID_PREFIX) }
         if (msgs.size < minNew) return
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
         val engine = container.activeEngine
@@ -784,6 +799,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (trimmed.isEmpty() || s.generating) return
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
 
+        cancelOpening()
         cancelDiary()
         container.proactive.noteUserMessage()
         // „Ja im Gespräch“: Die Figur hat gerade Nähe vorgeschlagen und du sagst klar Ja. Nur deine Worte zählen.
@@ -871,7 +887,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name, envBefore?.sceneId)
                     figure = h.characterSettings.get(characterId)
-                    setFigureRomance(de.vera.character.FigureSwitches.romance(figure))
+                    applyFigureSwitches(figure)
                     val remember = de.vera.character.FigureSwitches.memory(figure)
                     val notes = mutableListOf<String>()
                     // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
@@ -1073,6 +1089,124 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val last = s.messages.lastOrNull { it.role == ChatRole.VERA && !it.system && !it.streaming && it.text.isNotBlank() }
         val fromAnswer = last?.let { de.vera.app.data.Expression.forAnswer(de.vera.ai.voice.MoodDetector.detect(it.text, it.intimacy.name)) }
         return fromAnswer ?: de.vera.app.data.Expression.forDay(s.mood)
+    }
+
+    // ---------------------------------------------------------------- Chat-Einstieg (Opening Message System 1.0)
+
+    private var openingJob: Job? = null
+    @Volatile private var openingRequestId: String? = null
+    private val openingPrefs by lazy { container.appContext.getSharedPreferences("vera_einstieg", android.content.Context.MODE_PRIVATE) }
+
+    /**
+     * Fügt den Chat-Einstieg der Figur ein, wenn das Gespräch leer ist (erster Chat oder „Neues Gespräch“).
+     * Idempotent über [de.vera.memory.ChatRepository.insertOpening]; ein bestehender Chat bekommt nie einen zweiten Einstieg.
+     * Der Einstieg ist immer normales Gespräch: keine Nähe-Stufe, keine Szene, kein Gedächtnis, keine Beziehung.
+     */
+    private suspend fun ensureOpening() {
+        val s = _state.value
+        val id = s.characterId ?: return
+        val conv = s.conversationId ?: return
+        val msgs = s.messages
+        val sceneOnly = msgs.isNotEmpty() && msgs.all { it.id.startsWith(de.vera.character.Opening.ID_PREFIX) } &&
+            msgs.none { it.id.startsWith(de.vera.character.Opening.MESSAGE_PREFIX) }
+        if (msgs.isNotEmpty() && !sceneOnly) return
+        val record = container.characters.list.value.firstOrNull { it.id == id }
+        val settings = database.use { it.characterSettings.get(id) }
+        // Bei leerem Gespräch neue Variante wählen (nie zweimal dieselbe bei „zufällig“); sonst die schon gezeigte weiterführen.
+        val lastVariant = openingPrefs.getInt("last_" + id.value, 0).takeIf { it > 0 }
+        val variant = if (msgs.isEmpty()) de.vera.character.Opening.choose(settings, lastVariant) { kotlin.random.Random.nextInt(it) }
+        else de.vera.character.Opening.variants(settings).firstOrNull { it.number == lastVariant } ?: de.vera.character.Opening.variants(settings).firstOrNull()
+        val plan = de.vera.character.Opening.plan(settings, s.characterName, record?.userAddress, variant) ?: return
+        if (msgs.isEmpty()) {
+            if (plan.onlyFirst && openingPrefs.getBoolean(id.value, false)) return
+            val sceneId = de.vera.character.Opening.SCENE_PREFIX + UUID.randomUUID()
+            val msgId = de.vera.character.Opening.MESSAGE_PREFIX + UUID.randomUUID()
+            val fixed = plan.message.takeIf { plan.mode == de.vera.character.Opening.Mode.FIXED }
+            val scene = plan.scene?.let { sceneId to it }
+            val message = fixed?.let { msgId to it }
+            val parts = if (plan.sceneFirst) listOfNotNull(scene, message) else listOfNotNull(message, scene)
+            if (parts.isNotEmpty()) {
+                if (!database.use { it.chat.insertOpening(conv, parts) }) return
+                openingPrefs.edit().putBoolean(id.value, true).putInt("last_" + id.value, plan.variant).apply()
+                if (_state.value.conversationId != conv) return
+                _state.update { st -> st.copy(messages = parts.map { (mid, text) -> UiMessage(mid, ChatRole.VERA, text) } + st.messages) }
+            }
+        }
+        if (plan.mode == de.vera.character.Opening.Mode.GENERATED && plan.wantsMessage) generateOpening(id, conv, plan, settings, record)
+    }
+
+    /** Rolle zum Nutzer für die KI-Anweisung; Fehler oder keine Rolle: kein Rahmen, Romantik-Sperre nur wenn sicher bekannt. */
+    private suspend fun openingRole(id: CharacterId, record: de.vera.memory.CharacterRecord?): de.vera.character.Opening.RoleFrame? =
+        runCatching {
+            database.use { h ->
+                de.vera.character.Opening.RoleFrame(h.roles.relationToUser(id)?.label, romanceBlocked = !h.roles.gate(id, record).romanceAllowed)
+            }
+        }.getOrNull()
+
+    /** Lässt das lokale Modell die erste Nachricht formulieren; Fehler, Zeitüberschreitung oder kein Modell: fester Text. */
+    private fun generateOpening(
+        id: CharacterId, conv: String, plan: de.vera.character.Opening.Plan,
+        settings: de.vera.character.CharacterSettings, record: de.vera.memory.CharacterRecord?,
+    ) {
+        val msgId = de.vera.character.Opening.MESSAGE_PREFIX + UUID.randomUUID()
+        openingJob?.cancel()
+        openingJob = viewModelScope.launch {
+            var text: String? = null
+            if (engineReady()) {
+                val requestId = "opening-" + UUID.randomUUID()
+                openingRequestId = requestId
+                _state.update { it.copy(messages = it.messages + UiMessage(msgId, ChatRole.VERA, "", streaming = true)) }
+                text = runCatching {
+                    kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                        val role = openingRole(id, record)
+                        val compiled = de.vera.character.ProfileCompiler.compile(
+                            settings, de.vera.character.ProfileCompiler.Context(romanceAllowed = intimacy().romanceEnabled && role?.romanceBlocked != true),
+                        )
+                        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+                            PromptInput(
+                                requestId = requestId,
+                                character = brief(record),
+                                kind = ConversationKind.COMPANION,
+                                userAddress = record?.userAddress,
+                                history = emptyList(),
+                                userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
+                                characterLines = compiled.lines,
+                                characterStyle = compiled.style.toPromptStyle(),
+                            ),
+                        )
+                        val out = StringBuilder()
+                        container.activeEngine.generate(built.request).collect { e ->
+                            when (e) {
+                                is GenerationEvent.Token -> { out.append(e.text); updateMessage(msgId) { it.copy(text = out.toString()) } }
+                                is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                                is GenerationEvent.Truncate -> out.setLength(e.keepChars.coerceAtMost(out.length))
+                                else -> Unit
+                            }
+                        }
+                        HumanStyle.polish(out.toString()).trim().takeIf { it.length >= 2 }
+                    }
+                }.getOrNull()
+                if (text == null) runCatching { container.activeEngine.cancel(requestId) }
+                openingRequestId = null
+            }
+            val final = text ?: plan.message
+            val saved = final != null && runCatching { database.use { it.chat.appendOpeningMessage(conv, msgId, final) } }.getOrDefault(false)
+            _state.update { st ->
+                if (saved && st.conversationId == conv) {
+                    val has = st.messages.any { it.id == msgId }
+                    st.copy(messages = if (has) st.messages.map { if (it.id == msgId) it.copy(text = final!!, streaming = false) else it } else st.messages + UiMessage(msgId, ChatRole.VERA, final!!))
+                } else st.copy(messages = st.messages.filter { it.id != msgId })
+            }
+        }
+    }
+
+    private fun cancelOpening() {
+        val job = openingJob ?: return
+        if (!job.isActive) return
+        openingRequestId?.let { rid -> val e = container.activeEngine; viewModelScope.launch { e.cancel(rid) } }
+        job.cancel()
+        _state.update { st -> st.copy(messages = st.messages.filter { !(it.streaming && it.id.startsWith(de.vera.character.Opening.MESSAGE_PREFIX)) }) }
     }
 
     fun stop() {

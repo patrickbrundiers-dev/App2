@@ -258,6 +258,18 @@ fun CharacterEditScreen(
             OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
+        if (settings.adultLocked && !settings.friendshipOnly && (area == null || area == Area.ADULT)) {
+            Text(
+                "🔒 Für diese Figur gibt es fest keinen Erwachsenenbereich. Romantik bleibt über das Beziehungssystem möglich.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (settings.friendshipOnly && (area == null || area == Area.ADULT || Category.ROMANCE in area.categories)) {
+            Text(
+                "🔒 Diese Figur ist fest als Freundschaft angelegt. Romantik und Erwachsenenbereich sind für sie dauerhaft aus und lassen sich nicht einschalten.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (previewOpen) CharacterPreview(
             container, name.trim(), description.trim(),
             de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
@@ -498,6 +510,15 @@ fun CharacterEditScreen(
                 }
                 TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
+            }
+            Area.OPENING -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                OpeningSection(
+                    container, name.trim(), description.trim(),
+                    de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
+                    address.trim().ifBlank { null }, knownBefore = backstory.isNotBlank(), settings = settings, romanceAllowed = romanceAllowed,
+                    onChange = { s -> settings = s }, characterId = original.id.takeIf { saved },
+                )
             }
             Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
             Area.ROLE -> RolePage(container, original.id, name.ifBlank { original.name }, saved)

@@ -192,7 +192,7 @@ class CenterTest {
     @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
         Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
         Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
-        assertEquals(23, Area.entries.size)
+        assertEquals(24, Area.entries.size)
     }
 
     @Test fun explainShowsOnlyThatCategory() {
@@ -348,5 +348,102 @@ class TraitComparisonTest {
         assertTrue(TraitComparison.testableTraits(Area.MEMORY).isEmpty())
         assertTrue(TraitComparison.testableTraits(Area.HUMOR).isNotEmpty())
         assertTrue("Geister" in TraitComparison.suggestedMessage(Catalog.find("humor.art")!!))
+    }
+}
+
+class OpeningTest {
+    private val full = CharacterSettings()
+        .with("einstieg.intro", "Sie ist gerade eingezogen.\n\n\nKennt niemanden.")
+        .with("einstieg.szene", "Samstagmorgen im Treppenhaus.\n\nEin Karton reißt *auf*, {{user}} steht daneben.")
+        .with("einstieg.nachricht", "Hi {{user}}, ich bin {{character}}. {{wetter}} Hilfst du mir?")
+
+    @Test fun `Absaetze bleiben, hoechstens eine Leerzeile`() {
+        val clean = Catalog.find("einstieg.intro")!!.sanitize(listOf("Sie ist  gerade eingezogen.\r\n\n\n\nKennt niemanden."))!!.single()
+        assertEquals("Sie ist gerade eingezogen.\n\nKennt niemanden.", clean)
+        assertEquals("x y", Catalog.find("humor.tabu")!!.sanitize(listOf("x\n\ny"))!!.single(), "einzeilige Felder bleiben einzeilig")
+    }
+
+    @Test fun `Plan mit Szene vor Nachricht und aufgeloesten Platzhaltern`() {
+        val p = Opening.plan(full, "Lu", "Patrick")!!
+        assertEquals("*Samstagmorgen im Treppenhaus.*\n\n*Ein Karton reißt auf, Patrick steht daneben.*", p.scene)
+        assertEquals("Hi Patrick, ich bin Lu. Hilfst du mir?", p.message)
+        assertTrue(p.sceneFirst && p.mode == Opening.Mode.FIXED && !p.onlyFirst)
+    }
+
+    @Test fun `ohne Namen neutrale Anrede, gross am Satzanfang`() {
+        assertEquals("Hi du, ich bin Lu.", Opening.resolve("Hi {{user}}, ich bin {{character}}.", "Lu", null))
+        assertEquals("Du bist spät dran.", Opening.resolve("{{user}} bist spät dran.", "Lu", " "))
+    }
+
+    @Test fun `Schalter, Modus und leerer Einstieg`() {
+        assertEquals(null, Opening.plan(CharacterSettings(), "Lu", null))
+        val noScene = Opening.plan(full.with("einstieg.szene_an", "aus"), "Lu", null)!!
+        assertEquals(null, noScene.scene)
+        val onlyScene = Opening.plan(full.with("einstieg.nachricht_an", "aus"), "Lu", null)!!
+        assertEquals(null, onlyScene.message)
+        assertTrue(!onlyScene.wantsMessage)
+        val ki = Opening.plan(CharacterSettings().with("einstieg.modus", "ki").with("einstieg.stil", "schuechtern"), "Lu", null)!!
+        assertTrue(ki.wantsMessage && ki.message == null && ki.mode == Opening.Mode.GENERATED)
+        assertTrue("schüchtern" in Opening.instruction(ki, knownBefore = false))
+        assertTrue("keine gemeinsame Vergangenheit" in Opening.instruction(ki, false) || "nicht so, als hättet ihr" in Opening.instruction(ki, false))
+    }
+
+    @Test fun `Einstieg geht nicht in den Profil-Prompt`() {
+        val lines = ProfileCompiler.compile(full).lines.joinToString(" ")
+        assertTrue("Treppenhaus" !in lines && "eingezogen" !in lines, lines)
+        assertTrue(TraitComparison.testableTraits(Area.OPENING).isEmpty())
+    }
+
+    @Test fun `Hinweise bei Widerspruechen`() {
+        val s = CharacterSettings().with("einstieg.nachricht", "Na Schatz, wie immer zu spät? {{foo}}").with("einstieg.szene", "Sie zieht sich aus.")
+        val h = Opening.hints(s, romanceAllowed = false, knownBefore = false).map { it.text }
+        assertTrue(h.any { "intim" in it }, h.toString())
+        assertTrue(h.any { "Romantik ist für sie aus" in it }, h.toString())
+        assertTrue(h.any { "gemeinsame Vergangenheit" in it }, h.toString())
+        assertTrue(h.any { "{{foo}}" in it }, h.toString())
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = true).none { "Romantik" in it.text || "Vergangenheit" in it.text })
+    }
+
+    @Test fun `Einstieg reist im Export mit`() {
+        val text = ProfileCodec.encodeSettings(full)
+        assertEquals(full.single("einstieg.szene"), ProfileCodec.decodeSettings(text).single("einstieg.szene"))
+    }
+
+    @Test fun `Mehrere Varianten, zufaellig nie zweimal dieselbe`() {
+        val multi = full.with("einstieg.v2.szene", "Wiedersehen im Café.").with("einstieg.v3.nachricht", "Na, wieder da?")
+            .with("einstieg.auswahl", "zufall")
+        assertEquals(listOf(1, 2, 3), Opening.variants(multi).map { it.number })
+        assertEquals(listOf(1, 3), Opening.variants(multi.with("einstieg.v2.aktiv", "aus")).map { it.number })
+        repeat(20) { r ->
+            val last = r % 3 + 1
+            val v = Opening.choose(multi, last) { r % it }!!
+            assertTrue(v.number != last, "nie zweimal hintereinander dieselbe")
+        }
+        // „immer dieser“ nimmt Variante 1
+        assertEquals(1, Opening.choose(multi.with("einstieg.auswahl", "fest"), 1) { 0 }!!.number)
+        val p2 = Opening.plan(multi, "Lu", null, Opening.variants(multi)[1])!!
+        assertEquals("*Wiedersehen im Café.*", p2.scene)
+        assertEquals(null, p2.message, "Variante 2 hat keine eigene Nachricht")
+        assertEquals(2, p2.variant)
+        // nur eine Variante: auch bei „zufällig“ immer diese
+        assertEquals(1, Opening.choose(full.with("einstieg.auswahl", "zufall"), 1) { 0 }!!.number)
+        assertEquals(null, Opening.choose(CharacterSettings(), null) { 0 })
+    }
+
+    @Test fun `Hinweise pruefen auch weitere Varianten`() {
+        val s = CharacterSettings().with("einstieg.v2.nachricht", "Komm ins Bett, ich will dich nackt.")
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = false).any { it.level == Opening.Level.WARNING })
+    }
+
+    @Test fun `Rolle sperrt Romantik im Einstieg`() {
+        val s = CharacterSettings().with("einstieg.nachricht", "Hallo Schatz, schön dich zu sehen.")
+        val family = Opening.RoleFrame("Stiefschwester", romanceBlocked = true)
+        val h = Opening.hints(s, romanceAllowed = true, knownBefore = true, role = family)
+        assertTrue(h.any { it.level == Opening.Level.WARNING && "Stiefschwester" in it.text })
+        assertTrue(Opening.hints(s, romanceAllowed = true, knownBefore = true).none { it.level == Opening.Level.WARNING })
+        val plan = Opening.plan(s.with("einstieg.modus", "ki"), "Lu", null)!!
+        val i = Opening.instruction(plan, true, family)
+        assertTrue("Stiefschwester" in i && "nicht romantisch" in i)
+        assertTrue("Rolle" !in Opening.instruction(plan, true, Opening.RoleFrame(null, false)), "ohne Rolle kein Rahmen")
     }
 }
