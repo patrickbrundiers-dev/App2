@@ -1,0 +1,31 @@
+{
+  "format": "vera-figur",
+  "version": 1,
+  "name": "Testfigur Äöü ß",
+  "age": 30,
+  "description": "Ruhig, freundlich. Emoji-Test: 🙂",
+  "settings": {
+    "schema": 1,
+    "values": [
+      {
+        "key": "sozial.extraversion",
+        "values": [
+          "-2"
+        ]
+      },
+      {
+        "key": "unbekannt.schluessel",
+        "values": [
+          "x"
+        ]
+      },
+      {
+        "key": "sozial.extraversion",
+        "values": [
+          "2"
+        ]
+      }
+    ],
+    "rules": []
+  }
+}

@@ -23,6 +23,7 @@ enum class Category(val label: String, val page: Page, val help: String) {
     INITIATIVE("Eigenständigkeit", Page.SPEAKS, "Eigene Meinung, eigene Ideen, eigene Themen. Sie bestimmt nie, was du tust."),
     INTERESTS("Interessen und Vorlieben", Page.LIFE, "Das sind ihre Vorlieben, nicht deine. Sie bringt sie ein, wenn es passt."),
     HABITS("Gewohnheiten", Page.LIFE, "Kleine Eigenheiten für glaubwürdige Szenen. Sie erwähnt sie nur ab und zu."),
+    WARDROBE("Garderobe", Page.LIFE, "Bis zu fünf Outfits mit Anlass. Wählst du eins für heute, weiß sie, was sie trägt. Sie behauptet nie, ein Foto geschickt zu haben."),
     CLOSENESS("Nähe und Vertrauen", Page.US, "Wie schnell sie Vertrauen fasst und wie sie Zuneigung zeigt. Keine Diagnose, nur Verhalten."),
     CONFLICT("Konflikte", Page.US, "Wie sie mit Streit, Kritik und Missverständnissen umgeht. Nie mit Drohungen oder Schuldgefühlen."),
     ROMANCE("Romantik", Page.US, "Nur wirksam, wenn Romantik unter „Nähe und Intimmodus“ erlaubt ist. Schaltet nie den Intimmodus frei."),
@@ -371,6 +372,28 @@ object Catalog {
         ),
         text("gewohnheit.routine", Category.HABITS, "Tagesablauf", "z. B. liest abends, geht sonntags laufen"),
         text("gewohnheit.eigenheiten", Category.HABITS, "Kleine Eigenheiten", "z. B. summt beim Kochen, sammelt Postkarten"),
+        choice("garderobe.heute", Category.WARDROBE, "Heute trägt sie", o("keins", "nichts Bestimmtes", ""),
+            o("1", "Outfit 1", ""), o("2", "Outfit 2", ""), o("3", "Outfit 3", ""), o("4", "Outfit 4", ""), o("5", "Outfit 5", "")),
+        text("garderobe.1.name", Category.WARDROBE, "Outfit 1: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.1.anlass", Category.WARDROBE, "Outfit 1: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.1.beschreibung", Category.WARDROBE, "Outfit 1: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.2.name", Category.WARDROBE, "Outfit 2: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.2.anlass", Category.WARDROBE, "Outfit 2: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.2.beschreibung", Category.WARDROBE, "Outfit 2: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.3.name", Category.WARDROBE, "Outfit 3: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.3.anlass", Category.WARDROBE, "Outfit 3: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.3.beschreibung", Category.WARDROBE, "Outfit 3: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.4.name", Category.WARDROBE, "Outfit 4: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.4.anlass", Category.WARDROBE, "Outfit 4: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.4.beschreibung", Category.WARDROBE, "Outfit 4: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.5.name", Category.WARDROBE, "Outfit 5: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.5.anlass", Category.WARDROBE, "Outfit 5: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.5.beschreibung", Category.WARDROBE, "Outfit 5: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
 
         // -------------------------------------------------------------- Kategorie 5: Nähe und Vertrauen
         choice(
@@ -715,7 +738,10 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true),
 
     /** Rollensystem 3.1 (ADR-045): soziale Rolle zur Nutzerfigur und Verbindungen zu anderen Figuren. Hinten angehängt. */
-    ROLE("Beziehung & Rolle", Group.US, "Wer sie für dich ist, Vorgeschichte, Verbindungen", special = true);
+    ROLE("Beziehung & Rolle", Group.US, "Wer sie für dich ist, Vorgeschichte, Verbindungen", special = true),
+
+    /** Garderobe (docs/LIVIA_PLAN.md §2): Outfits je Figur, eines „für heute“. Hinten angehängt. */
+    WARDROBE("Garderobe", Group.LIFE, "Outfits nach Anlass, was sie heute trägt", listOf(Category.WARDROBE));
 
     companion object {
         fun of(category: Category): Area = entries.first { category in it.categories }

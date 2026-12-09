@@ -37,3 +37,13 @@ Auftrag: `docs/briefs/VERA_Charakter_Livia_Rinaldi_Screenshot_Vorlage_Claude.md`
 3. **Geschenke**: Empfehlung, sie nicht zu bauen. In der Vorlage-App sind sie ein Bezahl- und Bindungsmechanismus. In VERA brächten sie wenig, und das Risiko, dass sie wie ein Druckmittel wirken, ist hoch. Wenn gewünscht, kommt es später als einfache Chat-Aktion („Du schenkst ihr …“) ohne Katalog.
 4. **Anruf**: Gibt es in VERA nicht. Er entfällt.
 - Die Reiter der Profilseite stimme ich mit dem Navigations-Thread ab. Dort gehört die Profilseite hin.
+
+## Stand 2026-12-09 abends
+- **Galerie gebaut:**
+  - Auf der Profilseite jeder Figur gibt es „＋ Bild“. Fürs Vollbild tippst du auf ein Bild, dort gibt es auch „Entfernen“.
+  - Maximal 30 Bilder je Figur. Sie liegen unter `files/galerie/<id>/`.
+  - Die Bilder gehen in die Sicherung, aber nicht in den Export und nicht ins Modell. Sie werden nie als Nachricht verschickt.
+- **Garderobe gebaut:**
+  - Neuer Bereich in der Zentrale („Ihr Leben → Garderobe“) mit bis zu 5 Outfits: Name, Anlass und Beschreibung.
+  - Mit „Heute trägt sie“ geht eine Zeile in den Prompt. Diese Zeile verbietet die Behauptung, ein Foto geschickt zu haben.
+  - Galeriebilder lassen sich noch nicht mit einem Outfit verknüpfen. Das ist ein späterer Schritt.

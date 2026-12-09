@@ -192,7 +192,7 @@ class CenterTest {
     @Test fun everyCategoryHasExactlyOneAreaAndEveryGroupHasAreas() {
         Category.entries.forEach { c -> assertEquals(1, Area.entries.count { c in it.categories }, c.name) }
         Group.entries.forEach { assertTrue(Area.of(it).isNotEmpty(), it.name) }
-        assertEquals(24, Area.entries.size)
+        assertEquals(25, Area.entries.size)
     }
 
     @Test fun explainShowsOnlyThatCategory() {
@@ -445,5 +445,14 @@ class OpeningTest {
         val i = Opening.instruction(plan, true, family)
         assertTrue("Stiefschwester" in i && "nicht romantisch" in i)
         assertTrue("Rolle" !in Opening.instruction(plan, true, Opening.RoleFrame(null, false)), "ohne Rolle kein Rahmen")
+    }
+
+    @Test fun `Garderobe - Outfit fuer heute landet im Prompt, ohne Foto-Behauptung`() {
+        val s = CharacterSettings().with("garderobe.2.name", "Vintage-Kleid").with("garderobe.2.anlass", "ausgehen")
+            .with("garderobe.2.beschreibung", "grün, Fünfzigerjahre-Schnitt")
+        assertTrue(ProfileCompiler.compile(s).lines.none { "Heute trägst du" in it }, "ohne Auswahl keine Zeile")
+        val line = ProfileCompiler.compile(s.with("garderobe.heute", "2")).lines.single { "Heute trägst du" in it }
+        assertTrue("Vintage-Kleid" in line && "Ausgehen" in line && "kein Foto" in line)
+        assertTrue(ProfileCompiler.compile(s.with("garderobe.heute", "3")).lines.none { "Heute trägst du" in it }, "leeres Outfit")
     }
 }
