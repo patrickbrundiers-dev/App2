@@ -16,6 +16,7 @@ internal object LlamaNative {
     external fun free(handle: Long)
     external fun contextSize(handle: Long): Int
     external fun applyTemplate(handle: Long, roles: Array<ByteArray>, contents: Array<ByteArray>): ByteArray?
+    external fun chatTemplate(handle: Long): ByteArray?
     external fun cancel(handle: Long)
     external fun generate(
         handle: Long, prompt: ByteArray, temperature: Float, topP: Float, topK: Int, seed: Int,

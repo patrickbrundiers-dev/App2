@@ -75,7 +75,42 @@ data class CharacterRecord(
     val avatarFile: String?,
     val age: Int?,
     val sortOrder: Int,
+    val profile: CharacterProfile = CharacterProfile(),
 )
+
+/**
+ * Steckbrief eines Charakters (Wunsch Patrick 2026-12-09). Alle Felder freiwillig; Persönlichkeit steht weiter in
+ * [CharacterRecord.description]. Fließt als kurzer Block in den Prompt, damit sie sich daran hält.
+ */
+data class CharacterProfile(
+    val appearance: String = "",
+    val origin: String = "",
+    val job: String = "",
+    val hobbies: String = "",
+    /** Wie ihr euch kennt bzw. kennengelernt habt. */
+    val backstory: String = "",
+) {
+    fun isEmpty(): Boolean = listOf(appearance, origin, job, hobbies, backstory).all { it.isBlank() }
+
+    /** Prompt-Zeilen in Ich-Form-tauglicher Beschreibung; leere Felder fallen weg. Jedes Feld höchstens [MAX] Zeichen. */
+    fun promptLines(age: Int?): List<String> {
+        val parts = listOfNotNull(
+            age?.let { "Alter: $it" },
+            appearance.clip()?.let { "Aussehen: $it" },
+            origin.clip()?.let { "Herkunft: $it" },
+            job.clip()?.let { "Beruf: $it" },
+            hobbies.clip()?.let { "Hobbys: $it" },
+        )
+        val lines = mutableListOf<String>()
+        if (parts.isNotEmpty()) lines += "Dein Steckbrief (halte dich daran, erfinde nichts Widersprüchliches): " + parts.joinToString(". ") + "."
+        backstory.clip()?.let { lines += "Wie ihr euch kennt: $it" }
+        return lines
+    }
+
+    private fun String.clip(): String? = trim().replace(Regex("\\s+"), " ").takeIf { it.isNotEmpty() }?.let { if (it.length > MAX) it.take(MAX).trimEnd() + "…" else it }
+
+    companion object { const val MAX = 300 }
+}
 
 data class StoredMessage(val messageId: String, val role: String, val text: String, val createdAt: Long, val intimacy: String = "NORMAL")
 

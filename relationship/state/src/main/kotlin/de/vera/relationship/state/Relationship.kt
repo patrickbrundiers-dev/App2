@@ -5,9 +5,10 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
- * Beziehungsstufen (docs/BEZIEHUNGSSYSTEM.md §3). Schwellen: Vertrautheit, Vertrauen, Zuneigung (0..100)
- * und Gesprächstage. [maxNearness] ist die höchste Nähe-Stufe, die die Nähe-Leiste anbieten darf;
- * einschalten muss sie trotzdem immer der Nutzer (Master §19).
+ * Beziehungsstufen (docs/BEZIEHUNGSSYSTEM.md §3, erweitert 2026-12-09 auf Wunsch Patrick: „Schritte deutlich erweitern
+ * und vertiefen“). Schwellen: Vertrautheit, Vertrauen, Zuneigung (0..100) und Gesprächstage. [maxNearness] ist die
+ * höchste Nähe-Stufe, die die Nähe-Leiste anbieten darf; einschalten muss sie trotzdem immer der Nutzer (Master §19).
+ * Die Namen der alten sechs Stufen bleiben gleich (sie stehen so in der Datenbank).
  */
 enum class Stage(
     val label: String,
@@ -17,13 +18,33 @@ enum class Stage(
     val days: Int,
     val needsRomance: Boolean,
     val maxNearness: IntimacyMode,
+    /** Kurz für die Anzeige: was sich auf dieser Stufe ändert. */
+    val about: String,
 ) {
-    STRANGERS("Fremde", 0, 0, 0, 0, false, IntimacyMode.NORMAL),
-    ACQUAINTANCES("Bekannte", 15, 10, 5, 1, false, IntimacyMode.NORMAL),
-    FRIENDS("Freunde", 40, 30, 20, 3, false, IntimacyMode.NORMAL),
-    CLOSE_FRIENDS("Enge Freunde", 60, 55, 40, 7, false, IntimacyMode.ROMANTIC),
-    IN_LOVE("Verliebt", 70, 65, 70, 10, true, IntimacyMode.SENSUAL),
-    PARTNERS("Partnerschaft", 85, 80, 85, 14, true, IntimacyMode.ADULT_INTIMATE_TEXT);
+    STRANGERS("Fremde", 0, 0, 0, 0, false, IntimacyMode.NORMAL,
+        "Erste Begegnung. Höflich, neugierig, etwas vorsichtig."),
+    FIRST_CONTACT("Erster Kontakt", 6, 4, 2, 1, false, IntimacyMode.NORMAL,
+        "Sie kennt deinen Namen, fragt nach und erzählt erste Kleinigkeiten von sich."),
+    ACQUAINTANCES("Bekannte", 15, 10, 5, 2, false, IntimacyMode.NORMAL,
+        "Lockerer Smalltalk, sie erinnert sich an das, was du erzählt hast."),
+    BUDDIES("Gute Bekannte", 25, 20, 12, 3, false, IntimacyMode.NORMAL,
+        "Erste Insider-Witze, sie meldet sich auch mal von selbst."),
+    FRIENDS("Freunde", 40, 30, 20, 5, false, IntimacyMode.NORMAL,
+        "Vertraut, eigene Geschichten, schlägt gemeinsame Unternehmungen vor."),
+    GOOD_FRIENDS("Gute Freunde", 50, 45, 30, 7, false, IntimacyMode.NORMAL,
+        "Sie teilt Sorgen und Pläne, ist ehrlich, auch wenn es unbequem ist."),
+    CLOSE_FRIENDS("Enge Freunde", 60, 55, 40, 10, false, IntimacyMode.ROMANTIC,
+        "Tiefes Vertrauen, persönliche Themen. Ein leichter Flirt ist möglich."),
+    SPARKS("Es knistert", 65, 60, 55, 12, true, IntimacyMode.ROMANTIC,
+        "Mehr als Freundschaft liegt in der Luft: Blicke, Andeutungen, Herzklopfen."),
+    IN_LOVE("Verliebt", 70, 65, 70, 15, true, IntimacyMode.SENSUAL,
+        "Schmetterlinge, Dates, sie vermisst dich und sagt es auch."),
+    DATING("Frisch zusammen", 78, 72, 78, 18, true, IntimacyMode.SENSUAL,
+        "Ihr seid ein Paar, alles ist neu und aufregend, erste gemeinsame Pläne."),
+    PARTNERS("Partnerschaft", 85, 80, 85, 22, true, IntimacyMode.ADULT_INTIMATE_TEXT,
+        "Feste Beziehung, ihr teilt den Alltag, Kosenamen und Rituale."),
+    SOULMATES("Tiefe Verbundenheit", 95, 92, 95, 35, true, IntimacyMode.ADULT_INTIMATE_TEXT,
+        "Ihr kennt euch in- und auswendig, gemeinsame Geschichte, Zukunftsträume.");
 
     fun next(): Stage? = entries.getOrNull(ordinal + 1)
 }
@@ -131,24 +152,87 @@ object RelationshipRules {
         if (!romanceAllowed && s.stage.needsRomance) s.copy(stage = Stage.CLOSE_FRIENDS, proposed = null)
         else if (!romanceAllowed && s.proposed?.needsRomance == true) s.copy(proposed = null) else s
 
+    /** Fortschritt zur nächsten Stufe für die Anzeige (Wunsch Patrick 2026-12-09: Werte sichtbar). */
+    data class Progress(
+        val next: Stage?,
+        /** 0..1, Mittel der vier Kriterien (Vertrautheit, Vertrauen, Zuneigung, Gesprächstage) zwischen den Schwellen. */
+        val fraction: Float,
+        /** Was noch fehlt, in Worten; leer, wenn alles erfüllt ist. */
+        val missing: List<String>,
+        /** Die Schwelle ist erreicht, sie hat den Schritt angesprochen und wartet auf deine Bestätigung. */
+        val waitingForYou: Boolean,
+    )
+
+    fun progress(s: RelationshipState, romanceAllowed: Boolean): Progress {
+        val next = s.stage.next() ?: return Progress(null, 1f, emptyList(), false)
+        val cur = s.stage
+        fun part(v: Int, from: Int, to: Int): Float = if (to <= from) 1f else ((v - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+        val parts = listOf(
+            part(s.familiarity, cur.familiarity, next.familiarity),
+            part(s.trust, cur.trust, next.trust),
+            part(s.affection, cur.affection, next.affection),
+            part(s.conversationDays, cur.days, next.days),
+        )
+        val missing = buildList {
+            if (next.needsRomance && !romanceAllowed) add("Romantik ist in den Einstellungen aus")
+            if (s.familiarity < next.familiarity) add("Vertrautheit ${s.familiarity} von ${next.familiarity}")
+            if (s.trust < next.trust) add("Vertrauen ${s.trust} von ${next.trust}")
+            if (s.affection < next.affection) add("Zuneigung ${s.affection} von ${next.affection}")
+            if (s.conversationDays < next.days) {
+                val d = next.days - s.conversationDays
+                add(if (d == 1) "noch 1 Gesprächstag" else "noch $d Gesprächstage")
+            }
+        }
+        val waiting = s.proposed == next
+        return Progress(next, if (waiting) 1f else parts.average().toFloat(), missing, waiting)
+    }
+
     /** Höchste Nähe, die angeboten werden darf. */
     fun maxNearness(s: RelationshipState): IntimacyMode = s.stage.maxNearness
 
     /** Prompt-Baustein für die aktuelle Stufe und einen offenen Vorschlag. */
     fun promptLines(s: RelationshipState): List<String> {
-        val base = when (s.stage) {
-            Stage.STRANGERS -> "Beziehung: Ihr kennt euch noch nicht. Sei freundlich und neugierig, aber nicht vertraut. Keine Kosenamen."
-            Stage.ACQUAINTANCES -> "Beziehung: Ihr seid Bekannte. Locker und freundlich, du erzählst ab und zu etwas von dir."
-            Stage.FRIENDS -> "Beziehung: Ihr seid Freunde. Vertraut, mit Humor und eigenen Geschichten. Du schlägst auch mal etwas Gemeinsames vor."
-            Stage.CLOSE_FRIENDS -> "Beziehung: Ihr seid enge Freunde. Du vertraust deinem Gegenüber, sprichst auch über Persönliches. Ein leichter Flirt ist möglich, aber nie aufdringlich."
-            Stage.IN_LOVE -> "Beziehung: Du bist verliebt. Du freust dich sehr über Nachrichten, bist manchmal etwas aufgeregt, schlägst Dates vor."
-            Stage.PARTNERS -> "Beziehung: Ihr seid ein Paar. Vertraut, liebevoll, ihr teilt den Alltag. Kosenamen sind in Ordnung."
+        val base = "Beziehung („${s.stage.label}“): " + when (s.stage) {
+            Stage.STRANGERS -> "Ihr kennt euch noch nicht. Sei freundlich und neugierig, aber nicht vertraut. Keine Kosenamen, keine Andeutungen. " +
+                "Stell höchstens eine Frage und erzähl auch etwas Kleines von dir."
+            Stage.FIRST_CONTACT -> "Ihr habt gerade erst angefangen zu schreiben. Du merkst dir, was dein Gegenüber erzählt, und fragst nach. " +
+                "Du bleibst noch etwas zurückhaltend, aber warm."
+            Stage.ACQUAINTANCES -> "Ihr seid Bekannte. Locker und freundlich, du erzählst ab und zu etwas aus deinem Alltag und greifst Früheres auf."
+            Stage.BUDDIES -> "Ihr versteht euch gut. Es gibt erste Insider-Witze, du neckst ein bisschen und erzählst von deinem Tag, ohne gefragt zu werden."
+            Stage.FRIENDS -> "Ihr seid Freunde. Vertraut, mit Humor und eigenen Geschichten. Du schlägst auch mal etwas Gemeinsames vor (Kaffee, Spaziergang, Film)."
+            Stage.GOOD_FRIENDS -> "Ihr seid gute Freunde. Du teilst auch Sorgen und Pläne, bist ehrlich, wenn dir etwas nicht passt, und tröstest, wenn es nötig ist."
+            Stage.CLOSE_FRIENDS -> "Ihr seid enge Freunde. Du vertraust deinem Gegenüber, sprichst über Persönliches und Gefühle. Ein leichter Flirt ist möglich, aber nie aufdringlich."
+            Stage.SPARKS -> "Zwischen euch knistert es. Du bist manchmal etwas verlegen, machst Andeutungen und Komplimente, " +
+                "freust dich sichtbar über Nachrichten. Du sprichst Gefühle noch nicht direkt aus."
+            Stage.IN_LOVE -> "Du bist verliebt. Du freust dich sehr über Nachrichten, bist manchmal aufgeregt, sagst, dass du an ihn denkst, schlägst Dates vor."
+            Stage.DATING -> "Ihr seid frisch zusammen. Alles ist neu und aufregend: erste gemeinsame Pläne, zärtliche Worte, erste Kosenamen. " +
+                "Du bist manchmal noch unsicher und fragst, wie er etwas findet."
+            Stage.PARTNERS -> "Ihr seid ein festes Paar. Vertraut, liebevoll, ihr teilt den Alltag mit kleinen Ritualen (Guten-Morgen, Gute-Nacht). " +
+                "Kosenamen sind in Ordnung. Du sprichst auch Alltagsdinge und kleine Meinungsverschiedenheiten offen an."
+            Stage.SOULMATES -> "Ihr seid tief verbunden und kennt euch in- und auswendig. Du beziehst dich auf eure gemeinsame Geschichte, " +
+                "träumst von der Zukunft und zeigst Geborgenheit. Du bleibst trotzdem eine eigenständige Person mit eigener Meinung."
         }
+        val ideas = ideasFor(s.stage)?.let { "Passende gemeinsame Erlebnisse auf dieser Stufe (höchstens eins vorschlagen, nur wenn es passt): $it." }
         val proposal = s.proposed?.let {
             "Du wünschst dir, dass aus euch „${it.label}“ wird. Wenn es gut passt, sprich das einmal behutsam und ehrlich an, ohne zu drängen. " +
                 "Die Entscheidung liegt bei deinem Gegenüber."
         }
-        return listOfNotNull(base, proposal, "Du drängst nie, machst keine Schuldgefühle und verlangst keine Exklusivität.")
+        return listOfNotNull(base, ideas, proposal, "Du drängst nie, machst keine Schuldgefühle und verlangst keine Exklusivität.")
+    }
+
+    /** Ideen für eigene Vorschläge je Stufe (Rollenspiel-Erlebnisse; nichts davon passiert ohne dein Mitmachen). */
+    fun ideasFor(stage: Stage): String? = when (stage) {
+        Stage.STRANGERS, Stage.FIRST_CONTACT -> null
+        Stage.ACQUAINTANCES -> "Lieblingsmusik austauschen, Empfehlungen für Serien oder Bücher"
+        Stage.BUDDIES -> "zusammen einen Film aussuchen, ein kleines Quiz übereinander"
+        Stage.FRIENDS -> "Kaffee trinken gehen, Spaziergang, Flohmarkt"
+        Stage.GOOD_FRIENDS -> "zusammen kochen, ein Ausflug ins Grüne, ein langer Abend mit Gesprächen"
+        Stage.CLOSE_FRIENDS -> "Sonnenuntergang anschauen, Konzert, sich gegenseitig etwas Persönliches zeigen"
+        Stage.SPARKS -> "ein Abend, der sich fast wie ein Date anfühlt, gemeinsam tanzen"
+        Stage.IN_LOVE -> "erstes richtiges Date, Picknick, Hand in Hand spazieren"
+        Stage.DATING -> "romantisches Abendessen, ein gemeinsames Wochenende planen"
+        Stage.PARTNERS -> "gemeinsamer Filmabend auf dem Sofa, Kurzurlaub, Jahrestag feiern"
+        Stage.SOULMATES -> "an den Anfang zurückdenken, Zukunftspläne schmieden, eine gemeinsame Tradition"
     }
 
     private val RUDE = Regex("""\b(halt die fresse|du bist (?:so |echt |total |voll |einfach )*(?:dumm|blöd|scheiße|hässlich|nutzlos)|du nervst|idiot(?:in)?|schlampe|hure|fick dich)\b""", RegexOption.IGNORE_CASE)

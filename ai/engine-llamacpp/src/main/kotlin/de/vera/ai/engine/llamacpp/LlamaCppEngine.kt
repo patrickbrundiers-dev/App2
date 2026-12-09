@@ -85,7 +85,12 @@ class LlamaCppEngine : LlmEngine {
         }
         roles += "user".toByteArray()
         contents += request.userMessage.toByteArray()
+        // Erst die eingebaute Vorlagen-Erkennung von llama.cpp, sonst eigene Formate nach Modellfamilie (ChatFormats).
         val prompt = LlamaNative.applyTemplate(h, roles.toTypedArray(), contents.toTypedArray())
+            ?: ChatFormats.format(
+                LlamaNative.chatTemplate(h)?.decodeToString(),
+                roles.map { it.decodeToString() }.zip(contents.map { it.decodeToString() }),
+            )?.toByteArray()
         if (prompt == null) {
             trySend(GenerationEvent.Error(EngineError.GenerationFailed("Das Modell hat keine bekannte Chatvorlage.")))
             finish(); close(); return@callbackFlow

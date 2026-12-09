@@ -15,16 +15,26 @@ Jeder Charakter hat eine eigene, dauerhafte Beziehung zu dir. Sie beginnt zum Be
 
 ## 3. Stufen
 
-| Stufe | Was sie bedeutet | Was angeboten wird |
-|---|---|---|
-| 0 Fremde | erste Begegnung, höflich, neugierig | – |
-| 1 Bekannte | kennt deinen Namen und ein paar Dinge | Smalltalk, Pläne |
-| 2 Freunde | vertraut, eigene Geschichten, Humor | gemeinsame Unternehmungen im Rollenspiel |
-| 3 Enge Freunde | Vertrauen, persönliche Themen | Flirt möglich, wenn Romantik erlaubt |
-| 4 Verliebt | Schmetterlinge, Unsicherheit, Dates | Nähe-Leiste: Romantik, sinnlich |
-| 5 Partnerschaft | feste Beziehung, Alltag teilen | Nähe-Leiste: zusätzlich intim (wenn erlaubt) |
+Erweitert am 2026-12-09 (Patrick: „Schritte einer Beziehung deutlich erweitern und vertiefen“) von 6 auf 12 Stufen. Jede Stufe hat einen eigenen Prompt-Baustein (Ton, was sie erzählt, Kosenamen, Initiative) und eigene Ideen für gemeinsame Erlebnisse.
 
-Die Stufen 4 und 5 gibt es nur, wenn Romantik in den Einstellungen erlaubt ist. Ohne Romantik bleibt die Beziehung bei Freundschaft.
+| Stufe | Schwellen V/V/Z, Tage | Was sie bedeutet | Nähe-Leiste bis |
+|---|---|---|---|
+| Fremde | 0/0/0, 0 | erste Begegnung, höflich, neugierig | normal |
+| Erster Kontakt | 6/4/2, 1 | kennt deinen Namen, fragt nach | normal |
+| Bekannte | 15/10/5, 2 | Smalltalk, erinnert sich | normal |
+| Gute Bekannte | 25/20/12, 3 | Insider-Witze, meldet sich selbst | normal |
+| Freunde | 40/30/20, 5 | eigene Geschichten, Unternehmungen | normal |
+| Gute Freunde | 50/45/30, 7 | Sorgen, Pläne, Ehrlichkeit | normal |
+| Enge Freunde | 60/55/40, 10 | Vertrauen, Gefühle, leichter Flirt | Romantik |
+| Es knistert* | 65/60/55, 12 | Andeutungen, Herzklopfen | Romantik |
+| Verliebt* | 70/65/70, 15 | Schmetterlinge, Dates | sinnlich |
+| Frisch zusammen* | 78/72/78, 18 | neu und aufregend, erste Kosenamen | sinnlich |
+| Partnerschaft* | 85/80/85, 22 | Alltag teilen, Rituale | intim (wenn erlaubt) |
+| Tiefe Verbundenheit* | 95/92/95, 35 | gemeinsame Geschichte, Zukunft | intim (wenn erlaubt) |
+
+V/V/Z = Vertrautheit, Vertrauen, Zuneigung. Mit * markierte Stufen gibt es nur, wenn Romantik erlaubt ist. Test: Wer täglich schreibt, Persönliches teilt und 👍 gibt, erreicht die oberste Stufe nach einigen Wochen, nicht nach Tagen.
+
+Ohne Romantik bleibt die Beziehung bei „Enge Freunde“.
 
 ## 4. Wie die Beziehung wächst
 
@@ -59,6 +69,6 @@ Im Profil wählbar: „Wir kennen uns noch nicht“ (Standard), „Freunde“, �
 
 ## 8. Offene Fragen an Patrick
 
-- Sollen die Werte sichtbar sein (Fortschrittsbalken) oder nur die Stufe?
+- ~~Sollen die Werte sichtbar sein (Fortschrittsbalken) oder nur die Stufe?~~ **Entschieden 2026-12-09 (Patrick): sichtbar.** Balken unter dem Namen im Chat, Antippen zeigt Werte, was fehlt, und alle Stufen.
 - Darf der Charakter auch einmal Nein zu einem Stufenwechsel sagen, wenn es zu schnell geht?
 - Leichte Eifersucht erwünscht oder ganz aus?

@@ -10,8 +10,14 @@ import java.util.UUID
 class ChatRepository(private val db: SqlDb, private val clock: () -> Long = System::currentTimeMillis) {
 
     fun characters(): List<CharacterRecord> =
-        db.query("SELECT character_id, name, description, user_address, avatar_file, age, sort_order FROM characters ORDER BY sort_order, created_at") {
-            CharacterRecord(CharacterId(it.string(0)!!), it.string(1)!!, it.string(2)!!, it.string(3), it.string(4), it.long(5)?.toInt(), it.long(6)!!.toInt())
+        db.query(
+            "SELECT character_id, name, description, user_address, avatar_file, age, sort_order, appearance, origin, job, hobbies, backstory " +
+                "FROM characters ORDER BY sort_order, created_at",
+        ) {
+            CharacterRecord(
+                CharacterId(it.string(0)!!), it.string(1)!!, it.string(2)!!, it.string(3), it.string(4), it.long(5)?.toInt(), it.long(6)!!.toInt(),
+                CharacterProfile(it.string(7).orEmpty(), it.string(8).orEmpty(), it.string(9).orEmpty(), it.string(10).orEmpty(), it.string(11).orEmpty()),
+            )
         }
 
     fun character(id: CharacterId): CharacterRecord? = characters().firstOrNull { it.id == id }
@@ -22,12 +28,17 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         require(c.age == null || c.age >= 18) { "Charaktere sind immer erwachsen (mindestens 18)" }
         val now = clock()
         db.execute(
-            """INSERT INTO characters(character_id, name, description, user_address, avatar_file, age, sort_order, created_at, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?)
+            """INSERT INTO characters(character_id, name, description, user_address, avatar_file, age, sort_order, created_at, updated_at,
+                 appearance, origin, job, hobbies, backstory)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(character_id) DO UPDATE SET name = excluded.name, description = excluded.description,
                  user_address = excluded.user_address, avatar_file = excluded.avatar_file, age = excluded.age,
-                 sort_order = excluded.sort_order, updated_at = excluded.updated_at""",
+                 sort_order = excluded.sort_order, updated_at = excluded.updated_at,
+                 appearance = excluded.appearance, origin = excluded.origin, job = excluded.job,
+                 hobbies = excluded.hobbies, backstory = excluded.backstory""",
             c.id.value, c.name.trim(), c.description.trim(), c.userAddress?.trim()?.ifBlank { null }, c.avatarFile, c.age?.toLong(), c.sortOrder.toLong(), now, now,
+            c.profile.appearance.trim().ifBlank { null }, c.profile.origin.trim().ifBlank { null }, c.profile.job.trim().ifBlank { null },
+            c.profile.hobbies.trim().ifBlank { null }, c.profile.backstory.trim().ifBlank { null },
         )
     }
 

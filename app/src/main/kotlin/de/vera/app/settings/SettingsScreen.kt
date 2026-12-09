@@ -14,9 +14,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.vera.app.AppContainer
+import kotlinx.coroutines.launch
 
 enum class SettingsTarget { PROFILE, MEMORY, NEW_CHARACTER, INTIMACY, VOICE, NOTIFY, MODELS, MEASURE, PRIVACY }
 
@@ -30,6 +32,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Setting
         TextButton(onClick = onBack) { Text("← Zurück") }
         Text("Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         container.database.notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
+        SetAsideSection(container)
         Section("Charakter")
         Entry("Profil von $name", "Name, Bild, Persönlichkeit, Anrede") { onOpen(SettingsTarget.PROFILE) }
         Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
@@ -57,4 +60,42 @@ private fun Entry(title: String, subtitle: String, onClick: () -> Unit) {
         Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider()
+}
+
+/** Beiseitegelegte Datenbanken zurückholen (frühere Builds legten bei jedem Öffnungsfehler eine neue an). */
+@Composable
+private fun SetAsideSection(container: AppContainer) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var files by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(container.database.setAsideFiles()) }
+    var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var restored by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (files.isEmpty() && result == null) return
+    Section("Beiseitegelegte Datenbanken")
+    Text(
+        "Diese Dateien hat VERA früher beiseitegelegt, weil sie sich beim Start nicht öffnen ließen. " +
+            "Beim Zurückholen wird die jetzige Datenbank nicht gelöscht, sondern ebenfalls aufgehoben.",
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    files.forEach { f ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                Text("${f.length() / 1024} KB", style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick = {
+                scope.launch {
+                    runCatching { container.database.restoreSetAside(f) }.fold(
+                        { n -> result = "Zurückgeholt: $n Nachrichten. VERA startet neu."; restored = true },
+                        { e -> result = "Ließ sich nicht öffnen: ${e.message}" },
+                    )
+                    files = container.database.setAsideFiles()
+                }
+            }) { Text("Zurückholen") }
+        }
+    }
+    result?.let { Text(it, color = if (restored) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+    if (restored) {
+        TextButton(onClick = { de.vera.app.backup.BackupManager(context, container.database).restartApp() }) { Text("Jetzt neu starten") }
+    }
 }
