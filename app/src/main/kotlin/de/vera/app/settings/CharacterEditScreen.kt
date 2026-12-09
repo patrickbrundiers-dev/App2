@@ -258,6 +258,12 @@ fun CharacterEditScreen(
             OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
+        if (settings.adultLocked && !settings.friendshipOnly && (area == null || area == Area.ADULT)) {
+            Text(
+                "🔒 Für diese Figur gibt es fest keinen Erwachsenenbereich. Romantik bleibt über das Beziehungssystem möglich.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (settings.friendshipOnly && (area == null || area == Area.ADULT || Category.ROMANCE in area.categories)) {
             Text(
                 "🔒 Diese Figur ist fest als Freundschaft angelegt. Romantik und Erwachsenenbereich sind für sie dauerhaft aus und lassen sich nicht einschalten.",

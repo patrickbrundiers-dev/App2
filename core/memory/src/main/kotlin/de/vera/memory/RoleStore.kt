@@ -256,7 +256,14 @@ class RoleStore(private val db: SqlDb, private val clock: () -> Long = System::c
         val friendshipOnly = db.query(
             "SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", characterId.value, CharacterSettingsRepository.FRIENDSHIP_ONLY_KEY,
         ) { 1 }.isNotEmpty()
-        return if (friendshipOnly) RoleGate.friendshipOnly(result) else result
+        val adultLocked = db.query(
+            "SELECT 1 FROM character_traits WHERE character_id = ? AND trait_key = ?", characterId.value, CharacterSettingsRepository.ADULT_LOCKED_KEY,
+        ) { 1 }.isNotEmpty()
+        return when {
+            friendshipOnly -> RoleGate.friendshipOnly(result)
+            adultLocked -> RoleGate.adultLocked(result)
+            else -> result
+        }
     }
 
     /** Fällt die Figur durch die Prüfung, wird ihr Erwachsenenbereich ausgeschaltet. Vorlieben und Grenzen bleiben gespeichert. */

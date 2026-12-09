@@ -735,6 +735,8 @@ object FigureSwitches {
 
     /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
     fun romance(s: CharacterSettings): Boolean = !s.friendshipOnly && s.single("romantik.figur") != "aus"
+    /** Ob der Erwachsenenbereich für diese Figur überhaupt möglich ist (fest gesperrt bei mitgelieferten Figuren). */
+    fun adult(s: CharacterSettings): Boolean = !s.friendshipOnly && !s.adultLocked && romance(s)
     /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
     fun notify(s: CharacterSettings, slot: String): Boolean =
         s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }

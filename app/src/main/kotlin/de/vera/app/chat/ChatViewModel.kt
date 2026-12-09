@@ -127,10 +127,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Charakter-Zentrale 3.0: Romantik je Figur. Global erlaubt bleibt Voraussetzung; aus = auch kein Intimmodus. */
     @Volatile private var figureRomance = true
+    /** Fest gesperrter Erwachsenenbereich je Figur (mitgelieferte Figuren, CharacterSettings.adultLocked). */
+    @Volatile private var figureAdult = true
 
     /** Die Nähe-Einstellungen für alle, eingeschränkt durch die aktuelle Figur. */
     private fun intimacy(): de.vera.relationship.consent.IntimacySettings = container.intimacy.settings.value.let {
-        if (figureRomance) it else it.copy(romanceEnabled = false, adultIntimateEnabled = false)
+        val r = if (figureRomance) it else it.copy(romanceEnabled = false, adultIntimateEnabled = false)
+        if (figureAdult) r else r.copy(adultIntimateEnabled = false)
     }
 
     private fun applyIntimacy() {
@@ -143,6 +146,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (figureRomance == on) return
         figureRomance = on
         applyIntimacy()
+    }
+
+    private fun applyFigureSwitches(s: de.vera.character.CharacterSettings) {
+        val adult = de.vera.character.FigureSwitches.adult(s)
+        if (figureAdult != adult) { figureAdult = adult; if (figureRomance == de.vera.character.FigureSwitches.romance(s)) applyIntimacy() }
+        setFigureRomance(de.vera.character.FigureSwitches.romance(s))
     }
 
     /** Höchstes Angebot aus dem Beziehungssystem (NearnessPolicy.maxOffer), nach jedem Zug aktualisiert. */
@@ -202,7 +211,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 list.firstOrNull { it.id == id }?.let { c -> _state.update { it.copy(characterName = c.name, characterAge = c.age) } }
                 // Profil gespeichert: Romantik je Figur neu lesen (Charakter-Zentrale 3.0).
                 runCatching { database.use { it.characterSettings.get(id) } }.getOrNull()
-                    ?.let { setFigureRomance(de.vera.character.FigureSwitches.romance(it)) }
+                    ?.let { applyFigureSwitches(it) }
             }
         }
     }
@@ -218,7 +227,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sceneStateAt = 0
             var relationship = RelationshipState()
             val (conv, msgs, ratings) = database.use { h ->
-                setFigureRomance(de.vera.character.FigureSwitches.romance(h.characterSettings.get(id)))
+                applyFigureSwitches(h.characterSettings.get(id))
                 val c = h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
@@ -837,7 +846,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val memory = database.use { h ->
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name, envBefore?.sceneId)
                     figure = h.characterSettings.get(characterId)
-                    setFigureRomance(de.vera.character.FigureSwitches.romance(figure))
+                    applyFigureSwitches(figure)
                     val remember = de.vera.character.FigureSwitches.memory(figure)
                     val notes = mutableListOf<String>()
                     // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).

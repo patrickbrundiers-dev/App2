@@ -20,6 +20,8 @@ data class CharacterSettings(
      * (siehe CharacterSettingsRepository.save).
      */
     val friendshipOnly: Boolean = false,
+    /** Fest ohne Erwachsenenbereich (Romantik bleibt über das Beziehungssystem möglich). Gleiche Regeln wie [friendshipOnly]. */
+    val adultLocked: Boolean = false,
 ) {
     fun value(key: String): TraitValue? = values[key]?.takeIf { it.enabled && it.values.isNotEmpty() }
     fun single(key: String): String? = value(key)?.values?.firstOrNull()

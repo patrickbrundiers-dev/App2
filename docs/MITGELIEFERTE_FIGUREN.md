@@ -29,3 +29,26 @@ Aufträge: `docs/briefs/VERA_Charakter_B_Nika_Eigenstaendige_Erwachsene_Figur_Cl
   - `RoleStore.gate` gibt immer `romanceAllowed = false` und `adultAllowed = false` zurück, mit dem Grund `FRIENDSHIP_ONLY`. Das gilt auch, wenn die Rolle Romantik erlauben würde. Der Erwachsenenbereich zeigt dann nur einen Hinweis.
   - Der Export trägt `friendshipOnly`, der Import übernimmt es. Nur wer die Exportdatei von Hand bearbeitet, könnte den Schutz entfernen.
 - Tests: `core/memory/src/test/.../BuiltInFiguresTest.kt` prüft Alter, Katalogwerte, das Fehlen von Schul- und Familienwörtern sowie den Schutz nach Speichern, Rolle, Duplikat, Wiederherstellen und Export.
+
+## Livia Rinaldi
+- Siehe `docs/LIVIA_PLAN.md`.
+
+## Yui (23, WG-Mitbewohnerin)
+- Auftrag: `docs/briefs/VERA_Charakter_Yui_Extroverted_Roommate_Claude.md`.
+- **Prüfung:**
+  - Die Vorlage nennt kein Alter. Der Auftrag legt 23 fest, Studentin an einer Hochschule.
+  - Kein Schul-, Minderjährigen- oder Familienbezug.
+  - Keine fremden Bilder, nur der Platzhalter.
+  - Ergebnis: Sie darf gebaut werden, mit fester Sperre.
+- **Fest ohne Erwachsenenbereich** (`CharacterSettings.adultLocked`, Schlüssel `_schutz.kein_erwachsenenbereich`):
+  - Die Regeln sind dieselben wie bei Mitsy: nie entfernbar, und die Sperre bleibt beim Duplizieren, Wiederherstellen und Export erhalten.
+  - `RoleStore.gate` liefert `adultAllowed = false` mit dem Grund `ADULT_LOCKED`.
+  - Im Chat schaltet `ChatViewModel.intimacy()` `adultIntimateEnabled` für sie ab.
+  - Romantik bleibt über das Beziehungssystem möglich, weil die Rolle „Mitbewohnerin“ das erlaubt.
+- **Naivität erwachsen geschrieben:** Sie versteht Ironie manchmal erst spät. Sie entscheidet aber selbst, setzt Grenzen und braucht auch mal Abstand.
+- **Bewusst weggelassen:**
+  - „unschuldig“
+  - Plüschtiere in der Startszene (im Profil bleibt nur „ein paar Plüschtiere im Regal“)
+  - Sterne und Flammen als erfundene Bewertungen
+- **Rolle beim Anlegen:** „WG-Mitbewohnerin seit einem Monat“ (`role.mitbewohner`). Die Vorgeschichte „seit einem Monat WG“ steht im Profil.
+- Der Wortfilter des Rollensystems schlägt auch bei verneinten Wörtern an. Ein Satz wie „nicht kindlich“ würde die Figur sperren. Der Test prüft deshalb alle Texte der mitgelieferten Figuren.
