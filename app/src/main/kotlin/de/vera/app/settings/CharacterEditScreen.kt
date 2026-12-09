@@ -105,6 +105,7 @@ fun CharacterEditScreen(
     androidx.compose.runtime.LaunchedEffect(original.id) {
         if (!isNew) chars.settings(original.id).also { settings = it; loadedSettings = it }
     }
+    val voiceSt by container.voice.state.collectAsState()
     val romanceAllowed = container.intimacy.settings.collectAsState().value.romanceEnabled
     val compiled = remember(settings, romanceAllowed) { ProfileCompiler.compile(settings, ProfileCompiler.Context(romanceAllowed = romanceAllowed)) }
     var baseline by remember { mutableStateOf(original) }
@@ -161,6 +162,7 @@ fun CharacterEditScreen(
         val fromCatalog = a.categories.sumOf { c -> Catalog.of(c).count { settings.value(it.key) != null } }
         val extra = when (a) {
             Area.IDENTITY -> listOf(name, age, description, origin, job).count { it.isNotBlank() }
+            Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) 1 else 0
             Area.APPEARANCE -> (if (avatars[original.id] != null) 1 else 0) + (expressions[original.id]?.size ?: 0) + (if (appearance.isNotBlank()) 1 else 0)
             Area.COMMUNICATION -> if (address.isNotBlank()) 1 else 0
             Area.REACTIONS -> settings.rules.count { it.enabled }
@@ -272,7 +274,7 @@ fun CharacterEditScreen(
                     Area.of(g).forEach { a ->
                         val n = countOf(a)
                         val status = when (a) {
-                            Area.VOICE -> "gilt wie für alle Figuren (je Figur kommt)"
+                            Area.VOICE -> if (voiceSt.figures[original.id.value]?.isDefault == false) "eigene Stimme" else "wie alle Figuren"
                             Area.NOTIFY -> "gilt für alle Figuren (je Figur kommt)"
                             Area.ADULT -> "gesperrt, kommt mit dem Erwachsenenbereich"
                             Area.ROMANCE -> if (!romanceAllowed) "aus: global ausgeschaltet" else if (n == 0) "Standard" else "eingerichtet · $n"
@@ -362,11 +364,7 @@ fun CharacterEditScreen(
             }
             Area.VOICE -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Im Moment haben alle Figuren dieselbe Stimme. Die Stimme je Figur ist der nächste Schritt. Bis dahin stellst du sie hier für alle ein:",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(onClick = onOpenVoice) { Text("Stimme für alle Figuren") }
+                FigureVoiceSection(container, original.id, saved, onOpenVoice)
             }
             Area.COMMUNICATION -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
@@ -504,7 +502,7 @@ fun CharacterEditScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { chars.delete(original.id); onDone() }
+                    scope.launch { chars.delete(original.id); container.voice.setFigureVoice(original.id.value, de.vera.app.voice.VoiceManager.FigureVoice()); onDone() }
                 }) { Text("Endgültig löschen") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
@@ -576,4 +574,63 @@ private fun ProfileField(value: String, onChange: (String) -> Unit, label: Strin
         value, { onChange(it.take(de.vera.memory.CharacterProfile.MAX)) }, label = { Text(label) }, placeholder = { Text(hint) },
         singleLine = lines == 1, minLines = lines, maxLines = maxOf(lines, 4), modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/**
+ * Stimme je Figur (Charakter-Zentrale 3.0). Stimmen selbst werden einmal für alle importiert; hier wählt man, welche
+ * davon diese Figur benutzt, wie schnell sie spricht und ob ihre Antworten von selbst vorgelesen werden.
+ * Wirkt sofort (liegt nur auf dem Gerät, nicht im Export).
+ */
+@Composable
+private fun FigureVoiceSection(container: AppContainer, id: CharacterId, saved: Boolean, onOpenVoice: () -> Unit) {
+    val voice = container.voice
+    val st by voice.state.collectAsState()
+    val fig = st.figures[id.value] ?: de.vera.app.voice.VoiceManager.FigureVoice()
+    if (!saved) {
+        Text("Erst speichern, dann kannst du ihr eine eigene Stimme geben.", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    if (st.voices.isEmpty()) {
+        Text("Noch keine Stimme auf dem Handy. Stimmen importierst du einmal für alle Figuren.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onOpenVoice) { Text("Stimme importieren") }
+        return
+    }
+    val global = st.voices.firstOrNull { it.id == st.selectedId }
+    Text("Welche Stimme hat sie?", style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth().clickable { voice.setFigureVoice(id.value, fig.copy(voiceId = null)) }, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.RadioButton(selected = fig.voiceId == null || st.voices.none { it.id == fig.voiceId }, onClick = { voice.setFigureVoice(id.value, fig.copy(voiceId = null)) })
+        Text("Wie alle Figuren" + (global?.let { " (${it.name})" } ?: ""))
+    }
+    st.voices.forEach { v ->
+        Row(Modifier.fillMaxWidth().clickable { voice.setFigureVoice(id.value, fig.copy(voiceId = v.id)) }, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.RadioButton(selected = fig.voiceId == v.id, onClick = { voice.setFigureVoice(id.value, fig.copy(voiceId = v.id)) })
+            Text(v.name)
+        }
+    }
+    Text("Sprechtempo: " + when {
+        fig.speed < 0.93f -> "ruhiger"
+        fig.speed > 1.07f -> "schneller"
+        else -> "normal"
+    } + " (${(fig.speed * 100).toInt()} %)", style = MaterialTheme.typography.titleSmall)
+    var speed by remember(fig.speed) { mutableStateOf(fig.speed) }
+    androidx.compose.material3.Slider(
+        value = speed, onValueChange = { speed = it }, onValueChangeFinished = { voice.setFigureVoice(id.value, fig.copy(speed = speed)) },
+        valueRange = de.vera.app.voice.VoiceManager.FigureVoice.MIN_SPEED..de.vera.app.voice.VoiceManager.FigureVoice.MAX_SPEED,
+    )
+    Text("Die Stimmung (fröhlich, zärtlich, traurig, flüsternd) verändert das Tempo zusätzlich.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Antworten von selbst vorlesen", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(null to "wie alle (" + (if (st.autoRead) "an" else "aus") + ")", true to "an", false to "aus").forEach { (value, label) ->
+            androidx.compose.material3.FilterChip(selected = fig.autoRead == value, onClick = { voice.setFigureVoice(id.value, fig.copy(autoRead = value)) }, label = { Text(label) })
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { if (st.speakingMessageId == "probe") voice.stop() else voice.speak("probe", "*lächelt* Hallo, schön, dass du da bist. Wie war dein Tag?", characterId = id.value) }) {
+            Text(if (st.speakingMessageId == "probe") "Stopp" else "Probe anhören")
+        }
+        if (!fig.isDefault) TextButton(onClick = { voice.setFigureVoice(id.value, de.vera.app.voice.VoiceManager.FigureVoice()) }) { Text("Wie alle Figuren") }
+    }
+    st.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    Text("Wirkt sofort. Bleibt nur auf diesem Handy und geht nicht mit in den Export.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = onOpenVoice) { Text("Stimmen importieren und verwalten (für alle)") }
 }

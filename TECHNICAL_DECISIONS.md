@@ -259,6 +259,8 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Phase C (Oberfläche):** `CharacterEditScreen` mit 7 Seiten, `CharacterEditorParts` (CategorySection, TraitEditor: Chips / Schieberegler -2..2 / Text, ConflictList, PresetDialog, RulesSection). Speichern legt eine Version an. Import unter ⚙ „Figur importieren“.
 - **Chat:** `ChatViewModel` kompiliert je Zug ohne Nutzernachricht (Systemprompt bleibt stabil für den Präfix-Cache); passende Vorlieben je Nachricht könnten später über `turnLines` (PR #5) kommen.
 - **Offen:** Vorschau mit Beispielantworten (Phase E), Messung auf dem Gerät (Phase F).
+- **Charakter-Zentrale 3.0 (freigegeben 2026-12-09):** Die 7 Seiten werden zur Übersicht mit 8 Gruppen und 22 Bereichen (`Group`, `Area` in `Catalog.kt`). Jede Kategorie gehört zu genau einem Bereich (Test). Jeder Bereich zeigt „So wirkt es“ (`ProfileCompiler.explain`) mit den Zeilen, die wirklich an die KI gehen.
+- **Stimme je Figur:** anders als im Entwurf (Catalog-Schlüssel `stimme.*`) liegt die Wahl in `VoiceManager` (SharedPreferences `fig_<id>`: Stimme, Tempo 0,8–1,25, Vorlesen an/aus/wie alle). Grund: Stimmen sind Dateien auf diesem Gerät; ein Export auf ein anderes Handy würde auf eine Stimme zeigen, die es dort nicht gibt. Fehlt die eigene Stimme, gilt die Stimme für alle. Wirkt sofort, ohne „Speichern“.
 
 ## ADR-039 – GGUF: Denk-Kanal von Gemma 4 und Präfix-Cache
 - **Gerätebefund (Patrick, 2026-12-09, großes Gemma-4-Modell als GGUF über llama.cpp):** Jede Antwort begann mit `<|channel>thought` / `<channel|>`, und bis zum ersten Wort vergingen rund 48 s, auch bei der zweiten Antwort.
