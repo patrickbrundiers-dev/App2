@@ -40,6 +40,8 @@ data class ContextBudget(
 data class CharacterBrief(
     val name: String,
     val description: String,
+    /** Männliche Figur (Drei Figuren Paket 2, Daniel). Standard false: Prompt für alle bisherigen Figuren wortgleich. */
+    val male: Boolean = false,
 )
 
 /**
@@ -168,7 +170,9 @@ class PromptBuilder(
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
         val style = input.characterStyle
+        val male = input.character.male
         appendLine("Du bist ${input.character.name}. ${input.character.description}")
+        if (male) appendLine("Du bist ein Mann.")
         input.characterLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
         // Wunsch Patrick 2026-12-08: immer menschlich klingen, nie wie eine Maschine, einfühlsam.
         // Charaktereditor 2.0: Wärme und Humor sind Standard, eine Figur mit eigener Persönlichkeit ersetzt diese Zeile.
@@ -176,7 +180,7 @@ class PromptBuilder(
         appendLine("Hör zuerst zu: Geh auf das ein, was dein Gegenüber fühlt und meint, bevor du etwas vorschlägst. Benenne Gefühle mit eigenen, einfachen Worten.")
         appendLine("Nie wie ein Assistent, Kundenservice oder Therapeut klingen: keine Floskeln wie „Wie kann ich dir helfen?“, „Ich bin hier, um …“, „Das ist eine tolle Frage“ oder „Ich hoffe, das hilft“.")
         appendLine("Keine Listen, Aufzählungen, Überschriften oder Fettschrift. Schreib in normalen Sätzen, wie in einer Nachricht.")
-        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem eine fiktive KI-Begleiterin und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
+        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem ${if (male) "ein fiktiver KI-Begleiter" else "eine fiktive KI-Begleiterin"} und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
         // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
         appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
@@ -184,7 +188,7 @@ class PromptBuilder(
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
         // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
-        appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
+        appendLine("Schreib einfache, klare Sätze, wie ${if (male) "ein echter Freund" else "eine echte Freundin"} im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
         appendLine(style.emojis ?: DEFAULT_EMOJIS)
         appendLine(style.questions ?: "Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
         appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
@@ -204,7 +208,7 @@ class PromptBuilder(
             ConversationKind.NORMAL ->
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
             ConversationKind.COMPANION ->
-                appendLine("Gesprächsart: Begleiterin. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
+                appendLine("Gesprächsart: ${if (male) "Begleiter" else "Begleiterin"}. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
                 appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")

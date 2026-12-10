@@ -108,6 +108,8 @@ data class ChatUiState(
     val pausedMeetup: MeetupUi? = null,
     /** Übersicht „Gemeinsame Erlebnisse“ (offen, wenn nicht null). */
     val meetups: List<MeetupItem>? = null,
+    /** Vorlesen erlaubt (männliche Figuren nicht: es gibt nur Frauenstimmen, Drei Figuren E3). */
+    val voiceAllowed: Boolean = true,
 )
 
 /** Kurzform eines Treffens für Leiste und Karte. */
@@ -163,6 +165,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     @Volatile private var figureId: CharacterId? = null
     /** Fest gesperrter Erwachsenenbereich je Figur (mitgelieferte Figuren, CharacterSettings.adultLocked). */
     @Volatile private var figureAdult = true
+    /** Männliche Figur (Drei Figuren Paket 2): Prompt sagt „Begleiter“, kein Vorlesen. */
+    @Volatile private var figureMale = false
 
     /** Die Nähe-Einstellungen für alle, eingeschränkt durch die aktuelle Figur. */
     private fun intimacy(): de.vera.relationship.consent.IntimacySettings = container.intimacy.settings.value.let {
@@ -183,6 +187,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun applyFigureSwitches(s: de.vera.character.CharacterSettings) {
+        figureMale = de.vera.character.FigureSwitches.male(s)
+        val voice = de.vera.character.FigureSwitches.voice(s)
+        if (_state.value.voiceAllowed != voice) _state.update { it.copy(voiceAllowed = voice) }
         val adult = de.vera.character.FigureSwitches.adult(s)
         if (figureAdult != adult) { figureAdult = adult; if (figureRomance == de.vera.character.FigureSwitches.romance(s)) applyIntimacy() }
         setFigureRomance(de.vera.character.FigureSwitches.romance(s))
@@ -616,7 +623,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun brief(c: de.vera.memory.CharacterRecord?): CharacterBrief {
         c ?: return PromptBuilder.VERA_DEFAULT
         val lines = c.profile.promptLines(c.age)
-        return CharacterBrief(c.name, if (lines.isEmpty()) c.description else (listOf(c.description) + lines).filter { it.isNotBlank() }.joinToString("\n"))
+        return CharacterBrief(c.name, if (lines.isEmpty()) c.description else (listOf(c.description) + lines).filter { it.isNotBlank() }.joinToString("\n"), male = figureMale)
     }
 
     fun dismissNotice() = _state.update { it.copy(notice = null) }
@@ -1206,7 +1213,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 currentRequestId = null
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
-                if (answer != null && answer.error == null && answer.text.isNotBlank() && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
+                if (answer != null && answer.error == null && answer.text.isNotBlank() && _state.value.voiceAllowed && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
                     container.voice.speak(answerId, answer.text, answer.intimacy.name, _state.value.characterId?.value)
                 }
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && s.kind != ConversationKind.ROLEPLAY) {
@@ -1239,6 +1246,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun toggleSpeak(messageId: String) {
         val v = container.voice
         if (v.state.value.speakingMessageId == messageId) { v.stop(); return }
+        if (!_state.value.voiceAllowed) return
         val m = _state.value.messages.firstOrNull { it.id == messageId } ?: return
         v.speak(messageId, m.text, m.intimacy.name, _state.value.characterId?.value)
     }

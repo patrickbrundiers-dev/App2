@@ -52,3 +52,23 @@ Aufträge: `docs/briefs/VERA_Charakter_B_Nika_Eigenstaendige_Erwachsene_Figur_Cl
   - Sterne und Flammen als erfundene Bewertungen
 - **Rolle beim Anlegen:** „WG-Mitbewohnerin seit einem Monat“ (`role.mitbewohner`). Die Vorgeschichte „seit einem Monat WG“ steht im Profil.
 - Der Wortfilter des Rollensystems schlägt auch bei verneinten Wörtern an. Ein Satz wie „nicht kindlich“ würde die Figur sperren. Der Test prüft deshalb alle Texte der mitgelieferten Figuren.
+
+## Lena (29), Mara (34) und Daniel (36)
+- Auftrag: `docs/briefs/VERA_Drei_Charaktere_Lena_Mara_Daniel_Auftrag.md`, Texte nach `docs/reports/VERA_DREI_FIGUREN_PAKET1_KONZEPT.md`.
+- **Lena**:
+  - Rolle „langjährige Bekannte“ (`role.bekannte`).
+  - Romantik langsam, sie wartet ab. Gefühle entstehen nur über das Beziehungssystem (Vorschlag einer Beziehungsart). Ein Nein bringt 7 Tage Ruhe.
+- **Mara**:
+  - Rolle „Nachbarin von nebenan“ (`role.nachbar_nebenan`), drei Einstiege zufällig (Paket, Treppenhaus, Gefallen).
+  - Lebt mit Daniel zusammen. Wie es ausgeht, ist offen.
+- **Daniel**:
+  - Rolle „Nachbar von nebenan“, `identitaet.geschlecht = maennlich`.
+  - Keine erste Nachricht (`einstieg.nachricht_an = aus`), nur eine Startszene.
+  - `melden.aktiv = aus`, `romantik.figur = aus` (änderbar, kein fester Schutz). Kein Vorlesen (`FigureSwitches.voice`).
+- **Paar:**
+  - `BuiltInSetup.installPair` legt beide an und setzt die Kanten Mara → Daniel und Daniel → Mara (`role.partnerin`, AKTIV, „seit sechs Jahren“).
+  - Die Kante steht nur im Prompt, wenn der Name im Gespräch fällt (`RoleStore.promptLines`).
+  - Export und Import enthalten keine Kante.
+- **Wissen:** Jede Figur hat ihr eigenes Gedächtnis. Weitergabe („… erfährt davon“) und Daniel als Nebenfigur in Maras Szenen kommen in Paket 3.
+- **Tests:** `DreiFigurenTest` (Anlegen, Paar, Trennung von Erinnerungen und Szenarien, Neustart, Export/Import, Figurenwechsel), `FigureGenderPromptTest`. `BuiltInFiguresTest` prüft alle Texte auf Alters-, Schul- und Familienwörter.
+

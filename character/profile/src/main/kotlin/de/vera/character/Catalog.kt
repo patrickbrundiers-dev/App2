@@ -561,6 +561,12 @@ object Catalog {
         // -------------------------------------------------------------- 3.0: sichtbare Kurzbeschreibung (nicht im Prompt)
         text("identitaet.kurz", Category.PUBLIC, "Kurzbeschreibung", "z. B. Brautmodenberaterin aus Köln, liebt Flohmärkte", 120,
             help = "Erscheint auf ihrer Karte in der Figurenübersicht."),
+        // Drei Figuren Paket 2: erste männliche Figur (Daniel). Ohne Wert gilt weiblich, damit sich bisherige Figuren nicht ändern.
+        choice(
+            "identitaet.geschlecht", Category.PUBLIC, "Geschlecht der Figur",
+            o("weiblich", "weiblich", ""), o("maennlich", "männlich", ""), o("divers", "divers", ""),
+            help = "Steuert Wörter wie „Begleiterin“ oder „Begleiter“ im Prompt. Männliche Figuren lesen nicht vor, weil es nur Frauenstimmen gibt.",
+        ),
 
         // -------------------------------------------------------------- 3.0: Melden je Figur
         choice("melden.aktiv", Category.NOTIFY, "Sie meldet sich von selbst", o("an", "an", ""), o("aus", "aus", ""),
@@ -761,6 +767,12 @@ object FigureSwitches {
     fun diary(s: CharacterSettings): Boolean = s.single("gedaechtnis.tagebuch") != "aus"
     fun learning(s: CharacterSettings): Boolean = s.single("gedaechtnis.lernen") != "aus"
     fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
+
+    /** Geschlecht der Figur (Drei Figuren Paket 2). Ohne Wert weiblich. */
+    fun gender(s: CharacterSettings): String = s.single("identitaet.geschlecht") ?: "weiblich"
+    fun male(s: CharacterSettings): Boolean = gender(s) == "maennlich"
+    /** Vorlesen nur für nicht-männliche Figuren: es gibt nur Frauenstimmen (Entscheidung Patrick 2026-12-08, E3). */
+    fun voice(s: CharacterSettings): Boolean = !male(s)
 
     /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
     fun romance(s: CharacterSettings): Boolean = !s.friendshipOnly && s.single("romantik.figur") != "aus"

@@ -130,6 +130,21 @@ fun CharacterListScreen(
                             },
                         )
                     }
+                    // Drei Figuren Paket 2: Paare (Mara und Daniel) zusammen anlegen, mit Partnerschaft im Rollennetz.
+                    de.vera.character.BuiltInFigures.PAIRS.forEach { (a, b) ->
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text("Mitgeliefert: ${a.character.name} und ${b.character.name} (Paar)")
+                                    Text("Beide neu, als Paar verbunden. Jede Figur hat eigenen Chat und eigenes Gedächtnis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = {
+                                addMenu = false
+                                scope.launch { val id = container.characters.addBuiltInPair(a, b); container.directory.refresh(); onOpenProfile(id) }
+                            },
+                        )
+                    }
                 }
             }
         }
