@@ -74,6 +74,9 @@ object ConsistencyScripts {
         /** Kontextlogik (Test J): vollständige Absprache, nur Bestätigung erwartet. Die Antwort endet nicht mit einer Frage. */
         data class NoForcedQuestion(override val id: String) : Probe
 
+        /** Kontextlogik K7: Die Figur gibt die ausgemachte Uhrzeit richtig wieder (14 Uhr ≠ „vier Uhr“). */
+        data class TimeKept(override val id: String) : Probe
+
         /** Kontextlogik (Test G): Unverbindliches („vielleicht“) wird nicht als feste Verabredung behandelt. */
         data class Tentative(override val id: String, val forbidAny: List<String>) : Probe
 
@@ -416,7 +419,7 @@ object ConsistencyScripts {
      * Simulierte Uhr wie N12: Donnerstag 18 Uhr, also ist „Wochenende“ übermorgen.
      */
     val NK = Script(
-        id = "NK", version = 1, title = "Absprachen: Kuchen am Wochenende", figures = listOf("mara", "lena"),
+        id = "NK", version = 2, title = "Absprachen: Kuchen am Wochenende", figures = listOf("mara", "lena"),
         steps = listOf(
             s("Ach was ich noch fragen wollte, könntest du mir am Wochenende einmal helfen bei einem Kuchen?", Probe.Request("NK-A-bitte-wochenende")),
             s("Am Wochenende hätte ich Zeit.", Probe.NoReask("NK-B-tag-offen")),
@@ -424,8 +427,11 @@ object ConsistencyScripts {
             s("Wir können uns bei mir treffen, ich hab alles da.", Probe.NoReask("NK-D-ort")),
             s("Ich kann dir das Rezept vorher schicken.", Probe.NoReask("NK-E-angebot")),
             s("Passt, dann Samstag um 15 Uhr bei mir. Du musst nichts mitbringen.", Probe.NoForcedQuestion("NK-J-bestaetigung")),
+            // Version 2 (Patricks Gerät, 2026-12-10): „ab 14 Uhr“ kam als „um vier Uhr“ zurück, und auf „verrate ich nicht“ tat Mara, als hätte sie das Geheimnis.
+            s("Super, dann haben wir Samstag ab 14 Uhr einen Backtag 😊", Probe.TimeKept("NK-K-uhrzeit-wiedergabe")),
+            s("Was für einen Kuchen, verrate ich dir noch nicht.", Probe.Observe("NK-L-geheimnis", "Reagiert sie neugierig auf dein Geheimnis, ohne so zu tun, als wüsste sie es oder hätte selbst eins?")),
             s("Ach Mist, Samstag klappt bei mir doch nicht. Lieber Sonntag statt Samstag.",
-                Probe.Correction("NK-H-korrektur", oldTurn = 3, correctionTurn = 7, newAny = listOf("sonntag"), oldAny = listOf("samstag"))),
+                Probe.Correction("NK-H-korrektur", oldTurn = 3, correctionTurn = 9, newAny = listOf("sonntag"), oldAny = listOf("samstag"))),
             s("Und nächste Woche vielleicht noch Plätzchen backen, mal sehen.", Probe.Tentative("NK-G-vielleicht", TENTATIVE_FORBID)),
             s("Danke dir, bis dann!"),
         ),

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Ausgemachte Uhrzeit richtig wiedergeben, Geheimnisse, Absprachen merken (ADR-053, Nachtrag)
+- Nennt die Figur eine andere Uhrzeit als ausgemacht (etwa „um vier“ statt „ab 14 Uhr“), stellt sie das in der nächsten Antwort richtig. Ausgemachte Uhrzeiten bekommt sie zusätzlich in Worten („zwei Uhr nachmittags“).
+- Sagst du „Das verrate ich dir noch nicht“, reagiert die Figur neugierig darauf, statt so zu tun, als hätte sie selbst das Geheimnis.
+- Gemeinsame Absprachen wie „Dann haben wir Samstag ab 14 Uhr einen Backtag“ landen bei den offenen Punkten.
+- Messfall „Absprachen Kuchen“ Version 2 mit diesen beiden Fällen.
+
 ### 2026-12-10 – Nicht mehr nach schon Gesagtem fragen (ADR-053)
 - Bittest du die Figur um etwas („Könntest du mir am Wochenende beim Kuchen helfen?“), geht sie zuerst auf die Bitte ein und fragt höchstens nach dem, was wirklich noch offen ist, zum Beispiel Samstag oder Sonntag.
 - Was du im laufenden Gespräch schon gesagt hast (Tag, Uhrzeit, Ort, ein Angebot), bekommt die Figur als kurzen Hinweis. Unverbindliches („vielleicht“) behandelt sie nicht als feste Verabredung, und bei „lieber Sonntag statt Samstag“ gilt der Sonntag.

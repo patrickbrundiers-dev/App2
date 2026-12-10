@@ -27,6 +27,8 @@ object KnownFacts {
         val open: String? = null,
         /** Wörter, an denen eine erneute Rückfrage zu erkennen ist (klein geschrieben). */
         val keys: List<String> = emptyList(),
+        /** Nur [Slot.TIME]: Stunde 0–23 (für die Prüfung auf eine falsch wiedergegebene Uhrzeit, K7). */
+        val hour: Int? = null,
     )
 
     private val opt = setOf(RegexOption.IGNORE_CASE)
@@ -99,7 +101,10 @@ object KnownFacts {
                         else -> Fact(Slot.DAY, "erst ${prev.value}, dann ${next.value}", Status.CONFLICTING, "welcher Tag jetzt gilt", prev.keys + next.keys)
                     }
                 }
-                TimeLens.clockPhrase(s)?.let { c -> time = Fact(Slot.TIME, c, status, null, listOf("uhr", "wann", "uhrzeit")) }
+                TimeLens.clockPhrase(s)?.let { c ->
+                    val h = TimeLens.clockHour(s)
+                    time = Fact(Slot.TIME, c + (h?.let { spoken(it)?.let { w -> " ($w)" } } ?: ""), status, null, listOf("uhr", "wann", "uhrzeit"), hour = h)
+                }
                 if (PLACE_CONTEXT.containsMatchIn(s) || place != null) PLACE.firstOrNull { it.first.containsMatchIn(s) }?.let { (_, p) ->
                     place = Fact(Slot.PLACE, p.first, status, null, p.second)
                 }
@@ -169,6 +174,38 @@ object KnownFacts {
         }
         return null
     }
+
+    private val HOUR_WORDS = listOf("null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf")
+
+    /** „14“ → „zwei Uhr nachmittags“: kleine Modelle verwechseln sonst 24-Stunden-Zeiten (Kuchen-Fall: „ab 14 Uhr“ → „um vier Uhr“). */
+    fun spoken(hour: Int): String? {
+        if (hour !in 0..23) return null
+        val h12 = if (hour % 12 == 0) 12 else hour % 12
+        val word = if (h12 == 1) "ein" else HOUR_WORDS[h12]
+        val part = when (hour) { in 5..10 -> "morgens"; 11 -> "vormittags"; 12 -> "mittags"; in 13..17 -> "nachmittags"; in 18..22 -> "abends"; else -> "nachts" }
+        return "$word Uhr $part"
+    }
+
+    private val ANSWER_CLOCK = Regex(
+        """(?<!halb )\b(?:um|ab|gegen|so gegen|bis)?\s*(\d{1,2})(?:[:.]\d{2})?\s*uhr\b|(?<!halb )\b(?:um|ab|gegen|bis) (ein|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)(?: uhr)?\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * K7: Nennt [answer] eine andere Uhrzeit als die ausgemachte (Fakt [Slot.TIME] mit Stunde)? 14 Uhr und „zwei Uhr“ gelten
+     * als gleich, 14 Uhr und „vier Uhr“ nicht. Liefert die falsch genannte Angabe, wie geschrieben, oder null.
+     */
+    fun misstatedTime(answer: String, facts: List<Fact>): String? {
+        val known = facts.firstOrNull { it.slot == Slot.TIME && it.hour != null && it.status == Status.KNOWN }?.hour ?: return null
+        val speech = answer.replace(Regex("""\(\(.*?\)\)|\*[^*]*\*"""), " ")
+        return ANSWER_CLOCK.findAll(speech).firstOrNull { m ->
+            val h = m.groupValues[1].toIntOrNull() ?: HOUR_WORDS.indexOf(m.groupValues[2].lowercase().let { if (it == "ein") "eins" else it }).takeIf { it >= 0 }
+            h != null && h % 12 != known % 12
+        }?.value?.trim()
+    }
+
+    fun misstatedHint(said: String, f: Fact): String =
+        "Du hast eben „$said“ geschrieben, ausgemacht ist aber ${f.value}. Stell das kurz und beiläufig richtig."
 
     /** Hinweis für den nächsten Zug, nachdem die Figur eben nach Bekanntem gefragt hat (E2: nur Hinweis, keine neue Antwort). */
     fun reaskHint(f: Fact): String = "Du hast eben nach etwas gefragt, das schon gesagt war (${f.value}). Tu das nicht noch einmal."
