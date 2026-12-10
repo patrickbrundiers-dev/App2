@@ -7,6 +7,11 @@
 - Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.
 - Gefunden mit dem neuen Messfall: Vorhaben in umgestellter Wortfolge („Am Samstag gehe ich klettern“) wurden nicht notiert. Behoben.
 
+### 2026-12-10 – WP3 Beziehung und Szenen, Schritt 1
+- Die Figur bekommt nur noch eine Angabe zu ihrer Stimmung statt zwei. Vorher konnte im Hintergrund gleichzeitig „gut gelaunt“ und „gekränkt“ stehen. Jetzt gehen Gefühle mit Anlass vor, die Tagesstimmung bleibt im Hintergrund.
+- Neue Tests: 100 Nachrichten über 10 Tage je Figur, ohne Modell. Geprüft wird: Die Beziehung fällt nicht zurück, wird nicht ohne deine Zustimmung zur Partnerschaft, Streit heilt in Schritten, der Stand übersteht einen Neustart, andere Figuren bleiben unberührt.
+- Die Regeln für Rollenspiel, Treffen und Nähe-Szenen und ihr Vorrang stehen jetzt in ADR-049.
+
 ### 2026-12-10 – Chatverlauf & Ereignisse 2.0 (ADR-048)
 - VERA weiß jetzt, welcher Tag und welche Tageszeit ist und wie lange ihr nicht geschrieben habt. „Gestern“, „morgen“ oder „am Montag“ versteht sie anhand der echten Uhrzeit. Nach einer Pause begrüßt sie dich nicht jedes Mal neu.
 - Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.
