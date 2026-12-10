@@ -131,7 +131,11 @@ class Proactive(private val context: Context) {
     fun markEventDay(day: LocalDate) { prefs.edit().putString("event_day", day.toString()).apply() }
     val lastUserMessage: Long get() = prefs.getLong("last_user_message", 0L)
 
-    fun noteUserMessage() { prefs.edit().putLong("last_user_message", System.currentTimeMillis()).apply() }
+    // Conversation Integrity P4: Wer selbst schreibt, hat die alte Meldung überholt; sie kommt nicht mehr nachträglich in den Chat.
+    fun noteUserMessage() { prefs.edit().putLong("last_user_message", System.currentTimeMillis()).remove("pending_text").remove("pending_character").apply() }
+
+    /** Conversation Integrity P4 (Befund K4): true, wenn die App über die Benachrichtigung geöffnet wurde. Nur dann kommt ihr Text in den Chat. */
+    val fromNotification = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Beim Öffnen über die Benachrichtigung: Text als Nachricht des Charakters in den Chat übernehmen. */
     fun takePending(): Pair<String?, String>? {

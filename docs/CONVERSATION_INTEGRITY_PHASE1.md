@@ -113,3 +113,21 @@ Empfehlung: P1–P6 zusammen, P7 erst, wenn „Antwort neu erzeugen“ gebaut wi
 Synthetischer Gerätefall für Phase 3 (Messen-Tab, nach Freigabe): Lena, Zug 1 „Schickst du mir das Rezept?“-Lage,
 Antwort mit 👍 markieren, dann fünf fremde Themen. Messgröße: Anteil Antworten mit ≥ 80 % Gleichheit zum Beispiel,
 vorher/nachher, 3 Seeds.
+
+## 7. Phase 2 – umgesetzt (Freigabe Patrick 10.12.2026, 21:10 UTC: „Freigeben wie empfohlen (P1–P6)“)
+
+| Nr | Umsetzung |
+|---|---|
+| P1 | `StyleRepository.hints` schreibt nur noch Merkmale (`traits`: eher kurz/mittellang/ausführlich, Emojis, Frage am Ende). `ChatRepository.deleteMessage`, `clearConversation` und `ScenarioStore` (Treffen löschen) leeren den Beispieltext; die Bewertung bleibt. |
+| P2 | `conversation/RepeatCheck`: Anteil gleicher Dreiwortfolgen ≥ 0,8 gegenüber den letzten 20 eigenen Antworten (normaler Chat) und den gelobten Texten, ab 8 Wörtern. In `ChatViewModel.send()` wird die Antwort dann einmal neu erzeugt (anderer Seed, Hinweis im Zugkontext). Nicht in Szenen, nicht nach Stopp. |
+| P3 | `conversation/ChatSeed`: Seed je Gespräch und Tag. Innerhalb eines Tages bleibt der Sampler gleich, die LiteRT-Fortsetzung funktioniert weiter. |
+| P4 | `MainActivity` übernimmt die Meldung nur nach Öffnen über die Benachrichtigung (`Proactive.fromNotification`), erst wenn der Chat geladen ist, mit Zeitstempel. Wer selbst schreibt, verwirft die alte Meldung. `prepareProactive` verwirft Texte, die eine der letzten Antworten wiederholen. |
+| P5 | `LiteRtLmEngine.generate`: Verlauf nur am eigenen Gespräch merken, fremdes Gespräch nie schließen. |
+| P6 | `conversation/TurnDiagnostics` (50 Züge, nur Arbeitsspeicher, keine Texte; Gesprächs-ID nur als Prüfsumme). Messen-Tab: „Diagnose teilen (JSON, ohne Chattexte)“. Felder: request_id, user_message_id, answer_id, previous_message_id, history_count, system_hash, turn_hash, seed, prompt_version, reused, attempts, similarity, raw_equals_shown, finish, ttft_ms, saved_answer_id, error. |
+
+Tests: `ConversationIntegrityAuditTest` umgedreht (prüft jetzt die Korrektur, inkl. Screenshot-Fall als Regressionstest),
+`TurnDiagnosticsTest`, `StyleTest` erweitert. Alle JVM-Tests grün (697). App-Teile (ViewModel, MainActivity, LiteRT) prüft
+nur der CI-Build. Keine Datenbankmigration.
+
+Offen für Phase 3 (Gerät): normaler Chat mit Lena, 👍 auf eine Antwort, danach fremde Themen; Diagnose teilen. Erwartung:
+keine wortgleiche Wiederholung, `attempts` meist 1, Fortsetzung („reused“) weiter überwiegend true.

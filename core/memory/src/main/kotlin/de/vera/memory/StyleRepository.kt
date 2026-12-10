@@ -55,9 +55,36 @@ class StyleRepository(private val db: SqlDb, private val clock: () -> Long = Sys
         if (has(Reason.TOO_LONG) && (counts[Reason.TOO_LONG] ?: 0) > (counts[Reason.TOO_SHORT] ?: 0)) out += "Deine Antworten waren oft zu lang. Fass dich kürzer."
         if (has(Reason.TOO_SHORT) && (counts[Reason.TOO_SHORT] ?: 0) > (counts[Reason.TOO_LONG] ?: 0)) out += "Deine Antworten waren oft zu knapp. Erzähl ruhig etwas mehr."
         if (has(Reason.TOO_MANY_QUESTIONS)) out += "Du hast zu viele Fragen gestellt. Erzähl mehr von dir und frag seltener."
+        // Conversation Integrity P1 (Befund K1, Lena-Fall 2026-12-10): früher stand hier die gelobte Antwort im Wortlaut, und
+        // das Modell schrieb sie in fremden Lagen 1:1 ab. Jetzt nur noch ihre Merkmale, nie der Text.
         recent.firstOrNull { it.first == Reason.GOOD && !it.second.isNullOrBlank() }?.second?.let {
-            out += "So eine Antwort mochte dein Gegenüber (nur als Beispiel für den Ton, nicht wiederholen): »${it.replace("\n", " ").take(300)}«"
+            out += "Antworten mit diesen Merkmalen mochte dein Gegenüber: ${traits(it)}."
         }
         return out
+    }
+
+    /** Gelobte Antworttexte der Figur (für die Doppelt-Prüfung nach einer Antwort, nie für den Prompt). */
+    fun likedExcerpts(characterId: CharacterId, limit: Int = 10): List<String> = db.query(
+        "SELECT excerpt FROM style_feedback WHERE character_id = ? AND rating > 0 AND excerpt IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT ?",
+        characterId.value, limit.toLong(),
+    ) { it.string(0)!! }
+
+    companion object {
+        private val EMOJI = Regex("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]")
+
+        /** Merkmale einer Antwort in Worten: Länge, Emojis, Frage am Ende. Enthält kein Wort aus der Antwort selbst. */
+        fun traits(text: String): String {
+            val words = text.split(Regex("\\s+")).count { w -> w.any { it.isLetter() } }
+            val length = when {
+                words <= 15 -> "eher kurz"
+                words <= 40 -> "mittellang"
+                else -> "ausführlich"
+            }
+            val emojis = EMOJI.findAll(text).count()
+            val emoji = when (emojis) { 0 -> "ohne Emoji"; 1 -> "mit einem Emoji"; else -> "mit ein paar Emojis" }
+            val plain = EMOJI.replace(text, "").replace("\uFE0F", "").trimEnd()
+            val question = if (plain.endsWith("?")) "endet mit einer Frage" else "ohne Frage am Ende"
+            return "$length, $emoji, $question"
+        }
     }
 }

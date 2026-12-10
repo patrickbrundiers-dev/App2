@@ -205,11 +205,14 @@ class LiteRtLmEngine(
             }
         } finally {
             running.remove(request.requestId)
+            // Conversation Integrity P5 (Befund K5): nur das eigene Gespräch anfassen. Hat inzwischen eine andere Anfrage
+            // (Messlauf, Tagebuch) ein neues Gespräch angelegt, darf dieser Verlauf nicht an deren Gespräch landen.
+            val own = active?.takeIf { it.conversation === conversation }
             if (completedCleanly) {
                 // Gespräch offen lassen: Die nächste Anfrage mit genau diesem Verlauf setzt es fort.
-                active?.transcript = request.history + ChatMessage(ChatRole.USER, request.userMessage) +
+                own?.transcript = request.history + ChatMessage(ChatRole.USER, request.userMessage) +
                     ChatMessage(ChatRole.VERA, answer.toString())
-            } else {
+            } else if (own != null) {
                 // Abgebrochene oder gekürzte Antworten weichen vom Zustand im Modell ab: Gespräch verwerfen.
                 closeActiveConversation()
             }

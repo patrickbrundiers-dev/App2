@@ -20,12 +20,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Conversation Integrity, Phase 1 (Audit, docs/CONVERSATION_INTEGRITY_PHASE1.md): hält den HEUTIGEN Stand fest, ohne
- * Produktivcode zu ändern. Synthetische Texte, keine echten Chats.
- *
- * Fall aus dem Auftrag: dieselbe Antwort der Figur steht an zwei verschiedenen Stellen. Diese Tests zeigen, welcher Weg
- * im Code eine alte Antwort wörtlich in eine spätere, fremde Anfrage bringt (Befund K1) und welche Wege es nicht tun.
- * Tests mit „heute“ im Namen beschreiben einen Befund; nach der Korrektur (Phase 2) werden sie umgedreht.
+ * Conversation Integrity (docs/CONVERSATION_INTEGRITY_PHASE1.md): Regressionstests zum Lena-Fall (dieselbe Antwort an
+ * zwei Stellen). Synthetische Texte, keine echten Chats. In Phase 1 hielten die Tests den Befund fest; seit Phase 2
+ * (P1–P3) prüfen sie die Korrektur.
  */
 class ConversationIntegrityAuditTest {
     private val lena = CharacterId("lena")
@@ -59,41 +56,41 @@ class ConversationIntegrityAuditTest {
             ),
         ).request
 
-    /** Befund K1: Ein 👍 legt die ganze Antwort wörtlich in JEDE spätere Anfrage dieser Figur, egal worum es gerade geht. */
-    @Test fun heute_gelobteAntwortStehtWoertlichInJederSpaeterenAnfrage() {
+    /** K1 behoben (P1): Nach einem 👍 stehen nur Merkmale im Prompt, nie der Wortlaut der Antwort. */
+    @Test fun gelobteAntwortStehtNichtMehrImPrompt() {
         val e = env()
         val conv = e.chat.currentConversation(lena)
         val answerId = e.chat.appendMessage(conv.conversationId, "ASSISTANT", likedAnswer)
         e.style.rate(lena, answerId, StyleRepository.Reason.GOOD, likedAnswer)
 
-        // Später, ganz andere Lage: kein Einkauf, kein Rezept.
         val other = "Ich sitze gerade im Zug nach Hamburg."
         val req = prompt(e.recall(lena, other).styleHints, listOf(ChatMessage(ChatRole.USER, "Guten Morgen")), other)
-        assertTrue(req.systemPrompt.contains(likedAnswer), "Die gelobte Antwort steht wörtlich im Systemprompt")
-        assertFalse(req.turnContext.orEmpty().contains(likedAnswer))
+        assertFalse(req.systemPrompt.contains("Einkaufswagen"), "Kein Wort der gelobten Antwort im Systemprompt")
+        assertFalse(req.turnContext.orEmpty().contains("Einkaufswagen"))
+        assertTrue(req.systemPrompt.contains("mittellang, ohne Emoji, endet mit einer Frage"), "Merkmale bleiben als Stilhinweis")
     }
 
-    /** Befund K1b: „Neues Gespräch“ leert den Verlauf, das Stilbeispiel bleibt und wirkt im neuen Gespräch weiter. */
-    @Test fun heute_stilbeispielUeberlebtNeuesGespraech() {
+    /** K1b behoben: „Neues Gespräch“ nimmt den Text des Beispiels mit. */
+    @Test fun stilbeispielVerfaelltMitNeuemGespraech() {
         val e = env()
         val conv = e.chat.currentConversation(lena)
         val answerId = e.chat.appendMessage(conv.conversationId, "ASSISTANT", likedAnswer)
         e.style.rate(lena, answerId, StyleRepository.Reason.GOOD, likedAnswer)
         e.chat.clearConversation(conv.conversationId)
 
-        assertTrue(e.chat.messages(conv.conversationId).isEmpty())
-        assertTrue(e.recall(lena, "Hallo").styleHints.any { it.contains(likedAnswer) })
+        assertTrue(e.style.likedExcerpts(lena).isEmpty())
+        assertTrue(e.recall(lena, "Hallo").styleHints.none { it.contains("Merkmalen") })
     }
 
-    /** Befund K1c: Das Beispiel bleibt auch, wenn die Antwort selbst gelöscht wurde. */
-    @Test fun heute_stilbeispielUeberlebtGeloeschteAntwort() {
+    /** K1c behoben: Das Beispiel verfällt mit der gelöschten Antwort. */
+    @Test fun stilbeispielVerfaelltMitGeloeschterAntwort() {
         val e = env()
         val conv = e.chat.currentConversation(lena)
         val answerId = e.chat.appendMessage(conv.conversationId, "ASSISTANT", likedAnswer)
         e.style.rate(lena, answerId, StyleRepository.Reason.GOOD, likedAnswer)
         e.chat.deleteMessage(answerId)
 
-        assertTrue(e.recall(lena, "Hallo").styleHints.any { it.contains(likedAnswer) })
+        assertTrue(e.style.likedExcerpts(lena).isEmpty())
     }
 
     /** Test C (Charaktertrennung) für diesen Weg: Lenas Beispiel kommt nie zu Mara. */
@@ -103,13 +100,31 @@ class ConversationIntegrityAuditTest {
         val answerId = e.chat.appendMessage(conv.conversationId, "ASSISTANT", likedAnswer)
         e.style.rate(lena, answerId, StyleRepository.Reason.GOOD, likedAnswer)
 
-        assertTrue(e.recall(mara, "Hallo").styleHints.none { it.contains(likedAnswer) })
+        assertTrue(e.recall(mara, "Hallo").styleHints.isEmpty())
+        assertTrue(e.style.likedExcerpts(mara).isEmpty())
     }
 
-    /** Befund K2: Der Chat nutzt immer denselben Startwert. Gleiche Eingabe ergibt auf dem Gerät dieselbe Antwort. */
-    @Test fun heute_chatStartwertIstFest() {
-        assertEquals(0, SamplingParams.CHAT_DEFAULT.seed)
-        assertEquals(SamplingParams.CHAT_DEFAULT.seed, prompt(emptyList(), emptyList(), "a").sampling.seed)
+    /** K2 behoben (P3): Startwert je Gespräch und Tag, stabil innerhalb eines Tages (Fortsetzung bleibt möglich). */
+    @Test fun chatStartwertHaengtAnGespraechUndTag() {
+        val day = java.time.LocalDate.of(2026, 12, 10)
+        assertEquals(ChatSeed.of("c1", day), ChatSeed.of("c1", day))
+        assertTrue(ChatSeed.of("c1", day) != ChatSeed.of("c2", day))
+        assertTrue(ChatSeed.of("c1", day) != ChatSeed.of("c1", day.plusDays(1)))
+        assertTrue(ChatSeed.of("c1", day) >= 0 && ChatSeed.retry(ChatSeed.of("c1", day)) >= 0)
+        assertTrue(ChatSeed.retry(5) != 5)
+    }
+
+    /** K3 behoben (P2): Der Screenshot-Fall als Regressionstest. Eine abgeschriebene Antwort wird erkannt, eine passende nicht. */
+    @Test fun screenshotFall_wiederholteAntwortWirdErkannt() {
+        val earlier = listOf("Schickst du mir das Rezept nachher?", likedAnswer)
+        // Wörtlich wiederholt, auch mit kleiner Änderung.
+        assertTrue(RepeatCheck.isRepeat(likedAnswer, earlier))
+        assertTrue(RepeatCheck.isRepeat(likedAnswer.replace("Tag", "Freitag"), earlier))
+        // Passende neue Antwort auf „Ja, ich schicke es dir.“
+        assertFalse(RepeatCheck.isRepeat("Super, danke dir! Dann probiere ich es am Wochenende gleich aus.", earlier))
+        // Kurze Floskeln dürfen sich wiederholen.
+        assertFalse(RepeatCheck.isRepeat("Super, danke dir!", listOf("Super, danke dir!")))
+        assertEquals(0.0, RepeatCheck.similarity(likedAnswer, emptyList()))
     }
 
     /** Schritte 2, 3 und 9 aus dem Auftrag: eindeutige Nachrichten-ID, genau ein Eintrag, Reihenfolge nach Einfügen. */
