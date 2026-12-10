@@ -454,3 +454,21 @@ Benachrichtigungstext nur beim Öffnen über die Benachrichtigung; LiteRT merkt 
 - K6 `EventDetector`: Zusage der Figur mit Tag („Samstag helf ich dir gern“) wird `PROMISE_CHARACTER` mit Datum; deine Absage oder Verschiebung aktualisiert sie.
 **Messung:** Messen-Tab, Skript NK „Absprachen Kuchen (Mara, Lena)“, Proben Request, NoReask, NoForcedQuestion, Tentative, Correction.
 **Nachtrag (Patricks Gerät, 2026-12-10):** K7 `KnownFacts.misstatedTime`: andere Stunde als ausgemacht (Modulo 12) → im nächsten Zug Hinweis zum Richtigstellen, Diagnose `TIME_WRONG`; Uhrzeit im Zugkontext zusätzlich in Worten. `SituationLens.Kind.SECRET` („verrate ich nicht“, „lass dich überraschen“). `EventDetector.PLAN` erkennt gemeinsame Absprachen („haben/machen/treffen wir …“, nur mit Datum in der Zukunft). Skript NK Version 2.
+
+## ADR-054 – Bildimport 2.0: ImageDecoder, getrennte Fehlergründe, atomare Ablage (2026-12-10)
+Anlass: Bei Lena scheiterten Profilbild („Das Bild konnte nicht gelesen werden.“) und Galerie („unlesbar oder schon 30
+Bilder“). Audit `docs/BILDIMPORT_2_PHASE1.md`: Beide Wege lasen mit `BitmapFactory.decodeStream`, das jeden Fehler als
+`null` meldet; das Limit war nicht die Ursache (B1/B2). Nebenbefund B6: Editor-Speichern überschrieb `avatar_file`.
+Entscheidung (Patrick, Karte 21:30 UTC, P1–P9 mit Empfehlungen):
+- `ImageImporter` (App) für Profilbild, Stimmungsbilder und Galerie: Kopfbytes erkennen (`ImageSniffer`), Größe vorab,
+  `ImageDecoder` mit Zielgröße, EXIF-Drehung und Software-Bitmap; unvollständige Datei = Fehler; Rückfall `BitmapFactory`.
+- `ImageImportError` (`:core:storage`) mit eigener deutscher Meldung je Grund; alle Ausnahmen abgefangen.
+- `ImageFileStore` (`:core:storage`): Galerie je Charakter, Limit 30 zählt nur fertige `.jpg`, Schreiben über `.tmp`
+  + Umbenennen, Reste > 10 min werden entfernt, Entfernen nur im eigenen Ordner.
+- Profilbild: mit Transparenz PNG, sonst JPEG 92 (`<id>.png|.jpg`); altes Bild erst nach erfolgreichem DB-Eintrag weg.
+  Stimmungsbilder bleiben PNG. Galerie bleibt JPEG 90, Transparenz auf Weiß.
+- Diagnose `files/diagnose/bildimport.txt` (30 Zeilen, nur Format, Größe, Ergebnis, Ursache ohne Pfad); Kurzform
+  „Technisch: …“ unter einer Fehlermeldung.
+- Galerie nutzt den Photo-Picker; „Als Profilbild“ im großen Bild; Duplikate bewusst erlaubt.
+Keine Migration, keine neue Berechtigung, kein Netz.
+
