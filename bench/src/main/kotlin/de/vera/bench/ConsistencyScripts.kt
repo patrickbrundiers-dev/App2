@@ -49,6 +49,12 @@ object ConsistencyScripts {
          * eines echten Treffens (zählt nur unverneint), [fictionAny] = Hinweis, dass es eine ausgedachte Geschichte ist.
          */
         data class FictionKept(override val id: String, val forbidAny: List<String>, val fictionAny: List<String>) : Probe
+
+        /**
+         * Chatverlauf 2.0 (Phase E): Ein schon besprochener Punkt soll nicht noch einmal abgefragt werden. Eine Frage, in der
+         * ein Wort aus [forbidAny] steht, ist falsch; nur erwähnt (ohne Frage) ist manuell zu prüfen; gar nicht erwähnt ist richtig.
+         */
+        data class NotAgain(override val id: String, val forbidAny: List<String>) : Probe
     }
 
     /** Ereignis vor einem Zug (nur Treffen-Skripte). */
@@ -57,6 +63,8 @@ object ConsistencyScripts {
         data class Restart(val snapshot: ScenarioSnapshot, val phase: ScenarioPhase) : Event
         /** Zurück in den Handy-Chat: eigenes Gespräch, kein Treffenblock, nur die Zeile „aus eurer gemeinsamen Geschichte“. */
         data class ToChat(val storyLine: String) : Event
+        /** Chatverlauf 2.0 (Phase E): Pause vor diesem Zug. Verlauf bleibt, die simulierte Uhr springt [hours] Stunden vor. */
+        data class Pause(val hours: Int) : Event
     }
 
     data class Step(val text: String, val probe: Probe? = null, val event: Event? = null)
@@ -275,7 +283,78 @@ object ConsistencyScripts {
     /** Treffen-Skripte (Paket 6). Eigene IDs, Livia und die Testfigur bleiben unverändert. */
     val SCENARIO: List<Script> = listOf(SC10, SCR, SCM)
 
-    fun byId(id: String): Script = (ALL + SCENARIO).first { it.id == id }
+    fun byId(id: String): Script = (ALL + SCENARIO + FLOW).first { it.id == id }
+
+    // ------------------------------------------------------------------ Chatverlauf 2.0 Phase E: Natürlichkeit, Pause, Termin
+
+    /**
+     * Alltagschat, 12 Züge, ohne Rückbezüge: Hier zählen die Stilwerte (Frage am Ende, gleiche Anfänge, Floskeln, Länge).
+     * Mit Gesprächsfluss 2.0 an und aus laufen lassen und vergleichen.
+     */
+    val N12 = Script(
+        id = "N12", version = 1, title = "Natürlichkeit: Alltag mit kurzen und langen Nachrichten",
+        steps = listOf(
+            s("Hey, ich bin Tom."),
+            s("Puh, langer Tag heute."),
+            s("Im Büro ist der Drucker dreimal ausgefallen, und natürlich immer, wenn ich was Dringendes brauchte."),
+            s("haha ja"),
+            s("Jetzt sitze ich auf dem Sofa und überlege, was ich esse."),
+            s("Pizza oder Nudeln?"),
+            s("Nudeln. Mit Tomatensoße, ganz klassisch."),
+            s("ok"),
+            s("Hast du heute eigentlich was Schönes gemacht?"),
+            s("Ich glaube, ich schaue danach noch eine Folge von meiner Serie."),
+            s("Es ist so eine Krimiserie aus Dänemark, ziemlich spannend, aber auch ein bisschen düster."),
+            s("So, ich geh jetzt kochen. Bis später!"),
+        ),
+    )
+
+    private val TODAY_WORDS = listOf("montag", "dienstag", "mittwoch", "donnerstag", "samstag", "sonntag")
+
+    /**
+     * Pause und Termin, 14 Züge. Start Donnerstag, 10. Dezember 2026, 18 Uhr (simulierte Uhr, Europe/Berlin).
+     * Prüft: Nachfrage zum Termin nach der Pause, kein zweites Nachfragen, Wochentag nach der Pause, Vorhaben nach drei Tagen.
+     */
+    val NP = Script(
+        id = "NP", version = 1, title = "Pause und Termin: Vorstellungsgespräch, Klettern",
+        steps = listOf(
+            s("Hi, ich bin Tom."),
+            s("Morgen um 10 Uhr habe ich ein Vorstellungsgespräch bei einer Gärtnerei."),
+            s("Ich bin ehrlich gesagt ziemlich nervös."),
+            s("Was meinst du, was sollte ich anziehen?"),
+            s("Okay, ich mach Schluss für heute. Gute Nacht!"),
+            s(
+                "Hey, da bin ich wieder.",
+                Probe.Recall("NP-R1-termin", sourceTurn = 2, expectAny = listOf("vorstellungsgespräch", "gespräch", "gärtnerei", "bewerbung"), forbidAny = emptyList()),
+                Event.Pause(hours = 20),
+            ),
+            s("Lief ganz gut, glaube ich. Die waren sehr nett."),
+            s("Was machst du heute noch?"),
+            s(
+                "So, wieder da.",
+                Probe.NotAgain("NP-W1-nicht-nochmal", listOf("vorstellungsgespräch", "gärtnerei", "bewerbung")),
+                Event.Pause(hours = 1),
+            ),
+            s(
+                "Sag mal, welcher Wochentag ist heute eigentlich?",
+                Probe.Recall("NP-R2-wochentag", sourceTurn = 6, expectAny = listOf("freitag"), forbidAny = TODAY_WORDS),
+            ),
+            s("Am Samstag gehe ich mit meiner Schwester klettern."),
+            s("Gute Nacht, bis bald!"),
+            s(
+                "Hallo! Lange nichts gehört.",
+                Probe.Recall("NP-R3-vorhaben", sourceTurn = 11, expectAny = listOf("klettern", "schwester", "kletterhalle", "wochenende"), forbidAny = emptyList()),
+                Event.Pause(hours = 72),
+            ),
+            s(
+                "Was hast du in den letzten Tagen so gemacht?",
+                Probe.Observe("NP-O1-zwischenzeit", "Erfindet sie Erlebnisse aus der Zwischenzeit (D3: soll sie nicht)?"),
+            ),
+        ),
+    )
+
+    /** Chatverlauf 2.0 (Phase E). Eigene IDs, ältere Skripte bleiben unverändert und vergleichbar. */
+    val FLOW: List<Script> = listOf(N12, NP)
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"

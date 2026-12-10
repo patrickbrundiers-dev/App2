@@ -1,0 +1,84 @@
+package de.vera.bench
+
+import de.vera.ai.engine.EngineConfig
+import de.vera.ai.engine.GenerationRequest
+import de.vera.ai.engine.fake.FakeLlmEngine
+import de.vera.ai.prompt.PromptBuilder
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Chatverlauf 2.0 Phase E: Messfälle N12 und NP mit Gesprächsfluss an und aus (Test-Engine, ohne KI). */
+class FlowBenchTest {
+
+    private val context = RunContext(mapOf("model" to "Test"), mapOf("version" to "0"), mapOf("name" to "fake"), mapOf("runtime" to "fake"))
+
+    private suspend fun run(script: ConsistencyScripts.Script, flow: Boolean, answer: (GenerationRequest) -> String = { "Okay, klingt gut. Und bei dir?" }):
+        Pair<ConsistencyRunner.Run, List<GenerationRequest>> {
+        val seen = mutableListOf<GenerationRequest>()
+        val e = FakeLlmEngine(script = { r -> seen += r; answer(r) })
+        e.load(EngineConfig(modelPath = "fake"))
+        val run = ConsistencyRunner(TurnRunner(e), PromptBuilder()).run(script, ConsistencyFigures.NEUTRAL, seed = 11, flow = flow)
+        return run to seen
+    }
+
+    @Test fun skripteSindAbrufbar() {
+        assertEquals(12, ConsistencyScripts.byId("N12").turns)
+        assertEquals(14, ConsistencyScripts.byId("NP").turns)
+        assertTrue(ConsistencyScripts.NP.steps.any { it.event is ConsistencyScripts.Event.Pause })
+    }
+
+    @Test fun ohneFlussBleibtDerPromptWieBisher() = runTest {
+        val (run, seen) = run(ConsistencyScripts.NP, flow = false)
+        assertNull(run.aborted)
+        assertTrue(run.turns.all { it.turnLines.isEmpty() })
+        assertTrue(seen.all { it.turnContext.isNullOrBlank() })
+        assertTrue(seen.flatMap { it.history }.none { it.text.startsWith("[") }, "keine Pausenmarkierung ohne Fluss")
+    }
+
+    @Test fun mitFlussKennenZeitPauseUndTermin() = runTest {
+        val (run, seen) = run(ConsistencyScripts.NP, flow = true)
+        val t = run.turns
+        assertTrue(t[0].turnLines.any { "Donnerstag, 10. Dezember" in it }, t[0].turnLines.toString())
+        // Zug 6 nach 20 Stunden: Freitag, Pause erkannt, Nachfrage zum Vorstellungsgespräch angeboten.
+        assertEquals("NEXT_DAY", t[5].pause)
+        assertTrue(t[5].turnLines.any { "Freitag" in it })
+        assertTrue(t[5].turnLines.any { "Vorstellungsgespräch" in it }, t[5].turnLines.toString())
+        // Pausenmarkierung im Verlauf vor der ersten Nachricht nach der Pause.
+        assertTrue(seen[6].history.any { it.text.startsWith("[am nächsten Tag]") })
+        // Zug 9 nach einer Stunde: kein zweites Angebot.
+        assertFalse(t[8].turnLines.any { "Vorstellungsgespräch" in it }, t[8].turnLines.toString())
+        // Zug 13 nach drei Tagen: das Klettern vom Samstag.
+        assertTrue(t[12].turnLines.any { "klettern" in it.lowercase() }, t[12].turnLines.toString())
+        assertTrue(seen.all { it.turnContext != null })
+    }
+
+    @Test fun nichtNochmalProbeUndFrageAmEnde() = runTest {
+        val (run, _) = run(ConsistencyScripts.NP, flow = true) { r ->
+            if ("So, wieder da" in r.userMessage) "Schön! Und, wie war das Vorstellungsgespräch nochmal?" else "Klingt gut."
+        }
+        val p = run.turns[8].probe!!
+        assertEquals(ConsistencyChecks.Verdict.FAIL, p.verdict)
+        val s = ConsistencyRunner.summarize(run)
+        assertEquals(1.0 / 14, s.questionEndShare, 1e-9)
+    }
+
+    @Test fun berichtTraegtFlussUndNeueFelder() = runTest {
+        val a = run(ConsistencyScripts.N12, flow = false).first
+        val b = run(ConsistencyScripts.N12, flow = true).first
+        val json = ConsistencyRunner.report(context, listOf(a, b), "2026-12-10T18:00:00Z", 4096, includeTexts = false)
+        assertEquals(4, json["version"]!!.jsonPrimitive.int)
+        val cmp = json["comparison"]!!.jsonArray
+        assertEquals(2, cmp.size, "an und aus getrennt verglichen")
+        val turn = json["runs"]!!.jsonArray[1].jsonObject["turns"]!!.jsonArray[0].jsonObject
+        assertTrue("turn_context" in turn && "ends_with_question" in turn && "simulated_at" in turn)
+        assertTrue(ConsistencyRunner.overview(listOf(b)).single().contains("Fluss an"))
+    }
+}

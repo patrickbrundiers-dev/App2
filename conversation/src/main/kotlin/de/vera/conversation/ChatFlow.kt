@@ -44,8 +44,11 @@ object ChatFlow {
 
     private const val DAY = 86_400_000L
 
-    fun before(states: ConversationStateStore, events: ChatEventStore, i: Input): Before {
-        val prev = states.get(i.conversationId)?.toState() ?: DialogueStateTracker.State()
+    fun before(states: ConversationStateStore, events: ChatEventStore, i: Input): Before = before(FlowStore.of(states, events), i)
+
+    /** Wie oben, mit beliebigem Speicher (Datenbank oder [FlowStore.Memory] für den Messen-Tab). */
+    fun before(store: FlowStore, i: Input): Before {
+        val prev = store.state(i.conversationId) ?: DialogueStateTracker.State()
         val lastAt = maxOf(prev.lastUserAt, prev.lastCharacterAt).takeIf { it > 0 } ?: i.lastMessageAt
         val frame = TimeLens.frame(i.now, lastAt, i.zone)
         val turn = DialogueStateTracker.onUser(prev, i.text, i.now)
@@ -54,6 +57,7 @@ object ChatFlow {
         var candidates = emptyList<String>()
         val eventLines = mutableListOf<String>()
         if (i.eventsAllowed) {
+            val events = store
             events.expire(i.characterId, i.now)
             val open = events.open(i.characterId)
             // 1. Was deine Nachricht mit offenen Punkten macht.
@@ -96,19 +100,22 @@ object ChatFlow {
                 }
             }
         }
-        states.put(i.conversationId, turn.state.toRecord())
+        store.putState(i.conversationId, turn.state)
         val lines = ResumeComposer.lines(frame, prev, turn.intent) +
             DialogueStateTracker.promptLines(turn, prev, i.text, candidates) + eventLines
         return Before(lines, turn.intent, frame.pause, offered, notes)
     }
 
     /** Nach der fertigen, gespeicherten Antwort: offene Frage der Figur und ihre Zusagen merken. */
-    fun after(states: ConversationStateStore, events: ChatEventStore, i: Input, answerId: String, answer: String, at: Long) {
-        val prev = states.get(i.conversationId)?.toState() ?: DialogueStateTracker.State()
-        states.put(i.conversationId, DialogueStateTracker.onCharacter(prev, answer, at).toRecord())
+    fun after(states: ConversationStateStore, events: ChatEventStore, i: Input, answerId: String, answer: String, at: Long) =
+        after(FlowStore.of(states, events), i, answerId, answer, at)
+
+    fun after(store: FlowStore, i: Input, answerId: String, answer: String, at: Long) {
+        val prev = store.state(i.conversationId) ?: DialogueStateTracker.State()
+        store.putState(i.conversationId, DialogueStateTracker.onCharacter(prev, answer, at))
         if (!i.eventsAllowed) return
         EventDetector.fromCharacter(answer, at, i.zone).forEach { f ->
-            events.insert(event(i.copy(messageId = answerId), "$answerId:${f.type.name}", f, ChatEventStore.Origin.CHARACTER_STATED, 0.7))
+            store.insert(event(i.copy(messageId = answerId), "$answerId:${f.type.name}", f, ChatEventStore.Origin.CHARACTER_STATED, 0.7))
         }
     }
 

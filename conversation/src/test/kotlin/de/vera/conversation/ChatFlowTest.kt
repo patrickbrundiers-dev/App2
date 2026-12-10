@@ -151,4 +151,33 @@ class ChatFlowTest {
         assertNull(ChatFlow.notificationPick(events, lena, at(12, 21), at(13, 18), lastUserAt = at(10, 20), zone = zone), "nur einmal")
         assertNull(user("Bin wieder da", at(11, 19)).offeredEventId, "im Chat nicht gleich noch einmal")
     }
+
+    @Test fun invertedWordOrderPlanIsNoted() {
+        // Gefunden mit dem Messfall NP (Phase E): „Am Samstag gehe ich …“ wurde vorher nicht als Vorhaben erkannt.
+        val f = EventDetector.fromUser("Am Samstag gehe ich mit meiner Schwester klettern.", at(11, 15), zone)
+        assertEquals(ChatEventStore.Type.PLAN, f.single().type)
+        assertEquals(ChatEventStore.Type.PLAN, EventDetector.fromUser("Morgen fahren wir an die Ostsee.", at(11, 15), zone).single().type)
+    }
+
+    @Test fun memoryStoreBehavesLikeDatabase() {
+        // Gleiche Folge mit Datenbank und mit FlowStore.Memory (Messen-Tab): gleiche Zeilen, gleiche Notizen.
+        val mem = FlowStore.Memory()
+        val db = FlowStore.of(states, events)
+        val script = listOf(
+            "Morgen um 10 Uhr habe ich einen Zahnarzttermin." to at(10, 18),
+            "Gute Nacht!" to at(10, 18, 5),
+            "Hey, da bin ich wieder." to at(11, 14),
+            "Was machst du heute noch?" to at(11, 14, 5),
+        )
+        script.forEachIndexed { k, (text, t) ->
+            val i = ChatFlow.Input(lena, conv, "s$k", text, t, null, true, false, zone)
+            val a = ChatFlow.before(db, i)
+            val b = ChatFlow.before(mem, i)
+            assertEquals(a.lines, b.lines)
+            assertEquals(a.notes, b.notes)
+            ChatFlow.after(db, i, "a$k", "Okay.", t + 60_000)
+            ChatFlow.after(mem, i, "a$k", "Okay.", t + 60_000)
+        }
+        assertEquals(events.list(lena).map { it.status }.sorted(), mem.all.map { it.status }.sorted())
+    }
 }

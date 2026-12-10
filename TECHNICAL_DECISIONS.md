@@ -382,6 +382,7 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - „Offene Punkte“ auf der Profilseite, zugeklappt, mit „Erledigt“ und „Löschen“ (D2). `AbsencePolicy` lädt nicht mehr dazu ein, aus der Zwischenzeit zu erzählen (D3). Keine Modell-Zusammenfassung alter Verläufe (D4).
   - Marktvergleich M2: Die vorbereitete Benachrichtigung greift einen fälligen offenen Punkt auf (`ChatFlow.notificationPick`), frühestens 6 h nach der letzten Nachricht, höchstens 1 pro Tag, danach gilt er als erledigt. Sonst wie bisher.
   - Messen: Die Chatblase zeigt „fortgesetzt“ oder „neu eingelesen“, der Messen-Tab die Quote seit App-Start (`GenerationStats.conversationReused`).
+  - Phase E: `ChatFlow` arbeitet über die Schnittstelle `FlowStore` (Datenbank im Chat, `FlowStore.Memory` im Messen-Tab, gleiche Regeln, per Test abgeglichen). Der Konsistenz-Bench (`ConsistencyRunner`, Bericht v4) spielt Skripte mit simulierter Uhr (`Event.Pause`) und Gesprächsfluss an/aus; neue Skripte N12 (Natürlichkeit) und NP (Pause und Termin), Probe `NotAgain`.
 - **Bewusst nicht (noch):** Versprechen des Nutzers bleiben in `relationship_threads` (Beziehungslogik unverändert); die Zusammenführung mit `chat_events` folgt nach dem Gerätetest. LiteRT-LM liest den Zugkontext weiter am Systemprompt; ob er wie bei llama.cpp vor die letzte Nachricht wandert, entscheidet die Messung der Fortsetzungsquote.
 - **Folgen:** Mehr Zeilen im Zugkontext (Ziel ≤ 120 Token), dafür stabiler Systemprompt. Neue Gerätetests in `docs/CHATVERLAUF_2_GERAETETEST.md`.
 

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chatverlauf 2.0, Messfälle (Phase E)
+- Messen-Tab, Karte „Konsistenz“: zwei neue Messfälle, „Natürlichkeit“ (12 Züge Alltag) und „Pause & Termin“ (14 Züge mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Mit dem Schalter „Gesprächsfluss aus / an / Vergleich“ läuft derselbe Fall ohne und mit den neuen Bausteinen, damit Vorher und Nachher vergleichbar sind.
+- Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.
+- Gefunden mit dem neuen Messfall: Vorhaben in umgestellter Wortfolge („Am Samstag gehe ich klettern“) wurden nicht notiert. Behoben.
+
 ### 2026-12-10 – WP3 Beziehung und Szenen, Schritt 1
 - Die Figur bekommt nur noch eine Angabe zu ihrer Stimmung statt zwei. Vorher konnte im Hintergrund gleichzeitig „gut gelaunt“ und „gekränkt“ stehen. Jetzt gehen Gefühle mit Anlass vor, die Tagesstimmung bleibt im Hintergrund.
 - Neue Tests: 100 Nachrichten über 10 Tage je Figur, ohne Modell. Geprüft wird: Die Beziehung fällt nicht zurück, wird nicht ohne deine Zustimmung zur Partnerschaft, Streit heilt in Schritten, der Stand übersteht einen Neustart, andere Figuren bleiben unberührt.
