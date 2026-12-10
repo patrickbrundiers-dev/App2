@@ -244,3 +244,19 @@ class FigureGenderPromptTest {
         assertEquals(female, norm(male))
     }
 }
+
+/** Szenario 1.0 Paket 6: Kürzungsdiagnose je Teil. */
+class PromptPartsTest {
+    @Test fun partsAddUpAndShowTheMeetupBlock() {
+        val input = PromptInput(
+            "r", PromptBuilder.VERA_DEFAULT, ConversationKind.ROLEPLAY, history = List(4) { de.vera.core.model.ChatMessage(de.vera.core.model.ChatRole.USER, "Hallo $it") },
+            userMessage = "Hi", scenarioLines = listOf("Ihr spielt gerade ein erfundenes gemeinsames Erlebnis."), turnLines = listOf("Zuglinie"),
+        )
+        val b = PromptBuilder().build(input)
+        assertEquals(listOf("identitaet", "regeln", "treffen", "modus", "geschuetzt", "zug", "verlauf", "nachricht"), b.parts.keys.toList())
+        assertTrue(b.parts.getValue("treffen") > 0)
+        assertTrue(b.parts.getValue("verlauf") > 0)
+        val chat = PromptBuilder().build(input.copy(kind = ConversationKind.COMPANION))
+        assertEquals(0, chat.parts.getValue("treffen"))
+    }
+}

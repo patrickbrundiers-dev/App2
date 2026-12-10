@@ -85,6 +85,10 @@ class AppContainer(context: Context) {
     /** Zuletzt erfolgreich verwendete Ladekonfiguration (für Neuladen mit anderer Kontextgröße, Test G). */
     @Volatile var lastLoadConfig: de.vera.ai.engine.EngineConfig? = null
 
+    /** Kürzungsdiagnose (Szenario 1.0 Paket 6): Teile des letzten Chat-Prompts, Anzeige im Messen-Tab. Nur Zahlen. */
+    data class PromptParts(val parts: Map<String, Int>, val dropped: Int, val window: Int)
+    val lastPromptParts = kotlinx.coroutines.flow.MutableStateFlow<PromptParts?>(null)
+
     /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
     @Volatile var lastLoadInfo: Map<String, String> = emptyMap()
 

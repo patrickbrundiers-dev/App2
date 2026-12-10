@@ -228,7 +228,7 @@ private fun VeraRoot(container: AppContainer) {
                 Dest.Voice -> de.vera.app.voice.VoiceSettingsScreen(container, onBack = { nav.back() })
                 Dest.Notify -> de.vera.app.notify.ProactiveSettingsScreen(container, onBack = { nav.back() })
                 Dest.Models -> WithBack({ nav.back() }) { ModelsScreen(modelsVm) }
-                Dest.Measure -> WithBack({ nav.back() }) { ResourcesScreen(resourcesVm) }
+                Dest.Measure -> WithBack({ nav.back() }) { ResourcesScreen(resourcesVm, container) }
                 Dest.Privacy -> WithBack({ nav.back() }) { PrivacyScreen(container) }
             }
         }

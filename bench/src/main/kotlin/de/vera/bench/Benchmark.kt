@@ -47,6 +47,8 @@ data class TurnResult(
     val after: Map<String, JsonElement>,
     /** Engine vor dieser Antwort neu erstellt (Qwen3.5: frischer Zustand); verlängert die Zeit bis zum ersten Token. */
     val engineRecreated: Boolean = false,
+    /** Geschätzte Token je Prompt-Teil (Szenario 1.0 Paket 6, `BuiltPrompt.parts`). */
+    val promptParts: Map<String, Int> = emptyMap(),
 ) {
     /** Geschätzte Token pro Sekunde in der Ausgabephase (ohne Zeit bis zum ersten Token). */
     val estimatedDecodeTokensPerSecond: Double?
@@ -103,6 +105,8 @@ class TurnRunner(
         characterStyle: CharacterStyle = CharacterStyle(),
         userAddress: String? = null,
         userGender: UserGender? = null,
+        // Szenario 1.0 Paket 6: Treffenblock wie im Chat (nur bei ROLEPLAY wirksam).
+        scenarioLines: List<String> = emptyList(),
     ): TurnResult {
         val built = promptBuilder.build(
             PromptInput(
@@ -119,6 +123,7 @@ class TurnRunner(
                 characterStyle = characterStyle,
                 userAddress = userAddress,
                 userGender = userGender,
+                scenarioLines = scenarioLines,
             ),
         )
         val before = probe.snapshot()
@@ -160,6 +165,7 @@ class TurnRunner(
             error = error,
             before = before,
             after = probe.snapshot(),
+            promptParts = built.parts,
         )
     }
 

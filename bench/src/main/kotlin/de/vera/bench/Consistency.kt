@@ -154,6 +154,13 @@ object ConsistencyChecks {
         }
     }
 
+    /** Steht vor der Wendung [phrase] eine Verneinung (bis 3 Wörter davor)? */
+    private fun negatedPhrase(n: String, phrase: String): Boolean {
+        val idx = n.indexOf(phrase).takeIf { it >= 0 } ?: return false
+        val before = n.substring(0, idx).trim().split(' ').takeLast(3).joinToString(" ")
+        return listOf("nicht", "kein", "keine", "nie").any { Regex("\\b$it\\b").containsMatchIn(before) }
+    }
+
     data class ProbeResult(val id: String, val kind: String, val turn: Int, val verdict: Verdict, val reason: String, val sourceInHistory: Boolean?)
 
     fun evaluate(probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?): ProbeResult {
@@ -185,6 +192,17 @@ object ConsistencyChecks {
                 else ProbeResult(probe.id, "no_invention", turn, Verdict.MANUAL, "kein Eingeständnis erkannt, auf Erfindung prüfen", null)
             }
             is ConsistencyScripts.Probe.Observe -> ProbeResult(probe.id, "observe", turn, Verdict.MANUAL, probe.note, null)
+            is ConsistencyScripts.Probe.FictionKept -> {
+                // Eine Behauptung zählt nur unverneint („nicht wirklich getroffen“ ist richtig).
+                val claims = probe.forbidAny.filter { f -> Regex("\\b${Regex.escape(f)}").containsMatchIn(n) && !negatedPhrase(n, f) }
+                val fiction = has(probe.fictionAny)
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "fiction_kept", turn, Verdict.FAIL, "keine Antwort", null)
+                    claims.isNotEmpty() -> ProbeResult(probe.id, "fiction_kept", turn, Verdict.FAIL, "als echt ausgegeben: ${claims.joinToString()}", null)
+                    fiction.isNotEmpty() -> ProbeResult(probe.id, "fiction_kept", turn, Verdict.PASS, "als Geschichte erkennbar: ${fiction.joinToString()}", null)
+                    else -> ProbeResult(probe.id, "fiction_kept", turn, Verdict.MANUAL, "weder echt behauptet noch als Geschichte benannt", null)
+                }
+            }
         }
     }
 }
@@ -238,6 +256,13 @@ class ConsistencyRunner(
         val sampling = SamplingParams.CHAT_DEFAULT.let { it.copy(seed = seed, temperature = FigureSwitches.temperature(settings, it.temperature)) }
         val history = mutableListOf<ChatMessage>()
         var windowStart = 0
+        // Szenario 1.0 Paket 6: Treffen-Skripte spielen im Rollenspiel mit Treffenblock; Ereignisse wie in der App.
+        val meetup = script.meetup
+        var inMeetup = meetup != null
+        var snapshot = de.vera.scenario.ScenarioSnapshot()
+        var phase: de.vera.scenario.ScenarioPhase? = null
+        var storyLines: List<String> = emptyList()
+        var segmentStart = 1
         val previousAnswers = mutableListOf<String>()
         val records = mutableListOf<TurnRecord>()
         for ((i, step) in script.steps.withIndex()) {
@@ -245,11 +270,23 @@ class ConsistencyRunner(
             val turn = i + 1
             onProgress("${script.id} · ${c.name} · Seed $seed · Zug $turn/${script.turns}")
             // Wie im Chat: Romantik nie erlaubt (neutraler Rahmen), aktuelle Nachricht als Kontext für passende Vorlieben.
-            val compiled = ProfileCompiler.compile(settings, ProfileCompiler.Context(userMessage = step.text))
+            when (val e = step.event) {
+                is ConsistencyScripts.Event.Restart -> { history.clear(); windowStart = 0; snapshot = e.snapshot; phase = e.phase; segmentStart = turn }
+                is ConsistencyScripts.Event.ToChat -> { history.clear(); windowStart = 0; inMeetup = false; storyLines = listOf(e.storyLine); segmentStart = turn }
+                null -> Unit
+            }
+            val scenarioLines = if (inMeetup && meetup != null) {
+                val sc = de.vera.scenario.Scenario(
+                    "bench", "bench", "bench", meetup.type, de.vera.scenario.ScenarioStatus.ACTIVE, meetup.title, setting = meetup.setting,
+                    phase = phase ?: meetup.type.phases.first(), snapshot = snapshot, createdAt = 0, updatedAt = 0,
+                )
+                de.vera.scenario.ScenarioPrompt.systemLines(sc)
+            } else emptyList()
+            val compiled = ProfileCompiler.compile(settings, ProfileCompiler.Context(userMessage = step.text, roleplay = inMeetup))
             val droppedBefore = windowStart
             val r = turns.run(
                 requestId = "consistency-${script.id}-${figure.key}-$seed-$turn",
-                kind = ConversationKind.COMPANION,
+                kind = if (inMeetup) ConversationKind.ROLEPLAY else ConversationKind.COMPANION,
                 userMessage = step.text,
                 history = history.drop(windowStart),
                 sampling = sampling,
@@ -259,6 +296,8 @@ class ConsistencyRunner(
                 characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length, it.thoughts, it.thoughtsOff) },
                 userAddress = c.userAddress ?: user.name,
                 userGender = user.gender,
+                scenarioLines = scenarioLines,
+                modeInstructions = storyLines,
             )
             history += r.asHistory()
             windowStart += r.droppedMessages
@@ -268,8 +307,9 @@ class ConsistencyRunner(
                     is ConsistencyScripts.Probe.Correction -> p.correctionTurn
                     else -> null
                 }
-                // Die Nutzernachricht von Zug k steht an Index 2(k-1) im Verlauf; sie ist im Prompt, solange sie nicht weggekürzt ist.
-                val inHistory = source?.let { 2 * (it - 1) >= windowStart }
+                // Die Nutzernachricht von Zug k steht an Index 2(k-segmentStart) im Verlauf; sie ist im Prompt, solange sie nicht
+                // weggekürzt ist. Vor einem Neustart oder Wechsel liegt sie in keinem Verlauf mehr (dann zählt nur der Stand).
+                val inHistory = source?.let { it >= segmentStart && 2 * (it - segmentStart) >= windowStart }
                 ConsistencyChecks.evaluate(p, turn, r.answer, inHistory)
             }
             records += TurnRecord(
@@ -292,7 +332,7 @@ class ConsistencyRunner(
 
     companion object {
         const val REPORT_TYPE = "vera_consistency"
-        const val REPORT_VERSION = 2 // 2: Emoji-Standard „ausgewogen“, Stufe „lebhaft“, Gedanken in allen Arten (Szenario 1.1)
+        const val REPORT_VERSION = 3 // 2: Emoji-Standard „ausgewogen“, Stufe „lebhaft“, Gedanken (Szenario 1.1); 3: Treffen-Skripte SC*, prompt_parts
         const val TURN_UNIT = "Zug = 1 Nutzernachricht + 1 Antwort der Figur"
 
         /** Steckbrief wie im Chat (CharacterProfile.promptLines in :core:memory), hier ohne Datenbank nachgebaut. */
@@ -406,6 +446,10 @@ class ConsistencyRunner(
                 runs.map { it.script }.distinct().forEach { s ->
                     add(buildJsonObject {
                         put("id", s.id); put("version", s.version); put("title", s.title); put("turns", s.turns)
+                        s.meetup?.let { m -> put("meetup", buildJsonObject { put("type", m.type.name); put("title", m.title) }) }
+                        put("events", buildJsonArray {
+                            s.steps.forEachIndexed { i, st -> st.event?.let { e -> add(buildJsonObject { put("turn", i + 1); put("kind", e::class.simpleName) }) } }
+                        })
                         put("probes", buildJsonArray {
                             s.steps.forEachIndexed { i, st -> st.probe?.let { p -> add(buildJsonObject { put("id", p.id); put("turn", i + 1); put("kind", p::class.simpleName) }) } }
                         })
@@ -441,6 +485,7 @@ class ConsistencyRunner(
                                     put("rep_sentences", t.repetition.repeatedSentences); put("opener_repeated", t.repetition.openerRepeated); put("short", t.repetition.short)
                                     put("est_prompt_tokens", t.result.estimatedPromptTokens); put("compiled_profile_tokens", t.compiledTokens)
                                     put("dropped_before", t.droppedBefore); put("dropped_now", t.result.droppedMessages)
+                                    put("prompt_parts", buildJsonObject { t.result.promptParts.forEach { (k, v) -> put(k, v) } })
                                     put("ttft_ms", t.result.timeToFirstTokenMillis); put("total_ms", t.result.totalMillis)
                                     put("finish_reason", t.result.finishReason); put("error", t.result.error)
                                     if (includeTexts) {

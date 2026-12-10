@@ -1143,6 +1143,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         },
                     ),
                 )
+                container.lastPromptParts.value = AppContainer.PromptParts(built.parts, windowStart + built.droppedMessages, window)
                 _state.update { it.copy(intimacyMode = consent.mode) }
                 windowStart += built.droppedMessages
                 _state.update { it.copy(droppedFromContext = windowStart) }
@@ -1294,7 +1295,70 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             if (consent.envelope != null) stopScene()
             meetupScenario = null
             load(characterId, result)
-            _state.update { it.copy(notice = de.vera.scenario.ScenarioPrompt.FICTION_NOTICE + " Schreib einfach los.") }
+            _state.update { it.copy(notice = de.vera.scenario.ScenarioPrompt.FICTION_NOTICE) }
+            // Paket 6: Die Figur eröffnet die Szene (Ankunft, Begrüßung). Ohne Modell beginnt das Treffen mit deiner Nachricht.
+            meetupScenario?.let { generateMeetupOpening(it) }
+        }
+    }
+
+    /**
+     * Einstieg ins Treffen (Paket 6): zwei, drei Sätze der Figur zu Ankunft und Begrüßung, mit Treffenblock und Profil.
+     * Wie der Chat-Einstieg abbrechbar (Schreiben bricht ab) und nur, solange das Treffen noch leer ist. Keine Nähe.
+     */
+    private fun generateMeetupOpening(m: de.vera.scenario.Scenario) {
+        if (!engineReady()) return
+        val st = _state.value
+        val characterId = st.characterId ?: return
+        val conv = st.conversationId ?: return
+        if (st.messages.isNotEmpty() || conv != m.conversationId) return
+        val record = container.characters.list.value.firstOrNull { it.id == characterId }
+        val msgId = de.vera.character.Opening.MESSAGE_PREFIX + UUID.randomUUID()
+        openingJob?.cancel()
+        openingJob = viewModelScope.launch {
+            val requestId = "meetup-opening-" + UUID.randomUUID()
+            openingRequestId = requestId
+            _state.update { it.copy(messages = it.messages + UiMessage(msgId, ChatRole.VERA, "", streaming = true)) }
+            val text = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(60_000L) {
+                    val figure = database.use { it.characterSettings.get(characterId) }
+                    val compiled = de.vera.character.ProfileCompiler.compile(
+                        figure, de.vera.character.ProfileCompiler.Context(roleplay = true, romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false),
+                    )
+                    val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                    val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+                        PromptInput(
+                            requestId = requestId,
+                            character = brief(record),
+                            kind = ConversationKind.ROLEPLAY,
+                            userAddress = record?.userAddress ?: container.userSelf.state.value.name,
+                            userGender = container.userSelf.state.value.gender,
+                            history = emptyList(),
+                            userMessage = MEETUP_OPENING_INSTRUCTION,
+                            characterLines = compiled.lines,
+                            characterStyle = compiled.style.toPromptStyle(),
+                            scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(m, de.vera.scenario.ScenarioGuards.blocksNearness(m)),
+                        ),
+                    )
+                    val out = StringBuilder()
+                    container.activeEngine.generate(built.request).collect { e ->
+                        when (e) {
+                            is GenerationEvent.Token -> { out.append(e.text); updateMessage(msgId) { it.copy(text = ModelMarkers.parse(out.toString()).text) } }
+                            is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                            is GenerationEvent.Truncate -> out.setLength(e.keepChars.coerceAtMost(out.length))
+                            else -> Unit
+                        }
+                    }
+                    de.vera.ai.parser.ThoughtGuard.clean(HumanStyle.polish(ModelMarkers.parse(out.toString()).text), allowThoughts = true).trim().takeIf { it.length >= 2 }
+                }
+            }.getOrNull()
+            if (text == null) runCatching { container.activeEngine.cancel(requestId) }
+            openingRequestId = null
+            val saved = text != null && meetupScenario?.id == m.id &&
+                runCatching { database.use { h -> h.chat.appendOpeningMessage(conv, msgId, text).also { ok -> if (ok) h.scenarios.touch(m.id, msgId) } } }.getOrDefault(false)
+            _state.update { s2 ->
+                if (saved && s2.conversationId == conv) s2.copy(messages = s2.messages.map { if (it.id == msgId) it.copy(text = text!!, streaming = false) else it })
+                else s2.copy(messages = s2.messages.filter { it.id != msgId })
+            }
         }
     }
 
@@ -1674,6 +1738,9 @@ private const val MEETUP_SNAPSHOT_EVERY = 8
 private const val MEETUP_SNAPSHOT_MIN = 4
 /** Ab so vielen Nachrichten zählt ein beendetes Treffen als „gemeinsame Geschichte“ in der Beziehung. */
 private const val MEETUP_MIN_FOR_STORY = 6
+private const val MEETUP_OPENING_INSTRUCTION =
+    "(Regieanweisung, nicht Teil der Szene: Eröffne das erfundene Treffen mit zwei oder drei kurzen Sätzen. Ankunft und Begrüßung, " +
+        "höchstens ein kleines Detail der Umgebung. Beschreibe nicht, was dein Gegenüber tut, sagt oder fühlt, und stell höchstens eine Frage.)"
 private const val MEETUP_SUMMARY_INSTRUCTION =
     "Fasse eure erfundene gemeinsame Szene in zwei kurzen Sätzen zusammen: wo ihr wart und was Schönes oder Wichtiges passiert ist. " +
         "Nur was wirklich in der Szene vorkam, nichts erfinden, keine Körperbeschreibungen, keine Gedanken, keine Markierungen."
