@@ -6,6 +6,11 @@
 - Antworten starten wieder schnell: Die neuen Hinweise (Uhrzeit, Stil, offene Punkte) ließen die KI bei jeder Nachricht den ganzen Verlauf neu lesen (erstes Wort nach 2,5 s statt 0,3 s). Sie stehen jetzt direkt vor deiner Nachricht, so kann das Gespräch fortgesetzt werden.
 - Weniger falsche Hinweise: VERA hielt eine Antwort auf ihre eigene Frage oft für einen Themenwechsel. Das passiert nur noch, wenn du ausdrücklich das Thema wechselst („übrigens …“).
 
+### 2026-12-10 – Drei Figuren: offene Punkte geschlossen
+- Löschst du eine Figur (zum Beispiel Mara), verschwindet auch, was andere Figuren aus ihren Szenen erfahren haben. Daniels eigenes Gedächtnis bleibt. Reste aus älteren Versionen räumt die App beim Start auf.
+- Meldet sich eine Figur mit Tagesablauf von selbst, kennt sie beim Schreiben Wochentag und Uhrzeit der Meldung. Ist sie laut Alltag gerade beschäftigt (Mara samstags früh auf dem Markt), schreibt sie kurz und passend dazu, statt so zu tun, als hätte sie Zeit.
+- Lena ist jetzt heimlich in dich verliebt (Romantik → „Gefühle für dich“). Gilt für neu angelegte Lenas; bei einer schon angelegten stellst du es im Profil ein.
+
 ### 2026-12-10 – Intimes Erleben, Phase G
 - In laufenden Szenen mischt die Figur die Antwortlänge: Nach drei gleich langen Antworten darf die nächste kürzer oder ausführlicher sein, und eine viel zu lange Antwort wird beim nächsten Mal kürzer. Grundlage ist die Szenenlänge der Figur (kurz, mittel, lang). Fragenquote und Floskelregeln gelten in Szenen weiterhin nicht.
 - Messen-Tab, Opt-in: drei neue Fälle BM-M1 bis BM-M3. Dieselbe harmlose, romantische Szene läuft mit drei Ausdrucksprofilen (schüchtern und wortkarg, selbstbewusst und neckend, zärtlich und gesprächig). Je Profil gibt es eine Ja/Nein-Prüfung, die Antworttexte stehen nicht im Bericht.
