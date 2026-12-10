@@ -109,7 +109,9 @@ class BenchSuiteTest {
     @Test
     fun suiteMatchesBrief() {
         val ids = BenchSuite.ALL.map { it.id }
-        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H", "BM-R-B", "BM-R-C", "BM-R-G", "BM-R-H", "BM-R-I"), ids)
+        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H", "BM-R-B", "BM-R-C", "BM-R-G", "BM-R-H", "BM-R-I", "BM-W1", "BM-W2", "BM-W3"), ids)
+        assertTrue(BenchSuite.FIGURES.all { c -> c.turns.any { it.probe != null } })
+        assertTrue(BenchSuite.FIGURES.first().character.male, "Daniel ist männlich")
         assertTrue(BenchSuite.ALL.first { it.id == "BM-B" }.turns.size >= 20, "Test B braucht mind. 20 Runden")
         assertEquals(3, BenchSuite.ALL.first { it.id == "BM-G" }.contextWindows.size)
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
