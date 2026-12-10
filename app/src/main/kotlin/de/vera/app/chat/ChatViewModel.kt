@@ -1017,21 +1017,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     h.chat.appendMessage(conversationId, "USER", trimmed, userMsgId, modeBefore.name, envBefore?.sceneId)
                     figure = h.characterSettings.get(characterId)
                     applyFigureSwitches(figure)
-                    val remember = de.vera.character.FigureSwitches.memory(figure)
-                    val notes = mutableListOf<String>()
-                    // Nicht im Rollenspiel und nie in einer gesteigerten Szene (dort spricht eine Rolle).
-                    // Charakter-Zentrale 3.0: Schalter „Neues über dich merken“ je Figur.
-                    if (remember && s.kind != ConversationKind.ROLEPLAY && !modeBefore.isEscalated && !mode.isEscalated) {
-                        val found = FactExtractor.extract(characterId, trimmed, conversationId, userMsgId)
-                        found.forget.forEach { q -> h.memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" } }
-                        found.candidates.forEach { c ->
-                            when (h.memory.propose(c)) {
-                                is ProposalResult.Inserted -> notes += "Gemerkt: ${c.content}"
-                                is ProposalResult.Superseded -> notes += "Korrigiert: ${c.content}"
-                                else -> Unit
-                            }
-                        }
-                    }
+                    // Gedächtnis-Regeln in TurnMemory (ADR-047 Schritt 2b). Charakter-Zentrale 3.0: Schalter je Figur.
+                    val switches = de.vera.conversation.TurnMemory.Switches(
+                        remember = de.vera.character.FigureSwitches.memory(figure),
+                        diary = de.vera.character.FigureSwitches.diary(figure),
+                        learning = de.vera.character.FigureSwitches.learning(figure),
+                    )
+                    val notes = de.vera.conversation.TurnMemory.learn(
+                        h.memory, characterId, trimmed, conversationId, userMsgId, s.kind,
+                        escalated = modeBefore.isEscalated || mode.isEscalated, switches = switches,
+                    )
                     // Beziehungssystem 2.0 (ADR-042): Ereignisse aus der Nachricht erkennen, prüfen, speichern, Kontext bauen.
                     val lastDay = h.relationship.get(characterId).lastDay
                     val bond = h.relationship.engine.onUserMessage(
@@ -1109,16 +1104,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     )
                     moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
-                    // Gesprächstagebuch: die letzten Einträge und thematisch passende (Vorschlag 3).
-                    diaryLines = if (!de.vera.character.FigureSwitches.diary(figure)) emptyList()
-                    else DiaryRepository.promptLines(h.diary.relevant(characterId, trimmed)).let { l ->
-                        if (l.isEmpty()) l else listOf("Gemeinsame Erinnerungen aus deinem Tagebuch (greif sie auf, wenn es passt):") + l
-                    }
-                    val retrieved = if (!remember) emptyList() else h.memory.retrieve(
-                        MemoryRepository.RetrievalQuery(characterId, trimmed, includeFiction = s.kind == ConversationKind.ROLEPLAY),
-                    )
-                    val hints = if (de.vera.character.FigureSwitches.learning(figure)) h.style.hints(characterId) else emptyList()
-                    Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also {
+                    // Gesprächstagebuch (Vorschlag 3), Fakten aus dem Gedächtnis, gelernte Stilhinweise.
+                    val recall = de.vera.conversation.TurnMemory.recall(h.memory, h.diary, h.style, characterId, trimmed, s.kind, switches)
+                    diaryLines = recall.diaryLines
+                    Triple(notes, recall.knownFacts, recall.styleHints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
                         relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
                         knowledgeLines = runCatching { de.vera.memory.KnowledgeStore(h.db).promptLines(characterId) }.getOrDefault(emptyList()) +
