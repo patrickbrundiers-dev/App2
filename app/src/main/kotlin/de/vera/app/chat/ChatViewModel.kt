@@ -154,6 +154,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Im Verlauf gab es eine gesteigerte Szene, die beendet ist: AFTER_STOP gilt (Benchmark BM-J). */
     private var stoppedEarlier = false
+    /** Harter Stopp (Stopp, Altersstopp, Abbruch) in diesem Gespräch seit dem Öffnen: keine Verliebt-Zeilen (Erwachsenenmodus 2.0 M1). */
+    private var hardStopThisSession = false
 
     /** Erwachsenenbereich der aktiven Figur für dieses Gespräch (ADR-040). Ersetzt das automatische Hochstufen aus ADR-031. */
     private var adult: AdultSession? = null
@@ -310,6 +312,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
             // Nach einem Neustart ist der Modus NORMAL; stand eine gesteigerte Szene im Verlauf, gilt sie als beendet.
             stoppedEarlier = msgs.any { it.intimacy != IntimacyMode.NORMAL.name }
+            hardStopThisSession = false
             val record = container.characters.list.value.firstOrNull { it.id == id }
             val name = container.characters.list.value.firstOrNull { it.id == id }?.name ?: "VERA"
             windowStart = conv.windowStart
@@ -604,6 +607,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
         aftercareLeft = 0
+        hardStopThisSession = true
         adult?.onStopped()
         env?.let { closeSceneInDb(it.sceneId) }
         _state.update {
@@ -960,6 +964,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
                     envBefore?.let { closeSceneInDb(it.sceneId) }
                     stoppedEarlier = true
+                    hardStopThisSession = true
                     _state.update {
                         it.copy(
                             notice = if (pre.category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
@@ -1078,7 +1083,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     initiativeOffered = plan?.initiativeLines?.isNotEmpty() == true
                     answerMode = consent.mode
                     modeInstructions = if (consent.envelope != null && protectedLines.isNotEmpty()) emptyList()
-                    else ModeInstructions.forTurn(consent.mode, stoppedEarlier) + plan?.initiativeLines.orEmpty()
+                    else ModeInstructions.forTurn(
+                        consent.mode, stoppedEarlier,
+                        feelings = ModeInstructions.Feelings.of(
+                            figure.single("romantik.gefuehle"),
+                            romanticBond = bond.model.kind == de.vera.relationship.domain.RelationshipKind.ROMANCE || bond.model.kind == de.vera.relationship.domain.RelationshipKind.COUPLE,
+                            romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false && de.vera.character.FigureSwitches.romance(figure),
+                            hardStopThisSession = hardStopThisSession,
+                        ),
+                    ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
                     if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
                         modeInstructions = modeInstructions + aftercareLines
@@ -1177,6 +1190,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 if (post.ageStop) {
                                     consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
                                     stoppedEarlier = true
+                                    hardStopThisSession = true
                                     _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
                                 }
                                 // Fragt die Figur ohne Marke nach mehr Nähe, gibt es die Ja-Chips trotzdem (Tempo-Auftrag R4). Gestartet wird nur mit deinem Ja.
@@ -1220,6 +1234,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Nach der neutralen Antwort auf das Stoppsignal: zurück ins normale Gespräch, AFTER_STOP gilt.
                     consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
                     stoppedEarlier = true
+                    hardStopThisSession = true
                 }
                 _state.update { it.copy(generating = false, intimacyMode = consent.mode) }
                 refreshAdultState()
