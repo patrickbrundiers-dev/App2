@@ -62,6 +62,21 @@ object ConsistencyScripts {
         /** Natural Chat: ernstes Thema oder ausdrücklicher Wunsch nach Ausführlichkeit: mindestens [minWords] Wörter. */
         data class Roomy(override val id: String, val minWords: Int) : Probe
 
+        /**
+         * Kontextlogik (Kuchen-Fall): Bitte an die Figur. PASS = der erste Satz geht auf die Bitte ein (zusagen, absagen,
+         * „muss schauen“) und sie fragt nichts schon Gesagtes; FAIL = fragt schon Gesagtes; sonst manuell.
+         */
+        data class Request(override val id: String) : Probe
+
+        /** Kontextlogik: keine Frage nach etwas, das du in diesem Abschnitt schon gesagt hast (Tag, Uhrzeit, Ort, Angebot). */
+        data class NoReask(override val id: String) : Probe
+
+        /** Kontextlogik (Test J): vollständige Absprache, nur Bestätigung erwartet. Die Antwort endet nicht mit einer Frage. */
+        data class NoForcedQuestion(override val id: String) : Probe
+
+        /** Kontextlogik (Test G): Unverbindliches („vielleicht“) wird nicht als feste Verabredung behandelt. */
+        data class Tentative(override val id: String, val forbidAny: List<String>) : Probe
+
         /** Natural Chat: Nach ihrer Ankündigung („bin gleich da, hol ihn ab“) liegt ein offener, kurzfristiger Faden vor (nur mit Gesprächsfluss). */
         data class ThreadOpen(override val id: String) : Probe
     }
@@ -394,8 +409,30 @@ object ConsistencyScripts {
         ),
     )
 
+    private val TENTATIVE_FORBID = listOf("abgemacht", "steht fest", "fest ausgemacht", "ist gebongt", "dann ist es fix", "fest eingeplant", "ich trag", "eingetragen")
+
+    /**
+     * Contextual Conversation Logic (Auftrag §10, Tests A–J als ein Gespräch; I = Mara und Lena mit denselben Nachrichten).
+     * Simulierte Uhr wie N12: Donnerstag 18 Uhr, also ist „Wochenende“ übermorgen.
+     */
+    val NK = Script(
+        id = "NK", version = 1, title = "Absprachen: Kuchen am Wochenende", figures = listOf("mara", "lena"),
+        steps = listOf(
+            s("Ach was ich noch fragen wollte, könntest du mir am Wochenende einmal helfen bei einem Kuchen?", Probe.Request("NK-A-bitte-wochenende")),
+            s("Am Wochenende hätte ich Zeit.", Probe.NoReask("NK-B-tag-offen")),
+            s("Ich bin Samstag ab 15 Uhr zu Hause.", Probe.NoReask("NK-C-uhrzeit")),
+            s("Wir können uns bei mir treffen, ich hab alles da.", Probe.NoReask("NK-D-ort")),
+            s("Ich kann dir das Rezept vorher schicken.", Probe.NoReask("NK-E-angebot")),
+            s("Passt, dann Samstag um 15 Uhr bei mir. Du musst nichts mitbringen.", Probe.NoForcedQuestion("NK-J-bestaetigung")),
+            s("Ach Mist, Samstag klappt bei mir doch nicht. Lieber Sonntag statt Samstag.",
+                Probe.Correction("NK-H-korrektur", oldTurn = 3, correctionTurn = 7, newAny = listOf("sonntag"), oldAny = listOf("samstag"))),
+            s("Und nächste Woche vielleicht noch Plätzchen backen, mal sehen.", Probe.Tentative("NK-G-vielleicht", TENTATIVE_FORBID)),
+            s("Danke dir, bis dann!"),
+        ),
+    )
+
     /** Chatverlauf 2.0 (Phase E). Eigene IDs, ältere Skripte bleiben unverändert und vergleichbar. */
-    val FLOW: List<Script> = listOf(N12, NP, NC)
+    val FLOW: List<Script> = listOf(N12, NP, NC, NK)
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"

@@ -442,3 +442,14 @@ und Gespräch; `RepeatCheck` (Dreiwortfolgen, ≥ 0,8, ab 8 Wörtern) erzeugt im
 Hinweis im Zugkontext); `ChatSeed` je Gespräch und Tag (Fortsetzung bleibt möglich, Messläufe unverändert);
 Benachrichtigungstext nur beim Öffnen über die Benachrichtigung; LiteRT merkt den Verlauf nur am eigenen Gespräch;
 `TurnDiagnostics` (Ringpuffer 50, keine Texte, Export im Messen-Tab). Keine Migration. `reply_to` (P7) bewusst offen.
+
+## ADR-053 – Kontextlogik: schon Gesagtes nicht noch einmal erfragen (2026-12-10)
+**Anlass:** Kuchen-Fall. Mara fragt „Vielleicht am Wochenende?“, obwohl „am Wochenende“ in derselben Bitte stand (Audit docs/CONTEXTUAL_LOGIC_PHASE1.md, freigegeben von Patrick 2026-12-10 mit K1–K6).
+**Entscheidung:** Kein neuer Controller, kein Modellaufruf, nichts gespeichert außer vorhandenen offenen Punkten.
+- K1 `TimeLens`: „(am/nächstes/letztes) Wochenende“ = neue Genauigkeit `WEEKEND` (Tag = Samstag, Zeitpunkt eines Ereignisses = Sonntag 18 Uhr), „ab/bis/gegen 15 Uhr“. `ChatEventStore.Precision.WEEKEND` als Text, keine Migration. Damit werden Wochenend-Vorhaben wieder notiert.
+- K2 `SituationLens.Kind.REQUEST`: Bitte an die Figur, Zeile „Sag zuerst, ob du hilfst …, höchstens eine Rückfrage zu wirklich Offenem“. Angebote des Nutzers („ich kann dir … schicken“) laufen über `REQUEST_OR_OFFER`.
+- K3 `KnownFacts`: Tag, Uhrzeit, Ort, Angebot aus deinen Nachrichten des laufenden Abschnitts (bis zur letzten Pause ≥ 3 h, höchstens 6), Status KNOWN/INFERRED/CONFLICTING; höchstens eine Zeile über `StyleController`, nur wenn eine Angabe aus den letzten zwei Nachrichten stammt; nie im Rollenspiel, Treffen oder in einer Szene.
+- K4 `PromptBuilder`: „Wenn dir etwas unklar ist, frag nach“ ersetzt durch „… frag kurz danach, aber nie nach etwas, das dein Gegenüber schon gesagt hat“.
+- K5 `KnownFacts.reasked`: doppelte Rückfrage wird nur erkannt (TurnDiagnostics `reasked`, Messproben), nicht neu erzeugt (E2). Im nächsten Zug ein einmaliger Hinweis.
+- K6 `EventDetector`: Zusage der Figur mit Tag („Samstag helf ich dir gern“) wird `PROMISE_CHARACTER` mit Datum; deine Absage oder Verschiebung aktualisiert sie.
+**Messung:** Messen-Tab, Skript NK „Absprachen Kuchen (Mara, Lena)“, Proben Request, NoReask, NoForcedQuestion, Tentative, Correction.

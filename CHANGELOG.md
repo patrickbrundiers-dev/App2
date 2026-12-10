@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Nicht mehr nach schon Gesagtem fragen (ADR-053)
+- Bittest du die Figur um etwas („Könntest du mir am Wochenende beim Kuchen helfen?“), geht sie zuerst auf die Bitte ein und fragt höchstens nach dem, was wirklich noch offen ist, zum Beispiel Samstag oder Sonntag.
+- Was du im laufenden Gespräch schon gesagt hast (Tag, Uhrzeit, Ort, ein Angebot), bekommt die Figur als kurzen Hinweis. Unverbindliches („vielleicht“) behandelt sie nicht als feste Verabredung, und bei „lieber Sonntag statt Samstag“ gilt der Sonntag.
+- „Am Wochenende“ und „ab 15 Uhr“ werden jetzt als Zeitangaben erkannt. Pläne fürs Wochenende landen dadurch wieder bei den offenen Punkten.
+- Sagt die Figur dir für einen Tag Hilfe zu, merkt sie sich das als offenen Punkt.
+- Messen-Tab: neuer Messfall „Absprachen Kuchen (Mara, Lena)“.
+
 ### 2026-12-10 – Keine wiederholten Antworten mehr (ADR-052)
 - Ein 👍 bringt der Figur jetzt nur noch bei, *wie* dir eine Antwort gefallen hat (Länge, Emojis, Frage am Ende). Der Text selbst steht nicht mehr in jeder Anfrage, so kann die Figur ihn nicht mehr wortgleich an einer unpassenden Stelle wiederholen (Lena-Fall).
 - Löschst du eine Antwort oder startest ein neues Gespräch, verfällt auch ihr Text als Stilbeispiel.

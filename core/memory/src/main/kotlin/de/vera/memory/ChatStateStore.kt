@@ -70,7 +70,8 @@ class ChatEventStore(private val db: SqlDb, private val clock: () -> Long = Syst
     }
     enum class Origin { USER_STATED, CHARACTER_STATED, FICTION, INFERRED }
     enum class Status { OPEN, DONE, SUPERSEDED, DISCARDED }
-    enum class Precision { EXACT, DAY, WEEK, VAGUE, NONE }
+    /** WEEKEND (Kontextlogik K1): occursAt = Samstag, der Tag bleibt offen. Als Text gespeichert, keine Migration. */
+    enum class Precision { EXACT, DAY, WEEK, VAGUE, NONE, WEEKEND }
 
     data class Event(
         val id: String,
