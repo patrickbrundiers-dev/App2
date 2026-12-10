@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – „Ausblenden“ in intimen Szenen
+- Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
+
 ### 2026-12-10 – Chat-Ablauf absichern, Schritt 1 (ADR-047)
 - Intern: Die Prüfungen vor und nach der Antwort liegen jetzt in einem eigenen, getesteten Baustein. Für dich ändert sich nichts am Verhalten.
 - Benachrichtigungen („sie meldet sich“) klingen jetzt nach dem Profil der Figur (Persönlichkeit und Stil), wie im Chat.
