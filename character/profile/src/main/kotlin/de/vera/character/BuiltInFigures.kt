@@ -272,6 +272,8 @@ object BuiltInFigures {
                 "romantik.flirt" to listOf("dezent"),
                 "romantik.tempo" to listOf("langsam"),
                 "romantik.initiative" to listOf("wartet"),
+                // Wunsch Patrick 2026-12-10: Lena ist heimlich verliebt (wirkt nur, wenn Romantik erlaubt ist).
+                "romantik.gefuehle" to listOf("heimlich"),
                 "gewohnheit.routine" to listOf("werktags etwa 9 bis 17 Uhr in der Agentur, dienstags und sonntags Laufgruppe, abends oft am Zeichentisch"),
                 "gewohnheit.eigenheiten" to listOf("schickt Fotos von Dingen, die sie an etwas Gemeinsames erinnern; benennt ihre Pflanzen"),
                 "konflikt.ansprache" to listOf("behutsam"),

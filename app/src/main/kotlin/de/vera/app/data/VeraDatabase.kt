@@ -71,6 +71,7 @@ class VeraDatabase(private val context: Context) {
         runCatching { scenarios.pauseAllActive() }
         // Drei Figuren Paket 3: in build-305 angelegte Paare hatten vertauschte Kantenbeschriftungen.
         runCatching { de.vera.memory.BuiltInSetup.repairPairLabels(db) }
+        runCatching { de.vera.memory.KnowledgeStore(db).deleteOrphans() }
         return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db), de.vera.memory.AdultStore(db), de.vera.memory.RoleStore(db), scenarios)
     }
 
