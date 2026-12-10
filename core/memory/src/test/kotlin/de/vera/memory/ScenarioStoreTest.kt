@@ -66,6 +66,18 @@ class ScenarioStoreTest {
         assertTrue(e.chat.chatSummaries().none { it.conversationId == s.conversationId })
     }
 
+    @Test fun snapshotInputNeverContainsNearnessMessages() {
+        val e = setup()
+        val s = e.store.create(a, ScenarioType.CAFE, "Café")
+        e.chat.appendMessage(s.conversationId, "USER", "Ich bestelle einen Tee.", "m1", "NORMAL", null)
+        e.chat.appendMessage(s.conversationId, "ASSISTANT", "Ich nehme Kakao.", "m2", "NORMAL", null)
+        e.chat.appendMessage(s.conversationId, "USER", "(Szene)", "m3", "ROMANTIC", "sc1")
+        e.chat.appendMessage(s.conversationId, "ASSISTANT", "(Szene)", "m4", "NORMAL", "sc1")
+        e.chat.appendMessage(s.conversationId, "ASSISTANT", " ", "m5", "NORMAL", null)
+        assertEquals(listOf("m1", "m2"), e.store.snapshotMessages(s.id).map { it.messageId })
+        assertTrue(e.store.snapshotMessages("fehlt").isEmpty())
+    }
+
     @Test fun meetupConversationCanBeOpenedButIsNeverTheMainChat() {
         val e = setup()
         val main = e.chat.currentConversation(a)

@@ -90,6 +90,15 @@ class ScenarioStore(
 
     // ------------------------------------------------------------------ Fortsetzungszustand
 
+    /**
+     * Eingabe für Stand und Rückblick (Paket 5): nur Nachrichten ohne Nähe-Stufe und ohne Nähe-Szene, also nie Inhalte
+     * aus einer 18+-Szene, die im Treffen lief. Leere Texte fallen weg.
+     */
+    fun snapshotMessages(id: String): List<StoredMessage> {
+        val s = get(id) ?: return emptyList()
+        return chat.messages(s.conversationId).filter { it.intimacy == "NORMAL" && it.adultSceneId == null && it.text.isNotBlank() }
+    }
+
     /** Neuer Stand aus dem [de.vera.scenario.SnapshotParser]. Wird verworfen, wenn ein Guard anschlägt. */
     fun saveSnapshot(id: String, snapshot: ScenarioSnapshot, lastMessageId: String?): Boolean = db.transaction {
         val s = get(id) ?: return@transaction false
