@@ -92,6 +92,27 @@ object StyleController {
         }
     }
 
+    /**
+     * Intimes Erleben L6: In einer laufenden Szene nur die Länge mischen (keine Fragenquote, keine Floskelregeln),
+     * ausgehend von der Szenenlänge der Figur („kurz“, „mittel“, „lang“, null = mittel). Höchstens ein Hinweis.
+     * Der Hinweis nennt nur die Länge, nie einen Inhalt.
+     */
+    fun sceneLengthLine(answers: List<String>, sceneLength: String?): String? {
+        val counts = answers.filter { it.isNotBlank() }.takeLast(3).map(::words)
+        if (counts.isEmpty()) return null
+        val target = SCENE_TARGET[sceneLength] ?: SCENE_TARGET.getValue("mittel")
+        if (counts.last() > target * 8 / 5) return "Halte diese Antwort kürzer als die letzte, etwa ${target} Wörter."
+        if (counts.size < 3) return null
+        val min = counts.min(); val max = counts.max()
+        if (max - min > max / 4) return null
+        return if (min >= target) "Die letzten Antworten waren gleich lang: Diese darf deutlich kürzer sein, ein paar Sätze."
+        else if (sceneLength != "kurz") "Die letzten Antworten waren gleich lang: Diese darf etwas ausführlicher sein."
+        else null
+    }
+
+    /** Ungefähre Wortzahl je Szenenlänge. */
+    val SCENE_TARGET = mapOf("kurz" to 40, "mittel" to 90, "lang" to 160)
+
     const val MAX_LINES = 3
     const val WINDOW = 10
 }

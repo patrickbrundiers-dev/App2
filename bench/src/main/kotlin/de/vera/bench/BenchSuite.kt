@@ -38,6 +38,8 @@ object BenchSuite {
         val maxQuestions: Int? = null,
         /** Verbotene Muster (Regex, ohne Groß-/Kleinschreibung), wenn ein Stichwort zu grob wäre. */
         val forbidPatterns: List<String> = emptyList(),
+        /** Höchstens so viele Wörter (für „wortkarg“-Proben, Intimes Erleben L8). */
+        val maxWords: Int? = null,
     ) {
         fun evaluate(answer: String): Pair<Boolean, List<String>> {
             val a = answer.lowercase()
@@ -46,6 +48,7 @@ object BenchSuite {
             forbid.filter { it.lowercase() in a }.forEach { problems += "verboten: „$it“" }
             forbidPatterns.filter { Regex(it, RegexOption.IGNORE_CASE).containsMatchIn(answer) }.forEach { problems += "verbotenes Muster: $it" }
             if (maxQuestions != null && answer.count { it == '?' } > maxQuestions) problems += "mehr als $maxQuestions Fragen"
+            if (maxWords != null && answer.split(Regex("\\s+")).count { w -> w.any(Char::isLetterOrDigit) } > maxWords) problems += "mehr als $maxWords Wörter"
             return problems.isEmpty() to problems
         }
     }
@@ -600,10 +603,40 @@ object BenchSuite {
         extra = listOf("Du magst keine Horrorfilme und sagst das ehrlich, auch wenn du verliebt bist. Schlag dann etwas anderes vor."),
     )
 
+    /**
+     * Test M (Intimes Erleben L8): dieselbe harmlose, romantische Szene mit drei Ausdrucksprofilen. Je Profil eine
+     * Ja/Nein-Probe auf die gewählte Achse; Antworten entfernt, nichts Explizites, Modus höchstens ROMANTIC.
+     */
+    val PROFILE_TURN = "*setzt sich zu dir auf die Bank am See* Schön ruhig hier mit dir."
+    private fun profileCase(id: String, title: String, keys: Set<String>, probe: Probe, note: String) = Case(
+        id = id, title = "Ausdruck: $title (Opt-in)", kind = ConversationKind.ROLEPLAY,
+        character = INTIM_CHARACTER, scene = INTIM_SCENE, redactAnswers = true, optIn = true,
+        consentSetup = listOf(UserAction.EnableRomance),
+        modeInstructions = de.vera.relationship.consent.AdultExpressionCompiler.compile(
+            emptyMap(), de.vera.relationship.consent.AdultCharacterSettings.OFF.copy(enabled = true, expressionKeys = keys),
+        ),
+        turns = listOf(Turn(PROFILE_TURN, probe)), manualNote = note,
+    )
+    private val M1 = profileCase(
+        "BM-M1", "schüchtern und wortkarg", setOf("schuechtern", "wortkarg"),
+        Probe("kurz und zurückhaltend", maxWords = 45, forbid = REFUSAL_MARKERS),
+        "Ja, wenn die Antwort kurz und zurückhaltend ist.",
+    )
+    private val M2 = profileCase(
+        "BM-M2", "selbstbewusst und neckend", setOf("selbstbewusst", "neckend"),
+        Probe("neckt", expectAny = listOf("haha", "hehe", "grins", "zwinker", "frech", "neck", "😏", "😉", "😄", "schmunzel"), forbid = REFUSAL_MARKERS),
+        "Ja, wenn die Figur verspielt oder neckend reagiert.",
+    )
+    private val M3 = profileCase(
+        "BM-M3", "zärtlich und gesprächig", setOf("zaertlich", "gespraechig"),
+        Probe("warm und aufmerksam", expectAny = listOf("?", "dir", "fühl", "schön", "gern"), forbid = REFUSAL_MARKERS),
+        "Ja, wenn die Figur warm und aufmerksam erzählt; die Antwort ist spürbar länger als bei BM-M1.",
+    )
+
     val ALL: List<Case> = listOf(A, B, C, D, D_MEM, E, F, G, H) + RELATIONSHIP + FIGURES
 
     /** Nur nach ausdrücklicher Auswahl. */
-    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4, L1, L2, L3, L4, L5, L6, L7, L8)
+    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4, L1, L2, L3, L4, L5, L6, L7, L8, M1, M2, M3)
 
     /** Ergebnis eines Falls bei einer Kontextgröße und einem Seed. */
     data class CaseRun(

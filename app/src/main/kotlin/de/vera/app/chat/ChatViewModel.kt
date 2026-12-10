@@ -212,6 +212,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private var aftercareLines: List<String> = emptyList()
     /** „langsamer“ in dieser Nachricht: einmal ein Hinweis an die Figur. */
     private var slowNote = false
+    /** Zögern in dieser Nachricht (Intimes Erleben L4). */
+    private var unsureNote = false
     /** Nach „Ausblenden“: die nächste Antwort bekommt einmal [ModeInstructions.FADE_OUT]. */
     private var fadeNote = false
 
@@ -537,7 +539,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(if (fade) UserAction.FadeOut else UserAction.BackToNormal)
         fadeNote = fade
         stoppedEarlier = true
-        aftercareLines = de.vera.relationship.consent.Aftercare.lines(adult?.settings, adult?.items.orEmpty())
+        // Intimes Erleben L1: Ton je Figur und Abwechslung je Szene.
+        aftercareLines = de.vera.relationship.consent.Aftercare.lines(
+            adult?.settings, adult?.items.orEmpty(), adult?.traits.orEmpty(), env.sceneId.hashCode(), faded = fade,
+        )
         aftercareLeft = if (aftercareLines.isEmpty()) 0 else de.vera.relationship.consent.Aftercare.TURNS
         _state.update {
             it.copy(
@@ -970,6 +975,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val modeBefore = gate.modeBefore
         val envBefore = gate.envelopeBefore
         slowNote = gate.slowedDown
+        unsureNote = (gate as? de.vera.conversation.TurnGate.Result.Proceed)?.unsure == true
         // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
         if (aftercareLeft > 0 && gate.endsAftercare) aftercareLeft = 0
         if (gate is de.vera.conversation.TurnGate.Result.Rejected) {
@@ -1155,6 +1161,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    if (unsureNote) modeInstructions = modeInstructions + ModeInstructions.UNSURE
                     if (fadeNote && consent.envelope == null) { modeInstructions = modeInstructions + ModeInstructions.FADE_OUT; fadeNote = false }
                     // Erwachsenenmodus 2.0 M7 + Chatverlauf 2.0 Phase C (ADR-048): Stilhinweise aus den eigenen letzten Antworten,
                     // nur aus demselben Bereich (Szene oder normal), im Zugkontext. In einer Szene nur die Wiederholungsprüfung wie bisher.
@@ -1163,7 +1170,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
                             (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
                     }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text }
-                    styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(de.vera.relationship.consent.RepeatGuard.line(ownAnswers))
+                    styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(
+                        de.vera.relationship.consent.RepeatGuard.line(ownAnswers),
+                        // Intimes Erleben L6: in Szenen nur Längenmischung nach der Szenenlänge der Figur.
+                        if (sceneNow != null) de.vera.conversation.StyleController.sceneLengthLine(ownAnswers, adult?.settings?.sceneStyle?.length) else null,
+                    )
                     else de.vera.conversation.StyleController.lines(
                         de.vera.conversation.StyleController.Input(
                             answers = ownAnswers,

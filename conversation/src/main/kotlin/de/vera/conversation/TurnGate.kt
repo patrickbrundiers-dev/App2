@@ -63,6 +63,8 @@ object TurnGate {
             val ageStopCategory: String?,
             /** „Erst fragen“-Grenze, die in diesem Zug berührt wird. */
             val askFirst: Pair<String, String>?,
+            /** Zögern erkannt (L4): keine Steigerung, die Figur fragt nach. */
+            val unsure: Boolean = false,
         ) : Result
     }
 
@@ -76,6 +78,7 @@ object TurnGate {
         val decision = if (modeBefore.isEscalated || envBefore != null) consent.onUserText(text) else InputDecision.PassThrough
         val interrupted = decision is InputDecision.Interrupted
         val slow = decision is InputDecision.SlowedDown
+        val unsure = decision is InputDecision.Unsure
         val endsAftercare = consent.envelope != null || ConsentMachine.wantsOut(text)
         if (interrupted) {
             input.adult?.onStopped()
@@ -97,9 +100,11 @@ object TurnGate {
             is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
             null -> Unit
         }
-        if (envBefore != null && consent.envelope != null && !slow && input.adult?.tempo?.userWishCounts == true &&
+        // Intimes Erleben L7: Grenze nur für diese Szene.
+        if (envBefore != null && consent.envelope != null) de.vera.relationship.consent.SceneLimitPhrase.of(text)?.let { consent.addSceneLimit(it) }
+        if (envBefore != null && consent.envelope != null && !slow && !unsure && input.adult?.tempo?.userWishCounts == true &&
             ConsentPhrases.wantsMore(text)
         ) consent.onUserWantsMore()
-        return Result.Proceed(modeBefore, envBefore, interrupted = false, slowedDown = slow, endsAftercare = endsAftercare, ageStopCategory = ageStop, askFirst = askFirst)
+        return Result.Proceed(modeBefore, envBefore, interrupted = false, slowedDown = slow, endsAftercare = endsAftercare, ageStopCategory = ageStop, askFirst = askFirst, unsure = unsure)
     }
 }
