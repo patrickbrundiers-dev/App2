@@ -128,13 +128,26 @@ fun CharacterEditScreen(
     }
 
     val expressions by chars.expressions.collectAsState()
+    var imageBusy by remember { mutableStateOf(false) }
+    var imageDiag by remember { mutableStateOf<String?>(null) }
     var pendingExpression by remember { mutableStateOf<de.vera.app.data.Expression?>(null) }
     val expressionPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val e = pendingExpression
-        if (uri != null && e != null) scope.launch { if (!chars.importExpression(original.id, e, uri)) error = "Das Bild konnte nicht gelesen werden." }
+        if (uri != null && e != null) scope.launch {
+            imageBusy = true
+            val r = chars.importExpression(original.id, e, uri)
+            imageBusy = false
+            error = r.message(); imageDiag = r.diagnosis
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { if (!chars.importAvatar(original.id, uri)) error = "Das Bild konnte nicht gelesen werden." }
+        if (uri != null) scope.launch {
+            imageBusy = true
+            // Bildimport 2.0: eigener Grund je Fehler statt „konnte nicht gelesen werden“.
+            val r = chars.importAvatar(original.id, uri)
+            imageBusy = false
+            error = r.message(); imageDiag = r.diagnosis
+        }
     }
 
     fun validated(): de.vera.memory.CharacterRecord? {
@@ -143,7 +156,9 @@ fun CharacterEditScreen(
             name.isBlank() -> { error = "Bitte einen Namen eingeben (Bereich Identität)."; null }
             age.isNotBlank() && ageValue == null -> { error = "Alter bitte als Zahl."; null }
             ageValue != null && ageValue < 18 -> { error = "Charaktere sind immer erwachsen (mindestens 18)."; null }
+            // Bildimport 2.0 (B6): das Profilbild verwaltet der Bildimport. Den aktuellen Stand nehmen, nicht den beim Öffnen.
             else -> original.copy(
+                avatarFile = list.firstOrNull { it.id == original.id }?.avatarFile ?: original.avatarFile,
                 name = name.trim(), description = description.trim(), userAddress = address.trim().ifBlank { null }, age = ageValue,
                 profile = de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()),
             )
@@ -352,13 +367,13 @@ fun CharacterEditScreen(
                         else Text("Kein Bild", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
+                        TextButton(enabled = !imageBusy, onClick = {
                             // Ein neuer Charakter wird vor dem Bild gespeichert, damit das Bild zugeordnet werden kann.
                             scope.launch {
                                 if (!saved) { val c = validated() ?: return@launch; chars.save(c) }
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
-                        }) { Text(if (avatars[original.id] == null) "Bild auswählen" else "Bild ändern") }
+                        }) { Text(if (imageBusy) "Bild wird übernommen …" else if (avatars[original.id] == null) "Bild auswählen" else "Bild ändern") }
                         if (avatars[original.id] != null) TextButton(onClick = { scope.launch { chars.removeAvatar(original.id) } }) { Text("Entfernen") }
                     }
                 }
@@ -528,6 +543,7 @@ fun CharacterEditScreen(
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (error != null) imageDiag?.let { Text("Technisch: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         Button(onClick = { saveAll(thenDone = false) }, enabled = dirty || isNew, modifier = Modifier.fillMaxWidth()) { Text("Speichern") }
     }

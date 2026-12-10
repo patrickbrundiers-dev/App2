@@ -28,11 +28,13 @@ class AppContainer(context: Context) {
     val modelRegistry = ModelRegistry(appContext)
     /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
     val database = VeraDatabase(appContext)
-    val characters = Characters(appContext, database)
+    /** Bildimport 2.0: ein gemeinsamer Lese- und Prüfweg für alle Charakterbilder. */
+    val imageImporter = de.vera.app.data.ImageImporter(appContext)
+    val characters = Characters(appContext, database, imageImporter)
     /** Navigation 2.0: Favoriten, Anheften, Archiv, gesehen (docs/NAVIGATION_2_PHASE_A_B.md). */
     val navPrefs = de.vera.app.data.NavPrefs(appContext)
     val userSelf = de.vera.app.data.UserSelf(appContext)
-    val gallery = de.vera.app.data.Gallery(appContext)
+    val gallery = de.vera.app.data.Gallery(appContext, imageImporter)
     val directory by lazy { de.vera.app.data.Directory(characters, database, navPrefs, appScope) }
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)
