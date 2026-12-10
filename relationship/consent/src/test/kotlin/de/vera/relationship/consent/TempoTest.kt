@@ -93,4 +93,12 @@ class TempoTest {
         assertTrue(lines.any { it.startsWith("Tempo: direkt") })
         assertTrue(lines.sumOf { it.length } <= AdultContextBuilder.MAX_CHARS)
     }
+
+    @Test
+    fun directStartsSensualOnlyWithinCeiling() {
+        val m = ConsentMachine(allOn)
+        assertTrue(m.onUserAction(UserAction.StartScene(SceneEnvelope("s2", "c1", IntimacyMode.ROMANTIC, adults), IntimacyMode.SENSUAL)) is Decision.Rejected)
+        assertTrue(m.onUserAction(UserAction.StartScene(SceneEnvelope("s3", "c1", IntimacyMode.SENSUAL, adults), IntimacyMode.SENSUAL)) is Decision.Accepted)
+        assertEquals(IntimacyMode.SENSUAL, m.mode)
+    }
 }
