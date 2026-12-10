@@ -13,7 +13,7 @@ object BuiltInFigures {
     data class Figure(
         val key: String, val title: String, val teaser: String, val character: PortableCharacter,
         val roleId: String? = null, val roleLabel: String = "",
-        /** Paar-Partner unter den mitgelieferten Figuren (Drei Figuren Paket 2): Mara ↔ Daniel, Kante mit [partnerRoleId]. */
+        /** Paar-Partner unter den mitgelieferten Figuren (Drei Figuren Paket 2): Mara ↔ Daniel, Kante mit [partnerRoleId]. [partnerLabel] = was DIESE Figur für ihren Partner ist („Partnerin“ bei Mara). */
         val partnerKey: String? = null, val partnerRoleId: String = "role.partnerin", val partnerLabel: String = "",
     )
 

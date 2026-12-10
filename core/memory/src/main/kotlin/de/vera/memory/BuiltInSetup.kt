@@ -32,22 +32,43 @@ class BuiltInSetup(
             require(a.partnerKey == b.key && b.partnerKey == a.key) { "Keine Paar-Figuren" }
             install(a, aId, sortOrder)
             install(b, bId, sortOrder + 1)
-            link(aId, a, bId)
-            link(bId, b, aId)
+            // Kante von → nach trägt, was „nach“ für „von“ ist (wie bei der Nutzerrolle): Mara → Daniel = „Partner“.
+            link(aId, bId, b)
+            link(bId, aId, a)
             aId to bId
         }
 
-    private fun link(from: CharacterId, figure: BuiltInFigures.Figure, to: CharacterId) {
+    private fun link(from: CharacterId, to: CharacterId, toFigure: BuiltInFigures.Figure) {
         roles.saveEdge(
             RoleEdge(
-                edgeId = UUID.randomUUID().toString(), from = from.value, to = to.value, roleId = figure.partnerRoleId,
-                label = figure.partnerLabel, status = "AKTIV", sinceText = PAIR_SINCE, contactFrequency = "TAEGLICH",
+                edgeId = UUID.randomUUID().toString(), from = from.value, to = to.value, roleId = toFigure.partnerRoleId,
+                label = toFigure.partnerLabel, status = "AKTIV", sinceText = PAIR_SINCE, contactFrequency = "TAEGLICH",
                 closeness = "HOCH", trust = "HOCH", sharedHistory = PAIR_HISTORY,
             ),
         )
     }
 
     companion object {
+        /**
+         * build-305 schrieb an die Paar-Kanten die eigene statt der Partner-Beschriftung (Mara → Daniel „Partnerin“).
+         * Tauscht genau diese Fälle (role.partnerin, Beschriftung = eigene Partnerbeschriftung der Figur). Idempotent.
+         */
+        fun repairPairLabels(db: SqlDb): Int = db.transaction {
+            var n = 0
+            BuiltInFigures.PAIRS.forEach { (a, b) ->
+                listOf(a to b, b to a).forEach { (from, to) ->
+                    val ids = db.query(
+                        """SELECT e.edge_id FROM relationship_edges e
+                           JOIN characters f ON f.character_id = e.from_node JOIN characters t ON t.character_id = e.to_node
+                           WHERE e.role_id = ? AND e.label = ? AND f.name = ? AND t.name = ?""",
+                        from.partnerRoleId, from.partnerLabel, from.character.name, to.character.name,
+                    ) { it.string(0)!! }
+                    ids.forEach { db.execute("UPDATE relationship_edges SET label = ? WHERE edge_id = ?", to.partnerLabel, it); n++ }
+                }
+            }
+            n
+        }
+
         const val PAIR_SINCE = "seit sechs Jahren"
         const val PAIR_HISTORY = "wohnen zusammen in der Wohnung nebenan"
     }

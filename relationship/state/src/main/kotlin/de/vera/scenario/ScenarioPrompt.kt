@@ -67,6 +67,26 @@ object ScenarioPrompt {
         return cap(lines, MAX_EVENT_CHARS, keepFirst = 1, keepLast = 0)
     }
 
+    const val MAX_SIDE_CHARS = 480
+
+    /**
+     * Drei Figuren Paket 3 (Konzept §4.4): eine verbundene Figur (z. B. Daniel in Maras Treffen) als Nebenfigur. Sie wird
+     * von dieser Figur miterzählt, selten und kurz, und weiß nur [knows] (ihr eigenes weitergegebenes Wissen), nie die
+     * privaten Nachrichten. Gedeckelt auf [MAX_SIDE_CHARS]. Leer, wenn kein Name.
+     */
+    fun sideCharacterLines(name: String, relation: String, short: String, knows: List<String>): List<String> {
+        if (name.isBlank()) return emptyList()
+        val who = listOf(relation.trim(), short.trim()).filter { it.isNotBlank() }.joinToString(", ")
+        val lines = mutableListOf(
+            "$name${if (who.isNotBlank()) " ($who)" else ""} kann als Nebenfigur vorkommen, nur wenn es zur Szene passt: selten, kurz, als „$name: …“. " +
+                "Erfinde nicht, was $name tut, ohne dass es zur Szene passt.",
+            "$name kennt eure privaten Nachrichten nicht und weiß nur, was $name in der Szene selbst sieht oder hört" +
+                if (knows.isEmpty()) "." else ", dazu:",
+        )
+        knows.take(3).forEach { lines += "- ${it.trim()}" }
+        return cap(lines, MAX_SIDE_CHARS, keepFirst = 2, keepLast = 0)
+    }
+
     /** Snapshot-Auftrag mit den Phasen der Vorlage (damit das Modell eine passende Phase nennt). */
     fun snapshotInstruction(type: ScenarioType): String =
         SnapshotParser.INSTRUCTION.replace("(Anfang, Mittendrin oder Abschluss)", "(eins von: ${type.phases.joinToString(", ") { it.label }})")

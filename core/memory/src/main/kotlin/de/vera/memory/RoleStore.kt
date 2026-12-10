@@ -224,7 +224,7 @@ class RoleStore(private val db: SqlDb, private val clock: () -> Long = System::c
         val names = db.query("SELECT character_id, name FROM characters") { it.string(0)!! to it.string(1)!! }.toMap()
         val others = if (ctx.isBlank()) emptyList() else edgesOf(characterId.value, b)
             .filter { it.from == characterId.value && it.to != RelationGraph.USER }
-            .mapNotNull { e -> names[e.to]?.takeIf { n -> ctx.contains(" ${de.vera.relationship.roles.RoleText.normalize(n)} ") }?.let { it to e.label.ifBlank { role(e.roleId).name } } }
+            .mapNotNull { e -> names[e.to]?.takeIf { n -> ctx.contains(" ${de.vera.relationship.roles.RoleText.normalize(n)} ") }?.let { it to e.label.ifBlank { role(e.roleId).name } + OTHER_STATUS[e.status].orEmpty() } }
         return de.vera.relationship.roles.RolePrompt.lines(role, others)
     }
 
@@ -285,6 +285,8 @@ class RoleStore(private val db: SqlDb, private val clock: () -> Long = System::c
     )
 
     private companion object {
+        /** Drei Figuren Paket 3: Stand einer Verbindung zu einer anderen Figur im Prompt (aktiv = ohne Zusatz). */
+        val OTHER_STATUS = mapOf("FRUEHER" to " (früher)", "ENTFREMDET" to " (ihr habt euch auseinandergelebt)", "GETRENNT" to " (ihr habt euch getrennt)")
         const val EDGE_SELECT = """SELECT edge_id, branch_id, from_node, to_node, role_id, label, description, status, since_text, contact_frequency,
             closeness, trust, comm_style, shared_history, boundaries, power_ack, open_questions, updated_at FROM relationship_edges"""
     }

@@ -69,6 +69,11 @@ Aufträge: `docs/briefs/VERA_Charakter_B_Nika_Eigenstaendige_Erwachsene_Figur_Cl
   - `BuiltInSetup.installPair` legt beide an und setzt die Kanten Mara → Daniel und Daniel → Mara (`role.partnerin`, AKTIV, „seit sechs Jahren“).
   - Die Kante steht nur im Prompt, wenn der Name im Gespräch fällt (`RoleStore.promptLines`).
   - Export und Import enthalten keine Kante.
-- **Wissen:** Jede Figur hat ihr eigenes Gedächtnis. Weitergabe („… erfährt davon“) und Daniel als Nebenfigur in Maras Szenen kommen in Paket 3.
+- **Wissen (Paket 3):**
+  - `KnowledgeStore`: Weitergabe nur per Tipp, nur bestätigte Ereignisse, nur an verbundene Figuren.
+  - Es entsteht eine Kopie (`wissen.<quelle>`, SHARED_FICTION, BASED_ON). Löschen der Quelle löscht sie mit.
+  - Im eigenen Chat stehen höchstens 3 Punkte im Zugkontext.
+  - In Treffen einer Figur mit Verbindung gibt es einen Nebenfigur-Block (`ScenarioPrompt.sideCharacterLines`, ≤ 480 Zeichen).
+- **Tagesablauf:** `DayRhythm.line` mit Wochentag und Stunde, nur wenn `gewohnheit.routine` gesetzt ist.
 - **Tests:** `DreiFigurenTest` (Anlegen, Paar, Trennung von Erinnerungen und Szenarien, Neustart, Export/Import, Figurenwechsel), `FigureGenderPromptTest`. `BuiltInFiguresTest` prüft alle Texte auf Alters-, Schul- und Familienwörter.
 

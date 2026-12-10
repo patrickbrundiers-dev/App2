@@ -127,6 +127,10 @@ data class MeetupItem(
     val summary: String,
     val events: List<de.vera.memory.ScenarioStore.Event>,
     val updatedAt: Long,
+    /** Drei Figuren Paket 3: verbundene Figuren (id to Name), an die Ereignisse weitergegeben werden können. */
+    val partners: List<Pair<String, String>> = emptyList(),
+    /** Ereignis-ID → IDs der Figuren, die es schon kennen. */
+    val knownBy: Map<String, List<String>> = emptyMap(),
 )
 
 /**
@@ -1002,6 +1006,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val meetupAtSend = meetupScenario
         var scenarioLines: List<String> = emptyList()
         var scenarioTurnLines: List<String> = emptyList()
+        // Drei Figuren Paket 3: weitergegebenes Wissen aus Szenen anderer Figuren und Tagesablauf nach Uhrzeit (Zug).
+        var knowledgeLines: List<String> = emptyList()
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -1105,11 +1111,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
                         relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
+                        knowledgeLines = runCatching { de.vera.memory.KnowledgeStore(h.db).promptLines(characterId) }.getOrDefault(emptyList()) +
+                            listOfNotNull(de.vera.character.DayRhythm.line(figure, java.time.LocalDateTime.now()))
                         meetupAtSend?.let { m ->
                             runCatching {
                                 val fresh = h.scenarios.get(m.id) ?: m
                                 meetupScenario = fresh
-                                scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(fresh, de.vera.scenario.ScenarioGuards.blocksNearness(fresh))
+                                scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(fresh, de.vera.scenario.ScenarioGuards.blocksNearness(fresh)) +
+                                    sideCharacterLines(h, characterId)
                                 scenarioTurnLines = de.vera.scenario.ScenarioPrompt.eventLines(h.scenarios.events(m.id).map { e -> e.content to e.confirmed })
                             }
                         }
@@ -1131,7 +1140,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         userMessage = trimmed,
                         knownFacts = memory.second,
                         modeInstructions = relationshipLines + moodLines + modeInstructions,
-                        turnLines = diaryLines + initiativeLines + scenarioTurnLines,
+                        turnLines = diaryLines + initiativeLines + scenarioTurnLines + knowledgeLines,
                         scenarioLines = scenarioLines,
                         styleHints = memory.third,
                         characterLines = profile?.lines.orEmpty(),
@@ -1461,14 +1470,34 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /**
+     * Drei Figuren Paket 3: verbundene Figuren (z. B. Daniel in Maras Treffen) als Nebenfigur, mit nur ihrem eigenen
+     * weitergegebenen Wissen. Höchstens eine Figur, damit der Block klein bleibt.
+     */
+    private fun sideCharacterLines(h: de.vera.app.data.VeraDatabase.Handle, characterId: CharacterId): List<String> = runCatching {
+        val k = de.vera.memory.KnowledgeStore(h.db)
+        val p = k.partners(characterId).firstOrNull() ?: return@runCatching emptyList()
+        val label = h.roles.edgesOf(characterId.value).firstOrNull { it.from == characterId.value && it.to == p.id.value }?.label.orEmpty()
+        val short = h.characterSettings.get(p.id).single(de.vera.character.CharacterIndex.KEY_SHORT).orEmpty()
+        de.vera.scenario.ScenarioPrompt.sideCharacterLines(p.name, label, short, k.knowledge(p.id))
+    }.getOrDefault(emptyList())
+
+    /** Drei Figuren Paket 3: Ereignis an eine verbundene Figur weitergeben („erfährt davon“ / „war dabei“). */
+    fun shareMeetupEvent(memoryId: String, partnerId: String, witnessed: Boolean) = meetupEventAction { s ->
+        s.shareEvent(memoryId, CharacterId(partnerId), witnessed)
+    }
+
     /** Übersicht „Gemeinsame Erlebnisse“ dieser Figur öffnen oder auffrischen. */
     fun openMeetups() {
         val characterId = _state.value.characterId ?: return
         viewModelScope.launch {
             val items = runCatching {
                 database.use { h ->
+                    val partners = runCatching { de.vera.memory.KnowledgeStore(h.db).partners(characterId).map { it.id.value to it.name } }.getOrDefault(emptyList())
                     h.scenarios.list(characterId).map { s ->
-                        MeetupItem(s.id, s.title, s.type.label, s.status, s.phase.label, s.snapshot.location, s.snapshot.situation, s.summary, h.scenarios.events(s.id), s.updatedAt)
+                        val events = h.scenarios.events(s.id)
+                        val known = if (partners.isEmpty()) emptyMap() else events.associate { e -> e.memoryId to h.scenarios.eventKnownBy(e.memoryId).map { it.value } }
+                        MeetupItem(s.id, s.title, s.type.label, s.status, s.phase.label, s.snapshot.location, s.snapshot.situation, s.summary, events, s.updatedAt, partners, known)
                     }
                 }
             }.getOrDefault(emptyList())
