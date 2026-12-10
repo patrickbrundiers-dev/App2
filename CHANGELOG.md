@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Drei Figuren, Paket 3: Daniel in Maras Treffen, Wissen nur per Tipp
+- Unter „Gemeinsame Erlebnisse“ gibt es bei bestätigten Ereignissen „Daniel erfährt davon“ und „Daniel war dabei“. Die Knöpfe erscheinen nur für Figuren, die im Rollennetz verbunden sind. Daniel bekommt dann eine Kopie mit Quelle, immer als Fiktion. Löschst du das Ereignis oder das Treffen, verschwindet die Kopie mit.
+- Daniel kennt dieses Wissen auch in seinem eigenen Chat, höchstens die letzten drei Punkte. Sonst weiß er nichts aus Maras Chat.
+- In Maras Treffen kann Daniel als Nebenfigur vorkommen: selten, kurz, als „Daniel: …“, ohne Maras private Nachrichten.
+- Profil → Rolle: Bei Verbindungen zu anderen Figuren lässt sich der Stand (aktuell, früher, entfremdet, getrennt) von Hand ändern. Er steht dann auch im Prompt.
+- Figuren mit Tagesablauf (Lena, Mara, Daniel) kennen Wochentag und Uhrzeit und dürfen glaubwürdig beschäftigt sein.
+- Behoben: Die Paar-Beschriftung war vertauscht (Mara → Daniel stand als „Partnerin“). Bereits angelegte Paare werden beim App-Start repariert.
+
 ### 2026-12-10 – Szenario 1.0, Paket 6: Stabilisierung und Abschluss
 - Nach dem Start eines Treffens schreibt die Figur selbst einen kurzen ersten Satz zur Szene.
 - Messen-Tab: neue Konsistenz-Läufe für Treffen (Café, Neustart mitten im Treffen, Wechsel zurück in den Chat). Sie prüfen, dass nie ein echtes Treffen behauptet wird. Report-Version 3.

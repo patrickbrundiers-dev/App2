@@ -182,6 +182,8 @@ fun RolePage(container: AppContainer, characterId: CharacterId, characterName: S
             }
             TextButton(onClick = { run { container.database.use { it.roles.deleteEdge(e.edgeId) } } }) { Text("Entfernen") }
         }
+        // Drei Figuren Paket 3: Stand der Verbindung (z. B. Mara und Daniel) nur von Hand, nie automatisch.
+        ChipRow("Stand", STATUS, e.status) { st -> if (st != e.status) run { container.database.use { it.roles.saveEdge(e.copy(status = st)) } } }
     }
     val others = characters.filter { it.id != characterId }
     if (others.isEmpty()) Text("Leg weitere Figuren an, um sie zu verbinden.", style = MaterialTheme.typography.labelSmall)

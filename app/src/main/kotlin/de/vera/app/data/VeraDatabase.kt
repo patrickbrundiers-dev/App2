@@ -67,6 +67,8 @@ class VeraDatabase(private val context: Context) {
         // Szenario 1.0 (Konzept E3): Nach App-Start oder wiederhergestellter Sicherung läuft kein Treffen ungefragt weiter.
         val scenarios = de.vera.memory.ScenarioStore(db)
         runCatching { scenarios.pauseAllActive() }
+        // Drei Figuren Paket 3: in build-305 angelegte Paare hatten vertauschte Kantenbeschriftungen.
+        runCatching { de.vera.memory.BuiltInSetup.repairPairLabels(db) }
         return Handle(db, chat, memory, de.vera.memory.StyleRepository(db), de.vera.memory.RelationshipRepository(db), de.vera.memory.MoodRepository(db), de.vera.memory.DiaryRepository(db), de.vera.memory.CharacterSettingsRepository(db), de.vera.memory.AdultStore(db), de.vera.memory.RoleStore(db), scenarios)
     }
 

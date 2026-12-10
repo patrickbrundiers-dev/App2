@@ -131,6 +131,7 @@ fun MeetupListDialog(
     onConfirmEvent: (String) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onDismiss: () -> Unit,
+    onShareEvent: (memoryId: String, partnerId: String, witnessed: Boolean) -> Unit = { _, _, _ -> },
 ) {
     var confirmDelete by remember { mutableStateOf<MeetupItem?>(null) }
     AlertDialog(
@@ -151,6 +152,15 @@ fun MeetupListDialog(
                             Text((if (e.confirmed) "• " else "• (Vorschlag) ") + e.content, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             if (!e.confirmed) TextButton(onClick = { onConfirmEvent(e.memoryId) }) { Text("Stimmt") }
                             TextButton(onClick = { onDeleteEvent(e.memoryId) }) { Text("Löschen") }
+                        }
+                        // Drei Figuren Paket 3: nur bestätigte Ereignisse, nur an verbundene Figuren, nie automatisch.
+                        if (e.confirmed) m.partners.forEach { (pid, pname) ->
+                            if (m.knownBy[e.memoryId].orEmpty().contains(pid)) {
+                                Text("  $pname weiß davon", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                TextButton(onClick = { onShareEvent(e.memoryId, pid, false) }) { Text("$pname erfährt davon") }
+                                TextButton(onClick = { onShareEvent(e.memoryId, pid, true) }) { Text("$pname war dabei") }
+                            }
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

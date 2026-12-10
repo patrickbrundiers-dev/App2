@@ -187,7 +187,17 @@ class ScenarioStore(
         return true
     }
 
-    fun deleteEvent(memoryId: String) = memory.delete(memoryId)
+    /** Drei Figuren Paket 3: Ereignis an eine verbundene Figur weitergeben (siehe [KnowledgeStore.share]). */
+    fun shareEvent(memoryId: String, to: CharacterId, witnessed: Boolean): String? = KnowledgeStore(db, clock).share(memoryId, to, witnessed)
+
+    /** Figuren, die dieses Ereignis kennen. */
+    fun eventKnownBy(memoryId: String): List<CharacterId> = KnowledgeStore(db, clock).knownBy(memoryId)
+
+    /** Löscht ein Ereignis und alle Kopien, die andere Figuren davon haben (Drei Figuren Paket 3). */
+    fun deleteEvent(memoryId: String) = db.transaction {
+        KnowledgeStore(db, clock).deleteCopies(memoryId)
+        memory.delete(memoryId)
+    }
 
     // ------------------------------------------------------------------ Löschen
 
@@ -201,7 +211,8 @@ class ScenarioStore(
         val character = CharacterId(s.characterId)
         val eventIds = events(id).map { it.memoryId } +
             db.query("SELECT from_id FROM memory_relations WHERE to_id = ? AND relation_type = 'PART_OF_SCENE'", id) { it.string(0)!! }
-        eventIds.distinct().forEach { memory.delete(it) }
+        val knowledge = KnowledgeStore(db, clock)
+        eventIds.distinct().forEach { knowledge.deleteCopies(it); memory.delete(it) }
         db.execute("DELETE FROM memory_relations WHERE to_id = ? OR from_id = ?", id, id)
         val adult = AdultStore(db, clock)
         db.query("SELECT scene_id FROM adult_scenes WHERE conversation_id = ?", s.conversationId) { it.string(0)!! }.forEach { adult.deleteScene(it) }

@@ -71,14 +71,15 @@ class DreiFigurenTest {
         val m2d = roles.edgesOf(mara.value).firstOrNull { it.from == mara.value && it.to == daniel.value }
         val d2m = roles.edgesOf(daniel.value).firstOrNull { it.from == daniel.value && it.to == mara.value }
         assertEquals("role.partnerin", m2d?.roleId); assertEquals("AKTIV", m2d?.status)
-        assertEquals("role.partnerin", d2m?.roleId); assertEquals("Partner", d2m?.label)
+        assertEquals("Partner", m2d?.label)
+        assertEquals("role.partnerin", d2m?.roleId); assertEquals("Partnerin", d2m?.label)
         // Lena hat keine Kante zu den beiden.
         assertTrue(roles.edgesOf(lena.value).all { it.from == RelationGraph.USER || it.to == RelationGraph.USER })
         // Die Partnerschaft macht niemanden zur Familie des Nutzers; Mara bleibt für Romantik geeignet.
         assertFalse(roles.graph().isFamilyOfUser(mara.value))
         assertTrue(roles.gate(mara, chat.character(mara)).romanceAllowed)
         // Die Kante zu Daniel steht nur im Prompt, wenn sein Name im Gespräch fällt (sonst trägt es Maras Profiltext).
-        assertTrue(roles.promptLines(mara, "Wie geht es Daniel?").any { it.startsWith("Andere Figuren") && it.contains("Daniel ist für dich Partnerin") })
+        assertTrue(roles.promptLines(mara, "Wie geht es Daniel?").any { it.startsWith("Andere Figuren") && it.contains("Daniel ist für dich Partner.") })
         assertTrue(roles.promptLines(mara, "Wie war dein Tag?").none { it.startsWith("Andere Figuren") })
         db.close()
     }
@@ -153,6 +154,76 @@ class DreiFigurenTest {
         val maraBefore = settings.get(mara)
         settings.save(lena, settings.get(lena).with("sprache.emojis", "selten"))
         assertEquals(maraBefore.values, settings.get(mara).values)
+        db.close()
+    }
+
+    // ---------------------------------------------------------------- Paket 3: Wissen (Testplan Nr. 4)
+
+    @Test fun danielErfaehrtNurPerTippUndNurMitQuelle() {
+        installAll()
+        val store = ScenarioStore(db)
+        val k = KnowledgeStore(db)
+        val s = store.create(mara, ScenarioType.FREE, "Abend im Haus")
+        val ev = assertNotNull(store.addEvent(s.id, "Ihr habt im Hof über den Samstagsmarkt geredet.", confirmed = true))
+        val proposal = assertNotNull(store.addEvent(s.id, "Ein unbestätigter Vorschlag", confirmed = false))
+        // Ohne Tipp weiß Daniel nichts, weder im Gedächtnis noch im Prompt.
+        assertTrue(k.knowledge(daniel).isEmpty()); assertTrue(k.promptLines(daniel).isEmpty())
+        assertEquals(listOf("Daniel"), k.partners(mara).map { it.name })
+        assertTrue(k.partners(lena).isEmpty(), "Lena hat keine Verbindung")
+        // Lena kann nichts bekommen, unbestätigte Vorschläge auch nicht.
+        assertNull(store.shareEvent(ev, lena, witnessed = false))
+        assertNull(store.shareEvent(proposal, daniel, witnessed = false))
+        // Weitergabe an Daniel: Kopie mit Quelle, als Fiktion.
+        val copy = assertNotNull(store.shareEvent(ev, daniel, witnessed = false))
+        assertNull(store.shareEvent(ev, daniel, witnessed = true), "nicht doppelt")
+        val item = assertNotNull(memory.byId(copy))
+        assertEquals(daniel, item.characterId); assertEquals(MemoryScope.SHARED_FICTION, item.scope)
+        assertTrue(item.content.contains("Mara") && item.content.contains("Samstagsmarkt"))
+        assertEquals(listOf(daniel), store.eventKnownBy(ev))
+        assertTrue(k.promptLines(daniel).any { it.startsWith("- [FIKTION]") && it.contains("Samstagsmarkt") })
+        // Nie Nutzerfakt, nie bei Lena.
+        assertTrue(memory.list(daniel).none { it.scope == MemoryScope.USER_REAL })
+        assertTrue(k.knowledge(lena).isEmpty())
+        // Quelle löschen löscht die Kopie.
+        store.deleteEvent(ev)
+        assertNull(memory.byId(copy)); assertTrue(k.knowledge(daniel).isEmpty())
+        // Ganzes Szenario löschen löscht ebenfalls alle Kopien.
+        val ev2 = assertNotNull(store.addEvent(s.id, "Ihr habt zusammen das Regal aufgebaut.", confirmed = true))
+        assertNotNull(store.shareEvent(ev2, daniel, witnessed = true))
+        assertTrue(k.knowledge(daniel).single().startsWith("Du warst dabei"))
+        store.delete(s.id)
+        assertTrue(k.knowledge(daniel).isEmpty())
+        db.close()
+    }
+
+    @Test fun nebenfigurBlockKnappUndOhnePrivates() {
+        val lines = de.vera.scenario.ScenarioPrompt.sideCharacterLines("Daniel", "Partner", "Nachbar von nebenan, ruhig und verlässlich", listOf("Wissen eins", "Wissen zwei"))
+        assertTrue(lines.first().startsWith("Daniel (Partner, Nachbar von nebenan"))
+        assertTrue(lines.any { it.contains("kennt eure privaten Nachrichten nicht") })
+        assertTrue(lines.sumOf { it.length + 1 } <= de.vera.scenario.ScenarioPrompt.MAX_SIDE_CHARS)
+        assertTrue(de.vera.scenario.ScenarioPrompt.sideCharacterLines("", "x", "y", emptyList()).isEmpty())
+        db.close()
+    }
+
+    @Test fun paarStatusImPromptUndAlteBeschriftungRepariert() {
+        installAll()
+        // Alte, vertauschte Beschriftung (build-305) simulieren und reparieren.
+        db.execute("UPDATE relationship_edges SET label = 'Partnerin' WHERE from_node = ? AND to_node = ?", mara.value, daniel.value)
+        db.execute("UPDATE relationship_edges SET label = 'Partner' WHERE from_node = ? AND to_node = ?", daniel.value, mara.value)
+        assertEquals(2, BuiltInSetup.repairPairLabels(db))
+        assertEquals(0, BuiltInSetup.repairPairLabels(db), "idempotent")
+        assertTrue(roles.promptLines(mara, "Daniel").any { it.contains("Daniel ist für dich Partner.") })
+        val e = roles.edgesOf(mara.value).first { it.from == mara.value && it.to == daniel.value }
+        roles.saveEdge(e.copy(status = "GETRENNT"))
+        assertTrue(roles.promptLines(mara, "Daniel").any { it.contains("Partner (ihr habt euch getrennt)") })
+        db.close()
+    }
+
+    @Test fun tagesablaufNurBeiFigurenMitAlltag() {
+        installAll()
+        val t = java.time.LocalDateTime.of(2026, 12, 8, 19, 5)
+        assertTrue(de.vera.character.DayRhythm.line(settings.get(lena), t)!!.startsWith("Gerade ist Dienstag, etwa 19 Uhr."))
+        assertNull(de.vera.character.DayRhythm.line(de.vera.character.CharacterSettings(), t))
         db.close()
     }
 }

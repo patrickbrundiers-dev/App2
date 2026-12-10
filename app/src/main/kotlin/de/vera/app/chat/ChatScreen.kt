@@ -284,6 +284,7 @@ fun ChatScreen(
             state.characterName, items, state.meetup?.id,
             onResume = vm::resumeMeetup, onAction = vm::changeMeetup, onDelete = vm::deleteMeetup,
             onConfirmEvent = vm::confirmMeetupEvent, onDeleteEvent = vm::deleteMeetupEvent, onDismiss = vm::closeMeetups,
+            onShareEvent = vm::shareMeetupEvent,
         )
     }
 }
