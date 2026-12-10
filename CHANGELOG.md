@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chat-Ablauf absichern, Schritt 1 (ADR-047)
+- Intern: Die Prüfungen vor und nach der Antwort liegen jetzt in einem eigenen, getesteten Baustein. Für dich ändert sich nichts am Verhalten.
+- Benachrichtigungen („sie meldet sich“) klingen jetzt nach dem Profil der Figur (Persönlichkeit und Stil), wie im Chat.
+
+### 2026-12-10 – Schutzprüfung schon während der Antwort (Audit T15)
+- In einer Nähe-Szene prüft VERA die Antwort jetzt schon beim Schreiben auf Alters-Hinweise, Familienrollen und ausgeschlossene Themen. Bei einem Treffer erscheint sofort „(Antwort wird geprüft …)“ statt des Textes; vorher war der Text bis zum Ende der Antwort kurz lesbar.
+
+### 2026-12-10 – WP0: Repository-Audit (nur Dokumentation)
+- Neuer Ordner docs/audit/ mit Ist-Bericht, Architekturübersicht, Teststatus und Befundliste nach dem Weiterentwicklungsplan 2.0.
+- README-Status und TEST_REPORT auf den echten Stand gebracht (517 Unit-Tests grün). Keine Änderung an der App.
+
 ### 2026-12-10 – Erwachsenenmodus 2.0: emotionale Nähe
 - Verliebte Figuren (Profil „Gefühle für dich“ oder Beziehung Romantik oder Paar) flirten ab dem ersten Satz, machen Komplimente und zeigen, dass sie dich vermissen. Explizit wird es nur in einer Szene, die du startest. Nach einem Stopp ist im laufenden Gespräch Schluss mit dem Flirten.
 - „Verliebt“ ohne Paar-Status erlaubt jetzt alle Stufen bis zur Grenze aus dem Profil. Freundschaft bleibt bei „romantisch“.

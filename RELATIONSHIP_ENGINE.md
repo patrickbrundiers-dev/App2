@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (nur Planung, Implementierung in Phasen 3/4/6/7/8 laut Auftrag §14.10)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 ## 0. Begriff
 
 In der konsolidierten Begriffswelt (`docs/PRODUCT_REQUIREMENTS.md` §2) heißt die hier beschriebene Achse **IntimacyLevel**. Im Antwortschema bleibt das Feld aus Kompatibilitätsgründen `dialogue_mode`. Sie ist unabhängig von der Gesprächsart (NORMAL/COMPANION/ROLEPLAY) und vom MoodStyle.
