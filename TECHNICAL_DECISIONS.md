@@ -369,3 +369,24 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Schritt 2a (erledigt): `TurnContext` (alle Zeilen eines Zugs nach Block) und `TurnPrompt.assemble` (fester Platz je Block, wortgleich). Schritt 2b (teilweise): Gedächtnis des Zugs (Lernen, Abruf, Tagebuch, Stilhinweise) in `TurnMemory`, mit SQLite-Tests. Beziehung, Stimmung, Erwachsenenbereich und Treffen bleiben vorerst im ViewModel, weil sie dessen Zustand ändern; sie folgen, wenn WP3 sie ohnehin anfasst.
   - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
 - **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.
+
+## ADR-049 – Szenenarten, Vorrang und eine Gefühlszeile (WP3, Audit T03/T05)
+
+(ADR-048 gehört dem Chatverlauf/Ereignissystem, PR #43.)
+
+- **Kontext:** Das Audit fand drei Szenenbegriffe, deren Zusammenspiel nur im Code stand (T05), und zwei Gefühlszeilen im Prompt, die sich widersprechen konnten (T03).
+- **Szenenarten (T05), keine Code-Änderung:**
+  | Art | Speicher | Start | Nach Neustart | Darf ins Gedächtnis |
+  |---|---|---|---|---|
+  | Rollenspiel-Gespräch | `conversations.kind = ROLEPLAY`, `conversations.scene` (Text) | Nutzer wählt Gesprächsart | läuft weiter (nur Text) | nie reale Fakten (`FactExtractor` aus); Fiktion nur als `SHARED_FICTION` |
+  | Treffen (Szenario 1.0) | `scenarios`, Ereignisse in `memory_items` mit Schlüssel `scenario.*` | Nutzer startet Treffen | **pausiert** (`ScenarioStore.pauseAllActive`), Fortsetzen nur per Tipp | Ereignisse nur über ihr Szenario, nie über den allgemeinen Abruf |
+  | Nähe-Szene (Erwachsenenbereich) | `adult_scenes` + `ConsentMachine`/`SceneEnvelope` | Nutzer startet Szene (Grenze, Alter aller Beteiligten) | endet; Fortsetzen nur per Tipp und wieder ab „romantisch“ | nur mit Speicherfreigabe in `memory_items_intimate`; keine Beziehungs-Wachstumsereignisse |
+- **Vorrang (gilt in dieser Reihenfolge, nichts davon kann ein Szenentext aufheben):**
+  1. Stopp/Sicherheitswort beendet jede Nähe sofort (`TurnGate`, `ConsentMachine`).
+  2. Alters- und Familienhinweise sperren Nähe: im Szenentext, im Treffen (`ScenarioGuards.blocksNearness`), im Zug (`AgeGuard`, `FamilyGuard`), auch während des Streams (`AdultSession.streamBlocked`, T15).
+  3. Rollen-Sperren (`RoleGate`) und Figuren-Einstellungen (18+ aus, Grenze) vor der Beziehungsstufe.
+  4. Eine Nähe-Szene kann innerhalb eines Rollenspiels oder Treffens laufen; das Treffen bleibt dabei bestehen, sein Stand nimmt aber keinen intimen Inhalt auf (`ScenarioGuards.acceptable`).
+  5. Fiktion (Rollenspiel, Treffen) erscheint im Prompt nie als „wirklich gemeinsam“ (Fix R1, `RelationshipContext`).
+- **Eine Gefühlszeile (T03):** `FeelingLine.compose(Tagesstimmung, Gefühle)` erzeugt genau eine Zeile „Deine Stimmung gerade: …“. Gefühle mit Auslöser (Beziehungsereignis) gehen vor; die Tagesstimmung ist Hintergrund („Eigentlich bist du heute gut gelaunt, aber gerade überwiegt: Kränkung“). „gekränkt“ aus der Tagesstimmung und das Gefühl „Kränkung“ erscheinen nur einmal. `RelationshipEngine.onUserMessage(dayMood = …)` reicht die Tagesstimmung durch; `MoodRules.promptLines` wird im Chat nicht mehr zusätzlich verwendet. Anzeige im Chatkopf bleibt die Tagesstimmung.
+- **Nicht in diesem Schritt:** T04 (alte Tabelle `relationship_state` entfernen) braucht einen Migrations- und Rückfallplan und Änderungen an drei Bildschirmen; geplant als eigener Schritt.
+- **Tests:** `FeelingLineTest`, `RelationshipDialogTest` (100 Züge je Figur, 10 Tage, Bericht `core/memory/build/reports/relationship-dialog/report.json`).

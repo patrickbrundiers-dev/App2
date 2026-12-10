@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – WP3 Beziehung und Szenen, Schritt 1
+- Die Figur bekommt nur noch eine Angabe zu ihrer Stimmung statt zwei. Vorher konnte im Hintergrund gleichzeitig „gut gelaunt“ und „gekränkt“ stehen. Jetzt gehen Gefühle mit Anlass vor, die Tagesstimmung bleibt im Hintergrund.
+- Neue Tests: 100 Nachrichten über 10 Tage je Figur, ohne Modell. Geprüft wird: Die Beziehung fällt nicht zurück, wird nicht ohne deine Zustimmung zur Partnerschaft, Streit heilt in Schritten, der Stand übersteht einen Neustart, andere Figuren bleiben unberührt.
+- Die Regeln für Rollenspiel, Treffen und Nähe-Szenen und ihr Vorrang stehen jetzt in ADR-049.
+
 ### 2026-12-10 – Gedächtnis 2.0, erster Schritt (WP1 G1 + G2)
 - VERA findet Erinnerungen jetzt auch bei anderen Wörtern: „Was arbeite ich?“ findet deinen Beruf, „Was esse ich am liebsten?“ dein Lieblingsessen, „Welche Musik höre ich gern?“ deine Lieblingsmusik. Ältere Erinnerungen werden beim nächsten App-Start automatisch ergänzt. Der angezeigte Text bleibt gleich.
 - „Vergiss das mit …“ löscht jetzt auch die passenden Sätze im Tagebuch der Figur. Unter deiner Nachricht steht dann „Aus dem Tagebuch entfernt: …“.
