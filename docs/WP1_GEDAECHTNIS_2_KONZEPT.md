@@ -3,7 +3,18 @@
 Stand: 2026-12-10 · `main` @ `7707ca1` · Plan: `VERA_Weiterentwicklungsplan_2.0` §4 P1 · Audit: `docs/audit/`
 In diesem Schritt wurde **nur gemessen und geplant**. Die App ist unverändert, neu ist eine Messung in den Tests (`conversation/src/test/.../MemoryBenchTest.kt`).
 
-## 1. Kurzfassung
+## 0. Ergebnis nach dem Bau von G1 + G2 (Patrick: „Ja, G1 und G2 bauen“, 2026-12-10)
+
+| Messung | vorher | nachher |
+|---|---|---|
+| Wiederfinden, Messfragen (30/100/300 Züge) | 62,5 % | **100 %** (jetzt harter Test: mindestens 90 %) |
+| Wiederfinden, andere Formulierungen (Gegenprobe, beim Bau nicht verwendet) | nicht gemessen | **87,5 %** (7 von 8; „Was ist mein Lieblingsgericht?“ fehlt: zusammengesetztes Wort) |
+| Tagebuch nennt Vergessenes weiter | ja | **nein** (`forget.json`: `diary_still_mentions: false`) |
+
+Alle 551 Unit-Tests grün. Nicht gemessen: Wirkung auf dem Handy und in echten Antworten (G4).
+G3 (Bedeutungssuche) bleibt vorerst zurückgestellt; Anlass wäre, wenn die Gegenprobe im Alltag deutlich schlechter ausfällt.
+
+## 1. Kurzfassung (Messung vor dem Bau)
 
 - Das Gedächtnis hält Figuren sauber getrennt, Korrekturen ersetzen alte Angaben, „Vergiss …“ wirkt, und Rollenspiel wird nie als echte Erinnerung gespeichert. Diese Regeln sind jetzt als Tests festgeschrieben.
 - **Die Schwäche ist das Wiederfinden:** Von 8 typischen Rückfragen findet VERA heute **5 (62,5 %)**, egal ob nach 30, 100 oder 300 Zügen. Sie findet einen Fakt nur, wenn die Frage dasselbe Wort enthält wie die Erinnerung. „Was arbeite ich?“ findet „Beruf: Elektriker“ nicht, „Was esse ich am liebsten?“ findet „Lieblingsessen: Käsespätzle“ nicht, „Welche Musik höre ich gern?“ findet „mag Jazz“ nicht.

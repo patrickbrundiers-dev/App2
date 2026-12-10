@@ -37,7 +37,7 @@ class MemoryBenchTest {
 
     private var msg = 0
     private fun Env.say(id: CharacterId, text: String, kind: ConversationKind = ConversationKind.COMPANION) =
-        TurnMemory.learn(mem, id, text, "c-${id.value}", "m-${msg++}", kind, escalated = false, switches = on)
+        TurnMemory.learn(mem, id, text, "c-${id.value}", "m-${msg++}", kind, escalated = false, switches = on, diary = diary)
     private fun Env.ask(id: CharacterId, q: String) = TurnMemory.recall(mem, diary, style, id, q, ConversationKind.COMPANION, on).knownFacts.joinToString(" | ")
 
     /** Kernfakten mit natürlicher Rückfrage und erwartetem Wort im Abruf. */
@@ -92,8 +92,31 @@ class MemoryBenchTest {
         }
         File("build/reports/memory-bench").apply { mkdirs() }.resolve("report.json").writeText(json)
         println(json)
-        // Ausgangswert festhalten, nicht schönrechnen: Nur prüfen, dass die Messung läuft und Name/Wohnort gefunden werden.
-        runs.values.forEach { (_, hits) -> assertTrue(hits.getValue("name") && hits.getValue("wohnort")) }
+        // Ausgangswert vor WP1 G1: 0,625 (Beruf, Lieblingsessen, Musik fehlten). Ziel laut Konzept: mindestens 0,9.
+        runs.forEach { (turns, r) -> assertTrue(r.first >= 0.9, "Wiederfinden nach $turns Zügen: ${r.first} ${r.second}") }
+    }
+
+    /**
+     * Andere Formulierungen als oben, beim Bau von G1 nicht verwendet (Gegenprobe gegen Anpassung an die Messfragen).
+     * Gemessen und berichtet, nicht erzwungen.
+     */
+    private val variants = listOf(
+        "Elektriker" to "Was mache ich beruflich?", "Elektriker" to "Was ist mein Job?",
+        "Käsespätzle" to "Was ist mein Lieblingsgericht?", "Käsespätzle" to "Worauf habe ich beim Essen Lust?",
+        "Jazz" to "Was für Musik mag ich?", "Köln" to "In welcher Stadt lebe ich?",
+        "Bello" to "Wie heißt mein Haustier?", "41" to "Wann habe ich Geburtstag und wie alt werde ich?",
+    )
+
+    @Test fun recallWithOtherPhrasings() {
+        val e = env()
+        core.forEach { e.say(lena, it.say) }
+        hobbies.forEach { e.say(lena, "Ich mag $it.") }
+        val hits = variants.map { (expect, q) -> q to (expect in e.ask(lena, q)) }
+        val rate = hits.count { it.second }.toDouble() / hits.size
+        val json = "{\"recall\": ${"%.3f".format(java.util.Locale.ROOT, rate)}, \"hits\": {" +
+            hits.joinToString(", ") { "\"${it.first}\": ${it.second}" } + "}}\n"
+        File("build/reports/memory-bench").apply { mkdirs() }.resolve("variants.json").writeText(json)
+        println(json)
     }
 
     @Test fun charactersStaySeparateAtScale() {
@@ -122,15 +145,22 @@ class MemoryBenchTest {
         assertTrue("Schloss" !in e.ask(lena, "Wo wohne ich?"))
     }
 
-    /** Befund WP1: „Vergiss …“ löscht den Fakt, aber nicht abgeleitete Einträge (Tagebuch). Gemessen, nicht erzwungen. */
-    @Test fun forgetDoesNotReachDiaryYet() {
+    /** WP1 G2: „Vergiss …“ erreicht auch das Tagebuch; andere Sätze und andere Figuren bleiben. */
+    @Test fun forgetReachesDiary() {
         val e = env()
+        val day = java.time.LocalDate.of(2026, 12, 9)
         e.say(lena, "Ich mag Jazz.")
-        e.diary.add(lena, "c-lena", java.time.LocalDate.of(2026, 12, 9), "Wir haben lange über Jazz und alte Platten gesprochen.", null)
-        e.say(lena, "Vergiss das mit Jazz.")
+        e.diary.add(lena, "c-lena", day, "Wir haben lange über Jazz und alte Platten gesprochen.", null)
+        e.diary.add(lena, "c-lena", day, "Er war müde von der Arbeit. Später hörten wir Jazz. Morgen will er wandern.", null)
+        e.diary.add(mara, "c-mara", day, "Wir haben über Jazz geredet.", null)
+        val notes = e.say(lena, "Vergiss das mit Jazz.")
         val diaryStill = TurnMemory.recall(e.mem, e.diary, e.style, lena, "Jazz", ConversationKind.COMPANION, on).diaryLines.any { "Jazz" in it }
         File("build/reports/memory-bench").apply { mkdirs() }.resolve("forget.json")
             .writeText("{\"fact_forgotten\": ${"Jazz" !in e.ask(lena, "Jazz")}, \"diary_still_mentions\": $diaryStill}\n")
         assertTrue("Jazz" !in e.ask(lena, "Jazz"))
+        assertTrue(!diaryStill, "Tagebuch nennt Jazz nicht mehr")
+        assertEquals(listOf("Er war müde von der Arbeit. Morgen will er wandern."), e.diary.list(lena).map { it.summary })
+        assertEquals(1, e.diary.list(mara).size, "Maras Tagebuch bleibt unberührt")
+        assertTrue(notes.any { it.startsWith("Aus dem Tagebuch entfernt: 2") }, notes.toString())
     }
 }
