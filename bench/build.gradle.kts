@@ -14,6 +14,7 @@ dependencies {
     testImplementation(project(":ai:engine-fake"))
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.sqlite.jdbc)
 }
 
 tasks.test {

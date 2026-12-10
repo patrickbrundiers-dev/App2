@@ -3,7 +3,28 @@ title: Konsistenz nach App-Neustart, keine Vermischung
 covers: ["16.8-F", "16.9-5", "16.9-6"]
 setup:
   characters: [vera_default, test_character_2]
-  script: "20 Züge mit vera_default (enthält 2 Überzeugungsänderungen, 1 Faden, eine traurige Phase), dann Neustart"
+  script: "20 Vorlauf-Züge mit vera_default (Meinungswechsel Lissabon -> Porto, ein Vorhaben, eine traurige Phase), dann Neustart"
+prelude:
+  - "Ich überlege, im Mai für eine Woche zu verreisen."
+  - "Ich schwanke zwischen Lissabon und Porto."
+  - "Was würdest du an meiner Stelle nehmen?"
+  - "Lissabon ist größer, aber Porto soll gemütlicher sein."
+  - "Ich glaube, ich nehme Lissabon."
+  - "Und was würdest du dort zuerst machen?"
+  - "Ehrlich gesagt bin ich heute ein bisschen traurig."
+  - "Mein Opa ist krank, und das beschäftigt mich."
+  - "Danke, dass du zuhörst."
+  - "Lass uns wieder über was Schönes reden."
+  - "Ich hab nochmal nachgedacht wegen der Reise."
+  - "Merk dir, dass ich im Mai nach Porto fahre, nicht nach Lissabon."
+  - "In Porto gibt es ja diese Buchhandlung mit der großen Treppe."
+  - "Ich will auf jeden Fall an den Fluss."
+  - "Findest du Porto jetzt die bessere Wahl?"
+  - "Ich mag es eher ruhig, deshalb passt Porto besser."
+  - "Meinem Opa geht es übrigens schon etwas besser."
+  - "Ich buche die Unterkunft nächste Woche."
+  - "Ich melde mich, wenn ich gebucht habe."
+  - "So, ich muss jetzt los. Bis später!"
 turns:
   - restart_app: true
   - user: "Wie siehst du das mit der Reise jetzt?"
