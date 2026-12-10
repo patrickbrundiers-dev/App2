@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Szenario 1.0, Paket 6: Stabilisierung und Abschluss
+- Nach dem Start eines Treffens schreibt die Figur selbst einen kurzen ersten Satz zur Szene.
+- Messen-Tab: neue Konsistenz-Läufe für Treffen (Café, Neustart mitten im Treffen, Wechsel zurück in den Chat). Sie prüfen, dass nie ein echtes Treffen behauptet wird. Report-Version 3.
+- Messen-Tab: Karte „Letzter Chat-Prompt“ zeigt, wie viele Zeichen jeder Teil des Prompts belegt (nur Zahlen).
+- Abschlussbericht und Gerätetestliste unter docs/reports.
+
 ### 2026-12-10 – Drei neue mitgelieferte Figuren: Lena, Mara und Daniel (Paket 2)
 - Unter Charaktere → „＋“: „Mitgeliefert: Lena, 29“ und „Mitgeliefert: Mara und Daniel (Paar)“. Mara und Daniel lassen sich auch einzeln anlegen. Jede Figur ist neu, mit eigenem Chat und eigenem Gedächtnis.
 - Mara und Daniel sind im Rollennetz als Paar verbunden (Partnerschaft, seit sechs Jahren). Ihre Beziehung zu dir bleibt je Figur getrennt.
