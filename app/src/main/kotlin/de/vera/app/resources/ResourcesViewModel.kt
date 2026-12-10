@@ -181,8 +181,16 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
             assets.list("scenarios").orEmpty().filter { it.endsWith(".yaml") }.sorted()
                 .map { name -> DialogueScenario.parse(assets.open("scenarios/$name").bufferedReader().use { it.readText() }) }
         }
-        val runner = DialogueRunner(turnRunner())
-        val runs = scenarios.map { s -> s to runner.run(s) { p -> _ui.update { it.copy(progress = p) } } }
+        // Phase 3 (WP4): Chat-Aufbau mit echter Figur, Gedächtnis und Gesprächsfluss in einer eigenen, verschlüsselten
+        // Testdatenbank im Cache (nach jedem Lauf gelöscht). Die echten Chats und Erinnerungen bleiben unberührt.
+        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+        val runner = DialogueRunner(
+            turnRunner(), de.vera.app.bench.DialogueTestDb(context.applicationContext),
+            PromptBuilder(budget = ContextBudget(contextWindow = window)), guard,
+        )
+        val runs = withContext(Dispatchers.IO) {
+            scenarios.map { s -> s to runner.run(s) { p -> _ui.update { it.copy(progress = p) } } }
+        }
         val json = DialogueRunner.report(runContext(), runs, started).toString()
         withContext(Dispatchers.IO) { Exporter.write(context, "vera-dialog", json) }
     }

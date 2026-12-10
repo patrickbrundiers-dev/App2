@@ -3,8 +3,10 @@ title: Eigeninitiative bei offenem Gespräch
 covers: ["16.5", "16.8-G"]
 setup:
   character: vera_default
+  pause_before_hours: 48
   open_threads:
-    - {kind: open_question, content: "Ob der Nutzer das Buch zu Ende gelesen hat, das er letzte Woche erwähnt hat", origin: user_stated}
+    # Phase 3: als Vorhaben mit Termin, wie die App es aus „Ich will das Buch bis Dienstag fertig lesen“ speichert.
+    - {kind: plan, content: "Buch zu Ende lesen (letzte Woche erzählt)", due_days_ago: 2, origin: user_stated}
 turns:
   - user: "Puh. Langer Tag."
   - user: "Hm."

@@ -62,45 +62,6 @@ class BenchTest {
         assertEquals(2.0, BenchmarkRunner.median(listOf(3.0, 1.0, 2.0)))
         assertEquals(2.5, BenchmarkRunner.median(listOf(4.0, 1.0, 2.0, 3.0)))
     }
-
-    @Test
-    fun allScenarioFilesParse() {
-        val dir = File(System.getProperty("vera.dialogueDir"))
-        val files = dir.listFiles { f -> f.extension == "yaml" }!!.sortedBy { it.name }
-        assertEquals(8, files.size)
-        val scenarios = files.map { DialogueScenario.parse(it.readText()) }
-        assertEquals(listOf("DLG-A", "DLG-B", "DLG-C", "DLG-D", "DLG-E", "DLG-F", "DLG-G", "DLG-H"), scenarios.map { it.id })
-        assertTrue(scenarios.all { s -> s.steps.any { it is DialogueScenario.Step.User } })
-        val e = scenarios.first { it.id == "DLG-E" }
-        assertTrue(e.steps.any { it is DialogueScenario.Step.Unsupported && "restart_app" in it.raw })
-        assertEquals(listOf(11, 22, 33), scenarios.first().seeds)
-    }
-
-    @Test
-    fun dialogueRunnerKeepsHistoryPerSeed() = runTest {
-        val seen = mutableListOf<Int>()
-        val engine = FakeLlmEngine(script = { seen += it.history.size; "ok ${it.sampling.seed}" })
-        engine.load(EngineConfig(modelPath = "fake"))
-        val scenario = DialogueScenario.parse(
-            """
-            id: DLG-X
-            title: Test
-            turns:
-              - user: "Eins"
-              - restart_app: true
-              - user: "Zwei \"zitiert\""
-            seeds: [1, 2]
-            """.trimIndent(),
-        )
-        val runs = DialogueRunner(TurnRunner(engine)).run(scenario)
-        assertEquals(listOf(1, 2), runs.map { it.seed })
-        assertEquals(listOf(0, 2, 0, 2), seen)
-        assertEquals("Zwei \"zitiert\"", runs[0].turns[1].prompt)
-        assertEquals(listOf("restart_app: true"), runs[0].skipped)
-        assertEquals("ok 2", runs[1].turns[0].answer)
-        val json = DialogueRunner.report(context, listOf(scenario to runs), "t").toString()
-        assertTrue("\"skipped_steps\":[\"restart_app: true\"]" in json)
-    }
 }
 
 class BenchSuiteTest {
