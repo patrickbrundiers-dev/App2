@@ -6,5 +6,6 @@ dependencies {
     api(project(":core:memory"))
     api(project(":relationship:consent"))
     implementation(project(":ai:response-parser"))
+    api(project(":ai:prompt"))
     testImplementation(kotlin("test"))
 }

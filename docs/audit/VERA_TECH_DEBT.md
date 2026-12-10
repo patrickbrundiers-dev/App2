@@ -35,7 +35,7 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Lösung:** Den Ablauf von `send()` schrittweise in eine JVM-Klasse `TurnPipeline` (neues Modul `:conversation` oder `:core:memory`) verschieben, ohne Verhalten zu ändern. Tests mit `:ai:engine-fake` und SQLite-Testdatenbank.
 - **Tests:** Reihenfolge-Tests „Stopp vor Modell“, „kein Gedächtnis im Rollenspiel“, „intime Nachricht nie außerhalb ihrer Szene im Prompt“, „Antwort nach Fehler nicht gespeichert“.
 - **Abhängigkeiten:** vor WP1 und WP3. **Aufwand:** L.
-- **Stand 2026-12-10:** Schritt 1 erledigt (ADR-047): neues Modul `:conversation` mit `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Anzeige-Regeln), 10 Tests. Schritte 2 und 3 offen.
+- **Stand 2026-12-10:** Schritt 1 erledigt (ADR-047): neues Modul `:conversation` mit `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Anzeige-Regeln), 10 Tests. Schritt 3 (T02) erledigt. Schritt 2 (Kontextaufbau) offen.
 
 ### T02 · Sieben Nebenpfade zum Modell mit eigenem Prompt (P2)
 - **Stelle:** `ChatViewModel.kt` – `summarizeScene` Z. 568, `prepareProactive` 742, `writeDiary` 813, `updateSceneState` 862, `generateMeetupOpening` 1352, `backgroundAnswer` 1590, `generateOpening` 1711.
@@ -43,6 +43,7 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Auswirkung:** Charakter klingt in Tagebuch, Begrüßung oder Benachrichtigung anders; Schutzregeln könnten in einem Pfad fehlen.
 - **Lösung:** Gemeinsame `PromptContextFactory` mit Pflichtblöcken (Identität, Rolle, Schutz) und Pfad-spezifischen Zusätzen; im Zuge von T01.
 - **Tests:** Je Pfad ein Test „Pflichtblöcke vorhanden“. **Abhängigkeiten:** T01. **Aufwand:** M.
+- **Erledigt 2026-12-10:** `SidePrompts` in `:conversation` baut alle sieben Nebenwege. Sichtbare Wege (Benachrichtigung, Chat-Einstieg, Treffen-Eröffnung) tragen Profil, Stil und Anrede, interne nur den Steckbrief. Neu dadurch: Benachrichtigungen bekommen das Profil der Figur (vorher nur Steckbrief). 3 Tests.
 
 ### T03 · Zwei Stimmungssysteme im selben Prompt (P2)
 - **Stelle:** `character_mood` + `MoodRules.promptLines` (`relationship/state/.../state/Mood.kt`, Aufruf `ChatViewModel.kt` Z. 1134) und `emotional_states` + `EmotionRules` (`relationship/state/.../domain/RelationshipContext.kt` Z. 57).

@@ -569,12 +569,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-            PromptInput(
-                requestId = "scene-" + UUID.randomUUID(),
-                character = brief(character),
-                kind = ConversationKind.NORMAL,
-                history = msgs.takeLast(40).map { ChatMessage(it.role, it.text) },
-                userMessage = SCENE_SUMMARY_INSTRUCTION,
+            de.vera.conversation.SidePrompts.input(
+                de.vera.conversation.SidePrompts.Path.SCENE_SUMMARY, "scene-" + UUID.randomUUID(), de.vera.conversation.SidePrompts.Frame(brief(character)),
+                msgs.takeLast(40).map { ChatMessage(it.role, it.text) }, SCENE_SUMMARY_INSTRUCTION,
             ),
         )
         val out = StringBuilder()
@@ -756,6 +753,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             romanceAllowed = romanceOk,
             hardStopThisSession = hardStopThisSession,
         ) != ModeInstructions.Feelings.NONE
+        val proactiveProfile = de.vera.character.ProfileCompiler.compile(figure, de.vera.character.ProfileCompiler.Context(romanceAllowed = romanceOk))
         p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet(), romantic)
         if (!de.vera.character.FigureSwitches.notify(figure, slot)) { p.clearPrepared(); return }
         if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
@@ -767,14 +765,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         runCatching {
             val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
             val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                PromptInput(
-                    requestId = requestId,
-                    character = brief(character),
-                    kind = ConversationKind.COMPANION,
-                    userAddress = character?.userAddress ?: container.userSelf.state.value.name,
-                    userGender = container.userSelf.state.value.gender,
-                    history = recent.map { ChatMessage(it.role, it.text) },
-                    userMessage = de.vera.app.notify.Proactive.instruction(slot, romantic),
+                // Audit T02: Benachrichtigungen sprechen mit demselben Profil und Stil wie der Chat.
+                de.vera.conversation.SidePrompts.input(
+                    de.vera.conversation.SidePrompts.Path.PROACTIVE, requestId,
+                    de.vera.conversation.SidePrompts.Frame(
+                        brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                        proactiveProfile.lines, proactiveProfile.style.toPromptStyle(),
+                    ),
+                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(slot, romantic),
                 ),
             )
             val out = StringBuilder()
@@ -830,12 +828,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 diaryRequestId = requestId
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = ConversationKind.NORMAL,
-                        history = fresh.takeLast(40).map { ChatMessage(it.role, it.text) },
-                        userMessage = DiaryRepository.summaryInstruction(snapshot.characterName),
+                    de.vera.conversation.SidePrompts.input(
+                        de.vera.conversation.SidePrompts.Path.DIARY, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)),
+                        fresh.takeLast(40).map { ChatMessage(it.role, it.text) }, DiaryRepository.summaryInstruction(snapshot.characterName),
                     ),
                 )
                 val out = StringBuilder()
@@ -875,12 +870,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 diaryRequestId = requestId
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = ConversationKind.NORMAL,
-                        history = sceneMsgs.takeLast(30).map { ChatMessage(it.role, it.text) },
-                        userMessage = SCENE_STATE_INSTRUCTION + if (previous.isNotBlank()) " Bisheriger Stand: $previous" else "",
+                    de.vera.conversation.SidePrompts.input(
+                        de.vera.conversation.SidePrompts.Path.SCENE_STATE, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)),
+                        sceneMsgs.takeLast(30).map { ChatMessage(it.role, it.text) },
+                        SCENE_STATE_INSTRUCTION + if (previous.isNotBlank()) " Bisheriger Stand: $previous" else "",
                     ),
                 )
                 val out = StringBuilder()
@@ -1358,16 +1351,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                     val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                        PromptInput(
-                            requestId = requestId,
-                            character = brief(record),
-                            kind = ConversationKind.ROLEPLAY,
-                            userAddress = record?.userAddress ?: container.userSelf.state.value.name,
-                            userGender = container.userSelf.state.value.gender,
-                            history = emptyList(),
-                            userMessage = MEETUP_OPENING_INSTRUCTION,
-                            characterLines = compiled.lines,
-                            characterStyle = compiled.style.toPromptStyle(),
+                        de.vera.conversation.SidePrompts.input(
+                            de.vera.conversation.SidePrompts.Path.MEETUP_OPENING, requestId,
+                            de.vera.conversation.SidePrompts.Frame(
+                                brief(record), record?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                                compiled.lines, compiled.style.toPromptStyle(),
+                            ),
+                            emptyList(), MEETUP_OPENING_INSTRUCTION,
                             scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(m, de.vera.scenario.ScenarioGuards.blocksNearness(m)),
                         ),
                     )
@@ -1580,7 +1570,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         diaryRequestId = requestId
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-            PromptInput(requestId = requestId, character = brief(character), kind = ConversationKind.NORMAL, history = history, userMessage = instruction),
+            de.vera.conversation.SidePrompts.input(de.vera.conversation.SidePrompts.Path.BACKGROUND, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)), history, instruction),
         )
         val out = StringBuilder()
         container.activeEngine.generate(built.request).collect { e ->
@@ -1716,16 +1706,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         )
                         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                            PromptInput(
-                                requestId = requestId,
-                                character = brief(record),
-                                kind = ConversationKind.COMPANION,
-                                userAddress = record?.userAddress ?: container.userSelf.state.value.name,
-                                userGender = container.userSelf.state.value.gender,
-                                history = emptyList(),
-                                userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
-                                characterLines = compiled.lines,
-                                characterStyle = compiled.style.toPromptStyle(),
+                            de.vera.conversation.SidePrompts.input(
+                                de.vera.conversation.SidePrompts.Path.OPENING, requestId,
+                                de.vera.conversation.SidePrompts.Frame(
+                                    brief(record), record?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                                    compiled.lines, compiled.style.toPromptStyle(),
+                                ),
+                                emptyList(), de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
                             ),
                         )
                         val out = StringBuilder()

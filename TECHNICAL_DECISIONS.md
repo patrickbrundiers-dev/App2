@@ -367,5 +367,5 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Verschoben wird **ohne Verhaltensänderung**, Schritt für Schritt, jeder Schritt mit Tests. Texte und Reihenfolge bleiben wortgleich.
   - Schritt 1 (erledigt): `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Zurückhalten während des Streams, endgültiger Antworttext).
   - Schritt 2: Kontextaufbau (Gedächtnis, Beziehung, Stimmung, Profil, Treffen) als `TurnContext` mit Schnittstellen statt `VeraDatabase.Handle`.
-  - Schritt 3: gemeinsame Pflichtblöcke (Identität, Rolle, Schutz) für alle sieben Nebenwege zum Modell.
+  - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
 - **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.
