@@ -161,6 +161,8 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         val n = db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", conversationId)
         db.execute("DELETE FROM messages WHERE conversation_id = ?", conversationId)
         db.execute("UPDATE conversations SET window_start = 0, updated_at = ? WHERE conversation_id = ?", clock(), conversationId)
+        // v13: Gesprächszustand gehört zum Verlauf (offene Punkte bleiben wie das Gedächtnis).
+        db.execute("DELETE FROM conversation_state WHERE conversation_id = ?", conversationId)
         if (n > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', ?, ?)", n, clock())
     }
 

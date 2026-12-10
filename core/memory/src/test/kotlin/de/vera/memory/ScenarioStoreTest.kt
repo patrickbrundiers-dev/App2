@@ -44,7 +44,7 @@ class ScenarioStoreTest {
             val conv = chat.newConversation(a, "ROLEPLAY", "Ein Café").conversationId
             chat.appendMessage(conv, "USER", "Hallo", "m1", "NORMAL")
             Schema.migrate(db)
-            assertEquals(12, Schema.currentVersion(db))
+            assertEquals(Schema.VERSION, Schema.currentVersion(db))
             assertEquals(1, chat.messages(conv).size)
             assertEquals(0L, db.longValue("SELECT count(*) FROM scenarios"))
             assertEquals(conv, chat.currentConversation(a).conversationId)
