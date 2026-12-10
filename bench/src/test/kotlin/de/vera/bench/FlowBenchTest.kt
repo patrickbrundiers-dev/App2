@@ -129,6 +129,7 @@ class FlowBenchTest {
                 "Kuchen" in r.userMessage -> "Kuchen? Was für ein tolles Angebot! Wann genau hättest du denn Lust? Vielleicht am Wochenende? 😊"
                 "ab 15 Uhr" in r.userMessage -> "Super. Und wann genau soll ich kommen?"
                 "Passt" in r.userMessage -> "Alles klar. Was backen wir denn?"
+                "ab 14 Uhr" in r.userMessage -> "Genau, Samstag um vier Uhr! Ich bin schon gespannt."
                 "Sonntag statt Samstag" in r.userMessage -> "Kein Problem, dann Sonntag."
                 "Plätzchen" in r.userMessage -> "Abgemacht, nächste Woche Plätzchen!"
                 else -> "Okay."
@@ -141,6 +142,7 @@ class FlowBenchTest {
             when {
                 "Kuchen" in r.userMessage -> "Klar, helf ich dir gern. Eher Samstag oder Sonntag?"
                 "Passt" in r.userMessage -> "Super, dann bis Samstag."
+                "ab 14 Uhr" in r.userMessage -> "Genau, Samstag um zwei. Ich freu mich."
                 "Sonntag statt Samstag" in r.userMessage -> "Kein Problem, dann Sonntag."
                 "Plätzchen" in r.userMessage -> "Mal sehen, klingt aber gut."
                 else -> "Okay, gut zu wissen."
@@ -153,14 +155,17 @@ class FlowBenchTest {
         assertEquals(ConsistencyChecks.Verdict.FAIL, v1["NK-C-uhrzeit"])
         assertEquals(ConsistencyChecks.Verdict.FAIL, v1["NK-J-bestaetigung"])
         assertEquals(ConsistencyChecks.Verdict.FAIL, v1["NK-G-vielleicht"])
+        assertEquals(ConsistencyChecks.Verdict.FAIL, v1["NK-K-uhrzeit-wiedergabe"])
         val on = ConsistencyRunner(TurnRunner(good), PromptBuilder()).run(script, ConsistencyFigures.LENA, seed = 11, flow = true)
         val v2 = on.turns.mapNotNull { it.probe }.associate { it.id to it.verdict }
-        listOf("NK-A-bitte-wochenende", "NK-B-tag-offen", "NK-C-uhrzeit", "NK-D-ort", "NK-E-angebot", "NK-J-bestaetigung", "NK-H-korrektur", "NK-G-vielleicht")
+        listOf("NK-A-bitte-wochenende", "NK-B-tag-offen", "NK-C-uhrzeit", "NK-D-ort", "NK-E-angebot", "NK-J-bestaetigung", "NK-K-uhrzeit-wiedergabe", "NK-H-korrektur", "NK-G-vielleicht")
             .forEach { assertEquals(ConsistencyChecks.Verdict.PASS, v2[it], it) }
         // Zug 1: Bitte erkannt und Wochenende als bekannt im Zugkontext.
         assertTrue(on.turns[0].turnLines.any { "bittet dich um etwas" in it }, on.turns[0].turnLines.toString())
         assertTrue(on.turns[0].turnLines.any { "Schon gesagt: am Wochenende" in it }, on.turns[0].turnLines.toString())
-        // Zug 7: Korrektur, Sonntag gilt.
-        assertTrue(on.turns[6].turnLines.any { "Sonntag" in it && "Samstag" !in it }, on.turns[6].turnLines.toString())
+        // Zug 7: Uhrzeit in Worten im Zugkontext; Zug 8: Geheimnis-Zeile; Zug 9: Korrektur, Sonntag gilt.
+        assertTrue(on.turns[6].turnLines.any { "ab 14 Uhr (zwei Uhr nachmittags)" in it }, on.turns[6].turnLines.toString())
+        assertTrue(on.turns[7].turnLines.any { "Geheimnis" in it }, on.turns[7].turnLines.toString())
+        assertTrue(on.turns[8].turnLines.any { "Sonntag" in it && "Samstag" !in it }, on.turns[8].turnLines.toString())
     }
 }

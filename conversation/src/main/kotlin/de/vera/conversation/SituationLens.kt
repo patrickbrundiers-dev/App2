@@ -13,7 +13,9 @@ object SituationLens {
     /** Interne Gesprächsarten (Auftrag §4.1), nie in der Oberfläche sichtbar. */
     enum class Kind { CASUAL_CHAT, DIRECT_QUESTION, REQUEST_OR_OFFER,
         /** Kontextlogik K2: Dein Gegenüber bittet die Figur um etwas („Könntest du mir am Wochenende helfen?“). */
-        REQUEST, STATUS_UPDATE, EMOTIONAL_SUPPORT, DETAIL_WANTED, FAREWELL, SHORT, UNCLEAR }
+        REQUEST,
+        /** Dein Gegenüber macht ein Geheimnis oder eine Überraschung daraus („Das verrate ich dir noch nicht“). */
+        SECRET, STATUS_UPDATE, EMOTIONAL_SUPPORT, DETAIL_WANTED, FAREWELL, SHORT, UNCLEAR }
 
     data class Input(
         val userText: String,
@@ -48,6 +50,12 @@ object SituationLens {
         """\b(?:kannst|könntest|würdest) du (?:mal |bitte |vielleicht |eventuell )*(?:für mich|mit mir)\b.{0,60}?\b(?:helfen|backen|kochen|aufbauen|tragen|schauen|gucken|abholen)\b""",
         """\b(?:bräuchte|brauche) (?:mal )?(?:deine|ein bisschen) hilfe\b""",
     )
+    /** Du hältst etwas zurück (Kuchen-Fall 2: Mara tat danach so, als hätte sie selbst das Geheimnis). */
+    private val SECRET = rx(
+        """\b(?:das |es )?verrat(?:e)? ich (?:dir )?(?:noch |jetzt |aber )?nicht\b""", """\bwird (?:noch )?nicht verraten\b""", """\b(?:ist|bleibt) (?:noch )?(?:ein |mein )?geheimnis\b""",
+        """\blass dich überraschen\b""", """\bwirst du (?:schon )?(?:sehen|merken)\b""", """\bsag ich (?:dir )?(?:noch )?nicht\b""", """\bist eine überraschung\b""",
+    )
+
     /** Angebot deines Gegenübers an die Figur („Ich kann dir das Rezept schicken“). */
     private val USER_OFFER = rx(
         """\bich (?:kann|könnte|würde|werde) dir\b.{0,60}?\b(?:schicken|geben|bringen|mitbringen|leihen|zeigen|helfen|vorbeibringen|ausdrucken)\b""",
@@ -74,6 +82,8 @@ object SituationLens {
         "Keine Nebentätigkeiten erzählen und keine übertriebene Begeisterung."
     const val LINE_REQUEST = "Dein Gegenüber bittet dich um etwas: Sag zuerst, ob du hilfst, so wie es zu dir passt (gern, vielleicht, leider nicht). " +
         "Danach höchstens eine Rückfrage, und nur zu etwas, das wirklich noch offen ist. Keine Begeisterungsfloskeln."
+    const val LINE_SECRET = "Dein Gegenüber macht ein Geheimnis daraus und weiß es selbst, du nicht: Reagier neugierig oder neckend darauf, " +
+        "zum Beispiel mit einer Vermutung. Tu nicht so, als wüsstest du es oder als hättest du selbst ein Geheimnis."
     const val LINE_CONFIRM = "Kurze Bestätigung: knapp reagieren, die Absprache nicht wiederholen."
     const val LINE_STATUS = "Kurze Mitteilung: kurz und natürlich antworten, ohne etwas dazuzuerzählen."
     const val LINE_EMOTION = "Hier geht es um etwas, das dein Gegenüber beschäftigt: Nimm dir Raum für eine echte Reaktion, nicht knapp abfertigen und keine Floskeln."
@@ -92,6 +102,7 @@ object SituationLens {
             i.serious || EMOTION.containsMatchIn(t) -> Kind.EMOTIONAL_SUPPORT
             DETAIL.containsMatchIn(t) -> Kind.DETAIL_WANTED
             i.intent == DialogueStateTracker.Intent.FAREWELL -> Kind.FAREWELL
+            SECRET.containsMatchIn(t) -> Kind.SECRET
             REQUEST.containsMatchIn(t) && !USER_OFFER.containsMatchIn(t) -> Kind.REQUEST
             OFFER.containsMatchIn(t) || USER_OFFER.containsMatchIn(t) || (i.lastAnswer?.let(::figureAsked) == true &&
                 words <= 10 && Regex("""^\s*(?:ja|klar|na klar|sicher|gern|gerne|logo|türlich)\b""", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Kind.REQUEST_OR_OFFER
@@ -111,6 +122,7 @@ object SituationLens {
             Kind.DETAIL_WANTED -> LINE_DETAIL
             Kind.FAREWELL -> LINE_FAREWELL.takeUnless { i.fixedLength }
             Kind.REQUEST -> LINE_REQUEST
+            Kind.SECRET -> LINE_SECRET
             Kind.REQUEST_OR_OFFER -> LINE_OFFER
             Kind.STATUS_UPDATE -> if (CONFIRM.containsMatchIn(t)) LINE_CONFIRM else LINE_STATUS
             Kind.SHORT -> LINE_SHORT.takeUnless { i.fixedLength }

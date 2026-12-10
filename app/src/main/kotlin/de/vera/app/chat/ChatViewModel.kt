@@ -1431,7 +1431,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                         sentAt,
                                     )
                                     val hit = de.vera.conversation.KnownFacts.reasked(shownText.orEmpty(), known)
-                                    diag.update(requestId) { it.reasked = hit?.slot?.name }
+                                    val wrongTime = de.vera.conversation.KnownFacts.misstatedTime(shownText.orEmpty(), known)
+                                    diag.update(requestId) { it.reasked = if (wrongTime != null) "TIME_WRONG" else hit?.slot?.name }
                                 }
                                 // Chatverlauf 2.0 (ADR-048, A1): wie oft die Engine das Gespräch fortsetzen konnte (Messen-Tab).
                                 container.engineReuse.value = container.engineReuse.value.let { (r, t) ->

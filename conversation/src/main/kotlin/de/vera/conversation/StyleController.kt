@@ -74,7 +74,12 @@ object StyleController {
         // 0b. Kontextlogik K5/K3: erst der Hinweis nach einer doppelten Rückfrage, dann was schon gesagt ist (je höchstens eine Zeile).
         if (!i.story && i.userTexts.isNotEmpty()) {
             val before = i.userTexts.dropLast(1)
-            recent.lastOrNull()?.let { last -> KnownFacts.reasked(last, KnownFacts.facts(before, i.now, i.zone)) }?.let { out += KnownFacts.reaskHint(it) }
+            val beforeFacts = KnownFacts.facts(before, i.now, i.zone)
+            recent.lastOrNull()?.let { last ->
+                // K7 vor K5: eine falsch wiedergegebene Uhrzeit ist schlimmer als eine doppelte Rückfrage.
+                KnownFacts.misstatedTime(last, beforeFacts)?.let { said -> out += KnownFacts.misstatedHint(said, beforeFacts.first { it.slot == KnownFacts.Slot.TIME }) }
+                    ?: KnownFacts.reasked(last, beforeFacts)?.let { out += KnownFacts.reaskHint(it) }
+            }
             KnownFacts.line(i.userTexts, i.now, i.zone)?.let { out += it }
         }
         // 1. Frage am Ende: Schwelle nach Einstellung der Figur.

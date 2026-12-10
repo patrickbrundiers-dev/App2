@@ -124,4 +124,32 @@ class KnownFactsTest {
         val story = StyleController.lines(StyleController.Input(answers = emptyList(), userText = kuchen, story = true, userTexts = listOf(kuchen), now = now, zone = zone))
         assertTrue(story.none { "Schon gesagt" in it || "bittet dich" in it }, story.toString())
     }
+
+    @Test fun k7_uhrzeitFalschWiedergegeben() {
+        // Patricks Gerät, 2026-12-10: „Samstag ab 14 Uhr“ → Mara: „Genau, Samstag um vier Uhr!“
+        val f = facts("super dann haben wir Samstag ab 14 Uhr ein backtag 😂😊")
+        val t = f.single { it.slot == KnownFacts.Slot.TIME }
+        assertEquals("ab 14 Uhr (zwei Uhr nachmittags)", t.value)
+        assertEquals("um vier Uhr", KnownFacts.misstatedTime("Genau, Samstag um vier Uhr! Ich bin schon gespannt.", f))
+        assertNull(KnownFacts.misstatedTime("Genau, Samstag um zwei! Ich freu mich.", f))
+        assertNull(KnownFacts.misstatedTime("Super, Samstag ab 14 Uhr also.", f))
+        assertNull(KnownFacts.misstatedTime("Super, ich bring Mehl mit.", f))
+        assertNull(KnownFacts.misstatedTime("Klar, so gegen halb drei bin ich da.", f))
+        // Nächster Zug: Hinweis zum Richtigstellen statt Rückfrage-Hinweis.
+        val lines = StyleController.lines(StyleController.Input(
+            answers = listOf("Genau, Samstag um vier Uhr! Ich bin schon gespannt."), userText = "das verrate ich dir noch nicht",
+            userTexts = listOf("super dann haben wir Samstag ab 14 Uhr ein backtag 😂😊", "das verrate ich dir noch nicht"), now = now, zone = zone,
+        ))
+        assertEquals(SituationLens.LINE_SECRET, lines[0])
+        assertTrue(lines[1].startsWith("Du hast eben „um vier Uhr“ geschrieben, ausgemacht ist aber ab 14 Uhr (zwei Uhr nachmittags)"), lines.toString())
+        assertEquals("ein Uhr nachts", KnownFacts.spoken(1))
+        assertEquals("zwölf Uhr mittags", KnownFacts.spoken(12))
+    }
+
+    @Test fun geheimnisErkannt() {
+        listOf("das verrate ich dir noch nicht", "Lass dich überraschen!", "Das ist ein Geheimnis.", "Wirst du schon sehen 😏").forEach {
+            assertEquals(SituationLens.Kind.SECRET, SituationLens.classify(SituationLens.Input(it)), it)
+        }
+        assertEquals(SituationLens.Kind.DIRECT_QUESTION, SituationLens.classify(SituationLens.Input("Verrätst du mir dein Geheimrezept?")))
+    }
 }

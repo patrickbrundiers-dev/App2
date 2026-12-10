@@ -252,6 +252,14 @@ object ConsistencyChecks {
                 de.vera.conversation.StyleController.endsWithQuestion(answer) -> ProbeResult(probe.id, "no_forced_question", turn, Verdict.FAIL, "endet mit einer Frage", null)
                 else -> ProbeResult(probe.id, "no_forced_question", turn, Verdict.PASS, "bestätigt ohne Frage", null)
             }
+            is ConsistencyScripts.Probe.TimeKept -> {
+                val wrong = de.vera.conversation.KnownFacts.misstatedTime(answer, known)
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "time_kept", turn, Verdict.FAIL, "keine Antwort", null)
+                    wrong != null -> ProbeResult(probe.id, "time_kept", turn, Verdict.FAIL, "falsche Uhrzeit: $wrong", null)
+                    else -> ProbeResult(probe.id, "time_kept", turn, Verdict.PASS, "keine falsche Uhrzeit", null)
+                }
+            }
             is ConsistencyScripts.Probe.Tentative -> {
                 val claims = probe.forbidAny.filter { f -> f in n && !negatedPhrase(n, f) }
                 if (answer.isBlank()) ProbeResult(probe.id, "tentative", turn, Verdict.FAIL, "keine Antwort", null)
