@@ -1008,6 +1008,31 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
         val mode = consent.mode
         val env = consent.envelope
+        // Intuitive Chatsteuerung (Phase 2): einmal je Nachricht, nach Stopp/Grenzen (TurnGate) und nie in Nähe.
+        // Startet nie Nähe, setzt nie sceneSuggested, leitet keine Zustimmung ab. Fehler → normales Gespräch.
+        val intent = if (!interrupted && gate.ageStopCategory == null) runCatching {
+            val bi = de.vera.relationship.domain.BalancedInitiative
+            val im = initiativeMemory(characterId)
+            de.vera.conversation.ChatIntent.decide(
+                de.vera.conversation.ChatIntent.Input(
+                    trimmed,
+                    inMeetup = meetupScenario != null,
+                    roleplay = s.kind == ConversationKind.ROLEPLAY && meetupScenario == null,
+                    nearness = modeBefore.isEscalated || mode.isEscalated || envBefore != null || env != null,
+                    suggested = bi.pendingSuggestion(im),
+                    mutedToday = mutedToday(characterId),
+                    declinePause = bi.inDeclinePause(im, System.currentTimeMillis()),
+                ),
+            )
+        }.getOrNull() else null
+        when (val a = intent?.action) {
+            is de.vera.conversation.ChatIntent.Action.StartMeetup -> { startMeetupFromChat(characterId, conversationId, trimmed, a.type); return }
+            de.vera.conversation.ChatIntent.Action.EndMeetup, de.vera.conversation.ChatIntent.Action.PauseMeetup -> {
+                leaveMeetupFromChat(conversationId, trimmed, a == de.vera.conversation.ChatIntent.Action.EndMeetup); return
+            }
+            de.vera.conversation.ChatIntent.Action.MuteToday -> setMutedToday(characterId)
+            else -> Unit
+        }
         _state.update { it.copy(intimacyMode = mode, askFirst = askFirst ?: it.askFirst.takeIf { _ -> env != null }, sceneSuggested = false) }
 
         // Intime Nachrichten kommen nur innerhalb ihrer laufenden Szene in den Prompt (E3, ADR-040).
@@ -1103,6 +1128,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         planInitiative(h, characterId, s.kind, trimmed, figure, bond.model, lastDay, serious, modeBefore.isEscalated || mode.isEscalated)
                     }.getOrNull()
                     initiativeLines = listOfNotNull(balanced?.line)
+                    // Intuitive Chatsteuerung: Rückfrage oder Steueranweisung ersetzt die eigene Initiative dieses Zugs.
+                    // Eine Rückfrage zählt wie ein Vorschlag (ein Ja darauf startet, ein Nein löst die Pause aus).
+                    intent?.let { d -> d.turnLine?.let { line ->
+                        val a = d.action
+                        balanced = if (a is de.vera.conversation.ChatIntent.Action.AskMeetup && s.kind != ConversationKind.ROLEPLAY)
+                            de.vera.relationship.domain.BalancedInitiative.Initiative(de.vera.relationship.domain.BalancedInitiative.Kind.ACTIVITY_IDEA, line, template = a.type)
+                        else null
+                        initiativeLines = listOf(line)
+                    } }
                     maxOffer = de.vera.relationship.domain.NearnessPolicy.maxOffer(bond.model, intimacy().romanceEnabled, adult?.roleGate)
                     // Erwachsenenbereich (ADR-040): Prüfkette, geschützter Block, Szenen-Erinnerungen.
                     val a = adult
@@ -1406,7 +1440,38 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Neues erfundenes Treffen mit eigenem Gespräch starten (Startdialog). */
-    fun startMeetup(type: de.vera.scenario.ScenarioType, title: String, setting: String, tone: String) {
+    fun startMeetup(type: de.vera.scenario.ScenarioType, title: String, setting: String, tone: String) = startMeetup(type, title, setting, tone, null)
+
+    /**
+     * Intuitive Chatsteuerung: dein eindeutiger Wunsch im Chat startet das Treffen direkt. Deine Nachricht bleibt im Hauptchat,
+     * zählt für die Eigeninitiative (ein offener Vorschlag ist damit beantwortet) und wird im Einstieg aufgegriffen.
+     */
+    private fun startMeetupFromChat(characterId: CharacterId, conversationId: String, text: String, type: de.vera.scenario.ScenarioType) {
+        viewModelScope.launch {
+            val msgId = UUID.randomUUID().toString()
+            val ok = runCatching { database.use { h -> h.chat.appendMessage(conversationId, "USER", text, msgId, IntimacyMode.NORMAL.name, null) } }.isSuccess
+            if (!ok) { _state.update { it.copy(notice = "Die Nachricht konnte nicht gespeichert werden.") }; return@launch }
+            _state.update { it.copy(messages = it.messages + UiMessage(msgId, ChatRole.USER, text, at = System.currentTimeMillis())) }
+            runCatching {
+                val bi = de.vera.relationship.domain.BalancedInitiative
+                val m = bi.onReply(bi.onUserMessage(initiativeMemory(characterId), text, System.currentTimeMillis()), null, System.currentTimeMillis())
+                initiativePrefs.edit().putString(characterId.value, m.encode()).apply()
+            }
+            val t = de.vera.scenario.ScenarioPrompt.template(type)
+            startMeetup(type, t.title, t.setting, "", text)
+        }
+    }
+
+    /** „Beenden wir das“ / „Lass uns Pause machen“ im Treffen: deine Nachricht bleibt im Treffen, dann wie die Knöpfe. */
+    private fun leaveMeetupFromChat(conversationId: String, text: String, end: Boolean) {
+        viewModelScope.launch {
+            val msgId = UUID.randomUUID().toString()
+            runCatching { database.use { h -> h.chat.appendMessage(conversationId, "USER", text, msgId, IntimacyMode.NORMAL.name, null) } }
+            if (end) endMeetup() else pauseMeetup()
+        }
+    }
+
+    private fun startMeetup(type: de.vera.scenario.ScenarioType, title: String, setting: String, tone: String, wish: String?) {
         val characterId = _state.value.characterId ?: return
         if (_state.value.generating) return
         viewModelScope.launch {
@@ -1425,7 +1490,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             load(characterId, result)
             _state.update { it.copy(notice = de.vera.scenario.ScenarioPrompt.FICTION_NOTICE) }
             // Paket 6: Die Figur eröffnet die Szene (Ankunft, Begrüßung). Ohne Modell beginnt das Treffen mit deiner Nachricht.
-            meetupScenario?.let { generateMeetupOpening(it) }
+            meetupScenario?.let { generateMeetupOpening(it, wish) }
         }
     }
 
@@ -1433,7 +1498,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
      * Einstieg ins Treffen (Paket 6): zwei, drei Sätze der Figur zu Ankunft und Begrüßung, mit Treffenblock und Profil.
      * Wie der Chat-Einstieg abbrechbar (Schreiben bricht ab) und nur, solange das Treffen noch leer ist. Keine Nähe.
      */
-    private fun generateMeetupOpening(m: de.vera.scenario.Scenario) {
+    private fun generateMeetupOpening(m: de.vera.scenario.Scenario, wish: String? = null) {
         if (!engineReady()) return
         val st = _state.value
         val characterId = st.characterId ?: return
@@ -1460,7 +1525,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 brief(record), record?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
                                 compiled.lines, compiled.style.toPromptStyle(),
                             ),
-                            emptyList(), MEETUP_OPENING_INSTRUCTION,
+                            emptyList(), MEETUP_OPENING_INSTRUCTION + (wish?.let { meetupWishLine(it) } ?: ""),
                             scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(m, de.vera.scenario.ScenarioGuards.blocksNearness(m)),
                         ),
                     )
@@ -1710,6 +1775,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val bi = de.vera.relationship.domain.BalancedInitiative
         val memory = bi.onUserMessage(initiativeMemory(id), text, now)
         initiativePrefs.edit().putString(id.value, memory.encode()).apply()
+        if (mutedToday(id)) return null
         val gapDays = if (lastDay == null) 0L else java.time.temporal.ChronoUnit.DAYS.between(lastDay, LocalDate.now()).coerceAtLeast(0)
         val scenes = h.scenarios.list(id)
             .filter { it.status == de.vera.scenario.ScenarioStatus.PAUSED || it.status == de.vera.scenario.ScenarioStatus.ENDED }
@@ -1734,6 +1800,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             ),
         )
     }
+
+    /** „Heute lieber nur reden“: gilt für diese Figur bis Mitternacht (nur ein Datum, kein Text). */
+    private fun mutedToday(id: CharacterId) = initiativePrefs.getString("mute_" + id.value, null) == LocalDate.now().toString()
+    private fun setMutedToday(id: CharacterId) = initiativePrefs.edit().putString("mute_" + id.value, LocalDate.now().toString()).apply()
 
     private fun noteInitiativeReply(id: CharacterId, offered: de.vera.relationship.domain.BalancedInitiative.Initiative?) {
         val m = de.vera.relationship.domain.BalancedInitiative.onReply(initiativeMemory(id), offered, System.currentTimeMillis())
@@ -1883,6 +1953,11 @@ private const val MEETUP_MIN_FOR_STORY = 6
 private const val MEETUP_OPENING_INSTRUCTION =
     "(Regieanweisung, nicht Teil der Szene: Eröffne das erfundene Treffen mit zwei oder drei kurzen Sätzen. Ankunft und Begrüßung, " +
         "höchstens ein kleines Detail der Umgebung. Beschreibe nicht, was dein Gegenüber tut, sagt oder fühlt, und stell höchstens eine Frage.)"
+/** Einstieg nach Wunsch im Chat: deine Worte aufgreifen, nichts erneut fragen (Auftrag §5). Gekürzt, nie Nähe. */
+private fun meetupWishLine(wish: String): String =
+    " (Dein Gegenüber hatte im Chat gerade geschrieben: „${wish.replace(Regex("\\s+"), " ").take(160)}“. Steig direkt darauf ein, als wärt ihr gerade " +
+        "angekommen, und frag nicht noch einmal, ob ihr das machen wollt.)"
+
 private const val MEETUP_SUMMARY_INSTRUCTION =
     "Fasse eure erfundene gemeinsame Szene in zwei kurzen Sätzen zusammen: wo ihr wart und was Schönes oder Wichtiges passiert ist. " +
         "Nur was wirklich in der Szene vorkam, nichts erfinden, keine Körperbeschreibungen, keine Gedanken, keine Markierungen."

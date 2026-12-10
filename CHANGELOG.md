@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Erlebnisse direkt aus dem Chat (intuitive Chatsteuerung)
+- Schreibst du „Lass uns ins Café gehen“ oder sagst Ja auf einen Treffen-Vorschlag der Figur, beginnt das erfundene Treffen sofort, ohne Menü. Die Figur greift deine Worte im Einstieg auf.
+- Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.
+- Im Treffen wirken „Beenden wir das“, „Stopp“ und „Lass uns Pause machen“ wie die Knöpfe. „Heute lieber nur reden“ stoppt Erlebnis-Vorschläge bis Mitternacht. „Erzähl du mal“ und „Bleib bei dem Thema“ versteht die Figur.
+- Nähe bleibt unberührt: Ein Treffen startet nie Nähe, und in einer Nähe-Szene wird nichts automatisch erkannt.
+
 ### 2026-12-10 – Drei Figuren: offene Punkte geschlossen
 - Löschst du eine Figur (zum Beispiel Mara), verschwindet auch, was andere Figuren aus ihren Szenen erfahren haben. Daniels eigenes Gedächtnis bleibt. Reste aus älteren Versionen räumt die App beim Start auf.
 - Meldet sich eine Figur mit Tagesablauf von selbst, kennt sie beim Schreiben Wochentag und Uhrzeit der Meldung. Ist sie laut Alltag gerade beschäftigt (Mara samstags früh auf dem Markt), schreibt sie kurz und passend dazu, statt so zu tun, als hätte sie Zeit.

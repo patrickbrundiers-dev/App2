@@ -126,6 +126,18 @@ object BalancedInitiative {
         return m.copy(userMessages = m.userMessages + 1, declinedAt = if (declined) now else m.declinedAt)
     }
 
+    /**
+     * Die Vorlage, die die Figur in ihrer letzten Antwort vorgeschlagen hat, oder null. Nur gültig, solange seit dem
+     * Vorschlag keine weitere Antwort kam (vor [onUserMessage] aufrufen).
+     */
+    fun pendingSuggestion(m: Memory): ScenarioType? {
+        if (m.lastKind != Kind.ACTIVITY_IDEA || m.lastInitiativeReply != m.replies) return null
+        return m.templateAt.entries.firstOrNull { it.value == m.lastActivityAt }?.key
+    }
+
+    /** Läuft gerade die Pause nach einem Nein? Dann fragt die Figur auch nicht von sich aus nach einem Treffen. */
+    fun inDeclinePause(m: Memory, now: Long): Boolean = now - m.declinedAt < DECLINE_PAUSE_DAYS * DAY
+
     /** Nach einer fertigen Antwort: Antwort zählen und, falls eine Initiative angeboten wurde, sie vermerken. */
     fun onReply(m: Memory, offered: Initiative?, now: Long): Memory {
         val r = m.replies + 1
