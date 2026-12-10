@@ -72,4 +72,19 @@ class DialogueStateTrackerTest {
         assertEquals(min(0), DialogueStateTracker.onUser(s, "Wie geht's?", min(10)).state.sessionStartedAt)
         assertEquals(min(400), DialogueStateTracker.onUser(s, "Da bin ich wieder", min(400)).state.sessionStartedAt)
     }
+
+    @Test fun impliedSwitchGivesNoPromptLine() {
+        // Gerätelauf N12 (build-393): „langer Tag“ → „Drucker ausgefallen“ ist kein Themenwechsel; keine Zeile, keine
+        // Behauptung, die Frage der Figur sei offen geblieben.
+        val t0 = DialogueStateTracker.onUser(DialogueStateTracker.State(), "Puh, langer Tag heute.", 1_000)
+        val s1 = DialogueStateTracker.onCharacter(t0.state, "Oh nein. Was war denn so anstrengend?", 2_000)
+        val text = "Im Büro ist der Drucker dreimal ausgefallen."
+        val t1 = DialogueStateTracker.onUser(s1, text, 3_000)
+        assertTrue(DialogueStateTracker.promptLines(t1, s1, text).isEmpty())
+        // Ausdrücklicher Wechsel: Zeile plus Hinweis auf die offene Frage.
+        val text2 = "Übrigens, ich habe einen neuen Hund."
+        val t2 = DialogueStateTracker.onUser(s1, text2, 3_000)
+        val lines = DialogueStateTracker.promptLines(t2, s1, text2)
+        assertTrue(lines.any { "Neues Thema" in it } && lines.any { "offen geblieben" in it }, lines.toString())
+    }
 }
