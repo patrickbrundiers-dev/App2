@@ -46,6 +46,8 @@ object EventDetector {
     private val PLAN = rx(
         """\bich (?:will|werde|muss|möchte|plane|wollte)\b""", """\bich hab(?:e)? vor\b""", """\bwir (?:wollen|werden|müssen|fahren|gehen|fliegen)\b""",
         """\bich (?:fahre|fliege|gehe|treffe|besuche)\b""",
+        // Umgestellte Wortfolge („Am Samstag gehe ich klettern“, „Morgen fahren wir“), im Deutschen der Normalfall nach Zeitangaben.
+        """\b(?:will|werde|muss|möchte|plane|fahre|fliege|gehe|treffe|besuche) ich\b""", """\b(?:wollen|werden|müssen|fahren|gehen|fliegen) wir\b""",
     )
     private val NEWS = rx(
         """\bich hab(?:e)? (?:endlich |gerade |heute |jetzt )?(?:den job|die stelle|eine neue stelle|einen neuen job|die prüfung bestanden|bestanden|gekündigt|eine (?:neue )?wohnung|meinen führerschein)\b""",

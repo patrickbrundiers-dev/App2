@@ -65,7 +65,7 @@ class MeetupBenchTest {
         val r = runner { "Okay." }
         val run = r.run(ConsistencyScripts.SC10, ConsistencyFigures.LIVIA, seed = 11)
         val json = ConsistencyRunner.report(RunContext(mapOf(), mapOf(), mapOf(), mapOf()), listOf(run), "2026-12-10T00:00:00Z", 4096, includeTexts = false).toString()
-        assertTrue("\"version\":3" in json)
+        assertTrue("\"version\":${ConsistencyRunner.REPORT_VERSION}" in json)
         assertTrue("\"prompt_parts\"" in json && "\"meetup\"" in json)
         assertFalse("Okay." in json, "ohne Texte")
     }
