@@ -7,6 +7,7 @@
 - Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.
 - Im Treffen wirken „Beenden wir das“, „Stopp“ und „Lass uns Pause machen“ wie die Knöpfe. „Heute lieber nur reden“ stoppt Erlebnis-Vorschläge bis Mitternacht. „Erzähl du mal“ und „Bleib bei dem Thema“ versteht die Figur.
 - Nähe bleibt unberührt: Ein Treffen startet nie Nähe, und in einer Nähe-Szene wird nichts automatisch erkannt.
+
 ### 2026-12-10 – Intimes Erleben, Phase G
 - In laufenden Szenen mischt die Figur die Antwortlänge: Nach drei gleich langen Antworten darf die nächste kürzer oder ausführlicher sein, und eine viel zu lange Antwort wird beim nächsten Mal kürzer. Grundlage ist die Szenenlänge der Figur (kurz, mittel, lang). Fragenquote und Floskelregeln gelten in Szenen weiterhin nicht.
 - Messen-Tab, Opt-in: drei neue Fälle BM-M1 bis BM-M3. Dieselbe harmlose, romantische Szene läuft mit drei Ausdrucksprofilen (schüchtern und wortkarg, selbstbewusst und neckend, zärtlich und gesprächig). Je Profil gibt es eine Ja/Nein-Prüfung, die Antworttexte stehen nicht im Bericht.
