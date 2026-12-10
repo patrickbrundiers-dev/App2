@@ -35,6 +35,8 @@ enum class EventType(
      * wird aber nie als reales Erlebnis dargestellt („Was ihr wirklich gemeinsam hattet“).
      */
     FICTIONAL_SCENE("Gemeinsame Geschichte (fiktiv)", 2),
+    /** Erwachsenenmodus 2.0 M5: Kompliment oder Flirt des Nutzers. Zählt nur bei erlaubter Romantik (RelationshipEngine). */
+    FLIRT("Kompliment oder Flirt", 1),
 }
 
 enum class EventSource { RULE, MODEL, USER }

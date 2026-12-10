@@ -119,7 +119,7 @@ fun RelationshipOverview(
         }
         if (showValues) {
             Text("Interne Werte der Figur, keine Bewertung von dir.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Dimension.entries.forEach { d -> Value(d.label, m.dims[d], d.describe(m.dims[d])) }
+            Dimension.entries.filter { it != Dimension.ATTRACTION || romanceAllowed }.forEach { d -> Value(d.label, m.dims[d], d.describe(m.dims[d])) }
             Text("Phasen", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             Phase.entries.forEach { p ->
                 val mark = when {

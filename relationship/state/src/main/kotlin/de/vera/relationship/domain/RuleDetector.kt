@@ -40,6 +40,13 @@ object RuleDetector {
             """\behrlich gesagt\b""", """\bum ehrlich zu sein\b""", """\bich muss dir (was|etwas) (sagen|gestehen)\b""",
             """\bdas fällt mir schwer zu sagen\b""",
         ),
+        // Erwachsenenmodus 2.0 M5: Komplimente und Flirt (nur Wirkung auf „Anziehung“, nie auf eine Grenze).
+        EventType.FLIRT to rx(
+            """\bdu bist (so |echt |wirklich |total |einfach )?(süß|hübsch|schön|wunderschön|sexy|heiß|attraktiv|bezaubernd)(?!\p{L})""",
+            """\bdu siehst (so |echt |wirklich )?(gut|süß|hübsch|toll|umwerfend|wunderschön) aus(?!\p{L})""",
+            """\bich vermisse dich(?!\p{L})""", """\bich denk(e)? (oft |ständig |immer )?an dich(?!\p{L})""",
+            """\bdein lächeln(?!\p{L})""", """\b(kuss|küsschen)(?!\p{L})""",
+        ),
         EventType.PERSONAL_SHARE to rx(
             """\bich fühle mich\b""", """\bich habe? angst\b""", """\bich mache mir sorgen\b""",
             """\bmir geht es (gerade |heute |echt |nicht so )?(gut|schlecht|mies|nicht gut)\b""",
@@ -54,7 +61,11 @@ object RuleDetector {
             return listOf(EventProposal(EventType.RUDE, text.take(40), EventSource.RULE, "Verletzende Bemerkung"))
         }
         val found = patterns.mapNotNull { (type, rx) ->
-            rx.find(text)?.let { EventProposal(type, it.value, EventSource.RULE, sentenceAround(text, it.range.first)) }
+            rx.find(text)?.let {
+                // Flirt ohne Zitat in der Timeline: nur die Art, nie der Wortlaut.
+                if (type == EventType.FLIRT) EventProposal(type, it.value, EventSource.RULE, type.label)
+                else EventProposal(type, it.value, EventSource.RULE, sentenceAround(text, it.range.first))
+            }
         }.toMutableList()
         if (personalNoted && found.none { it.type == EventType.PERSONAL_SHARE }) {
             found += EventProposal(EventType.PERSONAL_SHARE, text.take(60), EventSource.RULE, sentenceAround(text, 0))

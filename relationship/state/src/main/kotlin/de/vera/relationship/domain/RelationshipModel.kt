@@ -68,6 +68,7 @@ object StateUpdater {
         EventType.MILESTONE -> mapOf(Dimension.SHARED_HISTORY to 1)
         // Gleiche Wirkung wie bisher das Rollenspiel als SHARED_EXPERIENCE: die gemeinsame Geschichte wächst trotzdem.
         EventType.FICTIONAL_SCENE -> mapOf(Dimension.SHARED_HISTORY to 1, Dimension.AFFECTION to 1, Dimension.FAMILIARITY to 1)
+        EventType.FLIRT -> mapOf(Dimension.ATTRACTION to 1)
     }
 
     /** Ein neuer Gesprächstag: nur der Zähler und der Tagesdeckel, keine Werte (W3, §3.2: keine Serien, kein Verfall). */
