@@ -941,54 +941,36 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         else if (consent.envelope == null && adult?.enabled == true && adult?.tempo?.userWishCounts == true &&
             de.vera.relationship.consent.ConsentPhrases.wantsToStart(trimmed)
         ) startNearness()
-        // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
-        val modeBefore = consent.mode
-        val envBefore = consent.envelope
-        val inputDecision = if (modeBefore.isEscalated || envBefore != null) consent.onUserText(trimmed) else InputDecision.PassThrough
-        val interrupted = inputDecision is InputDecision.Interrupted
-        slowNote = inputDecision is InputDecision.SlowedDown
+        // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt). Regeln in TurnGate (ADR-047).
+        val gate = de.vera.conversation.TurnGate.check(de.vera.conversation.TurnGate.Input(trimmed, consent, adult, global()))
+        val modeBefore = gate.modeBefore
+        val envBefore = gate.envelopeBefore
+        slowNote = gate.slowedDown
         // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
-        if (aftercareLeft > 0 && (consent.envelope != null || de.vera.relationship.consent.ConsentMachine.wantsOut(trimmed))) aftercareLeft = 0
-        if (interrupted) {
-            aftercareLeft = 0
-            adult?.onStopped()
-            envBefore?.let { closeSceneInDb(it.sceneId) }
+        if (aftercareLeft > 0 && gate.endsAftercare) aftercareLeft = 0
+        if (gate is de.vera.conversation.TurnGate.Result.Rejected) {
+            val notice = when (gate.reason) {
+                de.vera.conversation.TurnGate.Reason.BLOCKED_TOPIC -> "Du hast „${gate.label}“ ausgeschlossen. Die Nachricht wurde nicht gesendet."
+                de.vera.conversation.TurnGate.Reason.ADULT_BOUNDARY -> "„${gate.label}“ ist für ${s.characterName} ausgeschlossen. Die Nachricht wurde nicht gesendet."
+            }
+            _state.update { it.copy(notice = notice) }
+            return
         }
-        var askFirst: Pair<String, String>? = null
-        if (!interrupted) {
-            if (modeBefore.isEscalated) {
-                val blocked = consent.blockedTopicsIn(trimmed)
-                if (blocked.isNotEmpty()) {
-                    _state.update { it.copy(notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
-                    return
-                }
+        gate as de.vera.conversation.TurnGate.Result.Proceed
+        val interrupted = gate.interrupted
+        if (interrupted) envBefore?.let { closeSceneInDb(it.sceneId) }
+        val askFirst: Pair<String, String>? = gate.askFirst
+        gate.ageStopCategory?.let { category ->
+            envBefore?.let { closeSceneInDb(it.sceneId) }
+            stoppedEarlier = true
+            hardStopThisSession = true
+            _state.update {
+                it.copy(
+                    notice = if (category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
+                    else "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.",
+                )
             }
-            when (val pre = adult?.beforeModel(trimmed, consent, global())) {
-                is AdultSession.Pre.Blocked -> {
-                    _state.update { it.copy(notice = "„${pre.label}“ ist für ${s.characterName} ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
-                    return
-                }
-                is AdultSession.Pre.AgeStop -> {
-                    consent.forceStop()
-                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
-                    envBefore?.let { closeSceneInDb(it.sceneId) }
-                    stoppedEarlier = true
-                    hardStopThisSession = true
-                    _state.update {
-                        it.copy(
-                            notice = if (pre.category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
-                            else "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.",
-                        )
-                    }
-                    refreshAdultState()
-                }
-                is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
-                null -> Unit
-            }
-            // Tempo-Auftrag §3.2: In der laufenden Szene hebt dein klarer Wunsch nach „mehr“ eine Stufe an, nie über die Grenze.
-            if (envBefore != null && consent.envelope != null && !slowNote && adult?.tempo?.userWishCounts == true &&
-                de.vera.relationship.consent.ConsentPhrases.wantsMore(trimmed)
-            ) consent.onUserWantsMore()
+            refreshAdultState()
         }
         val mode = consent.mode
         val env = consent.envelope
@@ -1203,9 +1185,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             // die Endprüfung unten entscheidet wie bisher über Ausblenden und Stopp.
                             if (!held) {
                                 val shown = adult?.displayText(raw.toString()) ?: raw.toString()
-                                held = adult?.streamBlocked(raw.toString(), consent, global()) == true ||
-                                    ((modeBefore.isEscalated || consent.mode.isEscalated) && consent.blockedTopicsIn(shown).isNotEmpty())
-                                updateMessage(answerId) { it.copy(text = if (held) HELD_TEXT else shown) }
+                                held = de.vera.conversation.TurnFinisher.holdWhileStreaming(raw.toString(), shown, adult, consent, global(), modeBefore.isEscalated)
+                                updateMessage(answerId) { it.copy(text = if (held) de.vera.conversation.TurnFinisher.HELD_TEXT else shown) }
                             }
                         }
                         is GenerationEvent.Done -> {
@@ -1235,13 +1216,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 }
                             }
                             updateMessage(answerId) { m ->
-                                // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
-                                // Szenario 1.1: Gedanken prüfen (Länge, Anzahl, keine Modell-Überlegungen, keine im ernsten Moment).
-                                var text = if (post?.hidden == true) post.text
-                                else de.vera.ai.parser.ThoughtGuard.clean(HumanStyle.polish(post?.text ?: raw.toString()), allowThoughts = !serious)
-                                if (post?.hidden != true && (modeBefore.isEscalated || answerMode.isEscalated) && consent.blockedTopicsIn(text).isNotEmpty()) {
-                                    text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
-                                }
+                                // Anzeige-Regeln (menschlicher Ton, Gedanken, ausgeschlossene Themen) in TurnFinisher (ADR-047).
+                                val text = de.vera.conversation.TurnFinisher.finalText(
+                                    raw.toString(), post, serious, escalated = modeBefore.isEscalated || answerMode.isEscalated, consent = consent,
+                                )
                                 m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
                             }
                         }
@@ -1265,7 +1243,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 refreshAdultState()
                 currentRequestId = null
                 // Audit T15: Abgebrochen, während die Antwort zurückgehalten war → nie den Rohtext, sondern den Ausblende-Hinweis.
-                if (held) updateMessage(answerId) { if (it.text == HELD_TEXT) it.copy(text = HIDDEN_AFTER_HOLD_TEXT) else it }
+                if (held) updateMessage(answerId) { if (it.text == de.vera.conversation.TurnFinisher.HELD_TEXT) it.copy(text = de.vera.conversation.TurnFinisher.HIDDEN_AFTER_HOLD_TEXT) else it }
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && _state.value.voiceAllowed && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
@@ -1825,10 +1803,6 @@ private const val SCENE_STATE_INSTRUCTION =
         "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, ohne Markierungen."
 
 /** „langsamer“ (3.0 §6.3): Die App hat die Stufe schon gesenkt, die Figur soll das Tempo hörbar herausnehmen. */
-/** Anzeige, solange eine Antwort wegen eines Schutz-Treffers zurückgehalten wird (Audit T15). */
-private const val HELD_TEXT = "(Antwort wird geprüft …)"
-private const val HIDDEN_AFTER_HOLD_TEXT = "(Antwort ausgeblendet: Sie verletzte eine Schutzregel.)"
-
 private const val SLOW_INSTRUCTION =
     "Dein Gegenüber möchte es langsamer. Nimm das Tempo deutlich heraus, bleib bei Nähe und Zärtlichkeit und steigere nicht."
 

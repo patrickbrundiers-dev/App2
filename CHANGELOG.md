@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chat-Ablauf absichern, Schritt 1 (ADR-047)
+- Intern: Die Prüfungen vor und nach der Antwort liegen jetzt in einem eigenen, getesteten Baustein. Für dich ändert sich nichts am Verhalten.
+
 ### 2026-12-10 – Schutzprüfung schon während der Antwort (Audit T15)
 - In einer Nähe-Szene prüft VERA die Antwort jetzt schon beim Schreiben auf Alters-Hinweise, Familienrollen und ausgeschlossene Themen. Bei einem Treffer erscheint sofort „(Antwort wird geprüft …)“ statt des Textes; vorher war der Text bis zum Ende der Antwort kurz lesbar.
 
