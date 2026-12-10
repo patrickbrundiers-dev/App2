@@ -128,7 +128,8 @@ object NearnessPolicy {
         m.isGuarded -> IntimacyMode.NORMAL
         m.kind == RelationshipKind.FRIENDSHIP ->
             if (m.phase >= Phase.EMOTIONAL_CLOSENESS) IntimacyMode.ROMANTIC else IntimacyMode.NORMAL
-        m.kind == RelationshipKind.ROMANCE -> IntimacyMode.SENSUAL
+        // Erwachsenenmodus 2.0 M2 (Patrick 2026-12-10): Romantik reicht als Rahmen für alle Stufen. Einschalten weiterhin nur per
+        // Nutzer (Szene, klares Ja), Obergrenze bleibt min(global, Figur, Rolle, diese Grenze). Freundschaft bleibt unverändert.
         else -> IntimacyMode.ADULT_INTIMATE_TEXT
     }
 
