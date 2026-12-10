@@ -212,6 +212,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private var aftercareLines: List<String> = emptyList()
     /** „langsamer“ in dieser Nachricht: einmal ein Hinweis an die Figur. */
     private var slowNote = false
+    /** Nach „Ausblenden“: die nächste Antwort bekommt einmal [ModeInstructions.FADE_OUT]. */
+    private var fadeNote = false
 
     /** Anzahl Szenennachrichten beim letzten Szenenstand. */
     private var sceneStateAt = 0
@@ -523,11 +525,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         container.appScope.launch { runCatching { database.use { it.adult.updateScene(env.sceneId, "ACTIVE", consent.mode) } } }
     }
 
+    /** „Ausblenden“: wie „Beenden“, die nächste Antwort ist ein einziger ruhiger Übergangssatz (Marktvergleich M3). */
+    fun fadeOut() = closeScene(fade = true)
+
     /** Szene in Ruhe beenden: danach fragt die App „merken?“ und „aus dem Verlauf löschen?“. */
-    fun endScene() {
+    fun endScene() = closeScene(fade = false)
+
+    private fun closeScene(fade: Boolean) {
         val env = consent.envelope ?: return
         stop()
-        consent.onUserAction(UserAction.BackToNormal)
+        consent.onUserAction(if (fade) UserAction.FadeOut else UserAction.BackToNormal)
+        fadeNote = fade
         stoppedEarlier = true
         // Intimes Erleben L1: Ton je Figur und Abwechslung je Szene.
         aftercareLines = de.vera.relationship.consent.Aftercare.lines(
@@ -537,7 +545,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update {
             it.copy(
                 sceneEnded = if (adult?.settings?.rememberDefault == "NEVER") null else env.sceneId,
-                messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
+                messages = it.messages + UiMessage(
+                    UUID.randomUUID().toString(), ChatRole.VERA,
+                    if (fade) "Die Szene blendet aus. Ihr seid wieder im normalen Gespräch." else "Szene beendet. Ihr seid wieder im normalen Gespräch.",
+                    system = true,
+                ),
             )
         }
         // Sofort schließen (auch bei „Merken?“-Frage), damit ein Neustart eine beendete Szene nie zum Fortsetzen anbietet.
@@ -608,6 +620,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
         stoppedEarlier = true
         aftercareLeft = 0
+        fadeNote = false
         hardStopThisSession = true
         adult?.onStopped()
         env?.let { closeSceneInDb(it.sceneId) }
@@ -617,7 +630,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 notice = null,
                 sceneSuggested = false,
                 askFirst = null,
-                messages = it.messages + UiMessage(UUID.randomUUID().toString(), ChatRole.VERA, "Szene beendet. Ihr seid wieder im normalen Gespräch.", system = true),
+                messages = it.messages + UiMessage(
+                    UUID.randomUUID().toString(), ChatRole.VERA,
+                    "Szene beendet. Ihr seid wieder im normalen Gespräch.",
+                    system = true,
+                ),
             )
         }
         refreshAdultState()
@@ -1107,6 +1124,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    if (fadeNote && consent.envelope == null) { modeInstructions = modeInstructions + ModeInstructions.FADE_OUT; fadeNote = false }
                     // Erwachsenenmodus 2.0 M7 + Chatverlauf 2.0 Phase C (ADR-048): Stilhinweise aus den eigenen letzten Antworten,
                     // nur aus demselben Bereich (Szene oder normal), im Zugkontext. In einer Szene nur die Wiederholungsprüfung wie bisher.
                     val sceneNow = consent.envelope?.sceneId
