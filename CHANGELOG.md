@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Erlebnisse direkt aus dem Chat (intuitive Chatsteuerung)
+- Schreibst du „Lass uns ins Café gehen“ oder sagst Ja auf einen Treffen-Vorschlag der Figur, beginnt das erfundene Treffen sofort, ohne Menü. Die Figur greift deine Worte im Einstieg auf.
+- Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.
+- Im Treffen wirken „Beenden wir das“, „Stopp“ und „Lass uns Pause machen“ wie die Knöpfe. „Heute lieber nur reden“ stoppt Erlebnis-Vorschläge bis Mitternacht. „Erzähl du mal“ und „Bleib bei dem Thema“ versteht die Figur.
+- Nähe bleibt unberührt: Ein Treffen startet nie Nähe, und in einer Nähe-Szene wird nichts automatisch erkannt.
+
 ### 2026-12-10 – „Ausblenden“ in intimen Szenen
 - Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
 
