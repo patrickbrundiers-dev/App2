@@ -11,6 +11,10 @@
 - Messen: Unter jeder Antwort steht, ob das Gespräch fortgesetzt oder neu eingelesen wurde.
 - Datenbank v13 (zwei neue Tabellen, alte Daten bleiben unverändert).
 
+### 2026-12-10 – Gedächtnis 2.0, erster Schritt (WP1 G1 + G2)
+- VERA findet Erinnerungen jetzt auch bei anderen Wörtern: „Was arbeite ich?“ findet deinen Beruf, „Was esse ich am liebsten?“ dein Lieblingsessen, „Welche Musik höre ich gern?“ deine Lieblingsmusik. Ältere Erinnerungen werden beim nächsten App-Start automatisch ergänzt. Der angezeigte Text bleibt gleich.
+- „Vergiss das mit …“ löscht jetzt auch die passenden Sätze im Tagebuch der Figur. Unter deiner Nachricht steht dann „Aus dem Tagebuch entfernt: …“.
+
 ### 2026-12-10 – Chat-Ablauf absichern, Schritt 1 (ADR-047)
 - Intern: Die Prüfungen vor und nach der Antwort liegen jetzt in einem eigenen, getesteten Baustein. Für dich ändert sich nichts am Verhalten.
 - Benachrichtigungen („sie meldet sich“) klingen jetzt nach dem Profil der Figur (Persönlichkeit und Stil), wie im Chat.

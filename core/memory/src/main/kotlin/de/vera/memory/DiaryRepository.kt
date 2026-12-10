@@ -42,6 +42,46 @@ class DiaryRepository(private val db: SqlDb, private val clock: () -> Long = Sys
         return (latest + found.filter { f -> latest.none { it.id == f.id } }.take(matching)).sortedBy { it.createdAt }
     }
 
+    /**
+     * WP1 G2: „Vergiss das mit …“ erreicht auch das Tagebuch. Sätze, die alle Suchbegriffe enthalten, werden aus den
+     * Einträgen dieser Figur entfernt; bleibt nichts übrig, wird der Eintrag gelöscht. Andere Figuren bleiben unberührt.
+     * Das Protokoll zählt nur, ohne Inhalt. Rückgabe: Zahl der entfernten Sätze.
+     */
+    fun forgetMention(characterId: CharacterId, text: String): Int {
+        val terms = TextNormalizer.terms(text).map(TextNormalizer::key)
+        if (terms.isEmpty()) return 0
+        val match = terms.joinToString(" AND ") { "\"" + it.replace("\"", "") + "\"*" }
+        return db.transaction {
+            val hits = db.query(
+                "SELECT d.id, d.summary FROM diary_entries_fts f JOIN diary_entries d ON d.id = f.rowid WHERE diary_entries_fts MATCH ? AND d.character_id = ?",
+                match, characterId.value,
+            ) { it.long(0)!! to it.string(1)!! }
+            var removed = 0
+            var deleted = 0L
+            hits.forEach { (id, summary) ->
+                val sentences = SENTENCE.split(summary.trim()).filter { it.isNotBlank() }
+                val keep = sentences.filterNot { s -> mentions(s, terms) }
+                removed += sentences.size - keep.size
+                when {
+                    keep.size == sentences.size -> Unit
+                    keep.isEmpty() -> { db.execute("DELETE FROM diary_entries WHERE id = ?", id); deleted++ }
+                    else -> {
+                        val t = keep.joinToString(" ")
+                        db.execute("UPDATE diary_entries SET summary = ?, search_text = ? WHERE id = ?", t, TextNormalizer.searchText(t), id)
+                    }
+                }
+            }
+            if (deleted > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('diary_entry', ?, ?)", deleted, clock())
+            if (removed > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('diary_sentence', ?, ?)", removed.toLong(), clock())
+            removed
+        }
+    }
+
+    private fun mentions(sentence: String, terms: List<String>): Boolean {
+        val words = TextNormalizer.key(sentence).split(' ')
+        return terms.all { t -> words.any { it.startsWith(t) } }
+    }
+
     fun delete(id: Long) {
         db.execute("DELETE FROM diary_entries WHERE id = ?", id)
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('diary_entry', 1, ?)", clock())
@@ -57,6 +97,7 @@ class DiaryRepository(private val db: SqlDb, private val clock: () -> Long = Sys
     private fun row(r: SqlDb.Row) = Entry(r.long(0)!!, CharacterId(r.string(1)!!), r.string(2), LocalDate.parse(r.string(3)!!), r.string(4)!!, r.string(5), r.long(6)!!)
 
     companion object {
+        private val SENTENCE = Regex("""(?<=[.!?])\s+""")
         private const val COLS = "id, character_id, conversation_id, day, summary, covered_until_message, created_at"
 
         /** Prompt-Zeilen: Erlebnisse, an die sie sich erinnert. */
