@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 12
+    const val VERSION = 13
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -551,7 +551,55 @@ object Schema {
         "CREATE UNIQUE INDEX idx_scen_one_active ON scenarios(character_id) WHERE status = 'ACTIVE'",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11, 12 to V12)
+    /**
+     * v13: Chatverlauf & Ereignissystem 2.0 (docs/CHATVERLAUF_2_PHASE_A.md §5, ADR-048).
+     * `conversation_state`: Gesprächszustand je Gespräch (Thema, vorheriges Thema, offene Fragen, letzte Absicht, Zeitpunkte).
+     * `chat_events`: offene Punkte und wichtige Mitteilungen (Termin, Vorhaben, Neuigkeit, Zusage der Figur) mit Herkunft,
+     * Zeitbezug, Status und Bremse gegen wiederholtes Nachfragen. Fiktion nur mit origin FICTION, Vermutungen nie sicher.
+     * Nur CREATE: alte Gespräche bekommen keinen erfundenen Zustand, aus alten Nachrichten entstehen keine Ereignisse.
+     */
+    private val V13 = listOf(
+        """CREATE TABLE conversation_state (
+            conversation_id TEXT PRIMARY KEY REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            topic_terms TEXT NOT NULL DEFAULT '',
+            topic_label TEXT NOT NULL DEFAULT '' CHECK (length(topic_label) <= 120),
+            previous_terms TEXT NOT NULL DEFAULT '',
+            previous_label TEXT NOT NULL DEFAULT '' CHECK (length(previous_label) <= 120),
+            open_user_question TEXT CHECK (open_user_question IS NULL OR length(open_user_question) <= 120),
+            open_character_question TEXT CHECK (open_character_question IS NULL OR length(open_character_question) <= 120),
+            last_intent TEXT,
+            last_user_at INTEGER NOT NULL DEFAULT 0,
+            last_character_at INTEGER NOT NULL DEFAULT 0,
+            session_started_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE chat_events (
+            event_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT,
+            branch_id TEXT NOT NULL DEFAULT '',
+            event_type TEXT NOT NULL CHECK (event_type IN ('APPOINTMENT','PLAN','NEWS','PROMISE_CHARACTER','OPEN_QUESTION','RECURRING_TOPIC')),
+            summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 200),
+            terms TEXT NOT NULL DEFAULT '',
+            occurs_at INTEGER,
+            occurs_precision TEXT NOT NULL CHECK (occurs_precision IN ('EXACT','DAY','WEEK','VAGUE','NONE')),
+            recorded_at INTEGER NOT NULL,
+            participants TEXT NOT NULL DEFAULT '' CHECK (length(participants) <= 120),
+            source_message_id TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('USER_STATED','CHARACTER_STATED','FICTION','INFERRED')),
+            confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+            status TEXT NOT NULL CHECK (status IN ('OPEN','DONE','SUPERSEDED','DISCARDED')),
+            linked_event_id TEXT,
+            last_mentioned_at INTEGER,
+            mention_count INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            CHECK (origin <> 'INFERRED' OR confidence <= 0.6),
+            CHECK ((occurs_at IS NULL) = (occurs_precision IN ('VAGUE','NONE')))
+        )""",
+        "CREATE INDEX idx_chat_events ON chat_events(character_id, status, occurs_at)",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11, 12 to V12, 13 to V13)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

@@ -64,8 +64,8 @@ object AbsencePolicy {
         gapDays < 2 -> null
         phase >= Phase.BUILDING_TRUST ->
             "Ihr habt eine Weile nicht geschrieben. Freu dich ehrlich und unaufgeregt, ohne Vorwurf und ohne nachzufragen, " +
-                "warum. Erzähl höchstens, was du selbst gemacht hast, und erfinde nichts Gemeinsames aus der Zwischenzeit."
+                "warum. Erfinde nichts aus der Zwischenzeit: nichts Gemeinsames, nichts über dein Gegenüber und nichts, was du beobachtet haben willst."
         else ->
-            "Ihr habt eine Weile nicht geschrieben. Begrüß dein Gegenüber freundlich, ohne Vorwurf, und knüpf locker an."
+            "Ihr habt eine Weile nicht geschrieben. Begrüß dein Gegenüber freundlich, ohne Vorwurf, und knüpf locker an. Erfinde nichts aus der Zwischenzeit."
     }
 }

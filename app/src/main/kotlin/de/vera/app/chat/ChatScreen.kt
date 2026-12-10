@@ -331,7 +331,9 @@ private fun MessageBubble(
             m.error?.let { Text("Fehler: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
             m.stats?.let { s ->
                 val ttft = s.timeToFirstTokenMillis?.let { "erstes Zeichen ${it} ms · " } ?: ""
-                Text("$ttft${s.totalMillis} ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Chatverlauf 2.0 (ADR-048): ob die Engine das Gespräch fortsetzen konnte oder alles neu eingelesen hat.
+                val reuse = if (s.conversationReused) " · fortgesetzt" else " · neu eingelesen"
+                Text("$ttft${s.totalMillis} ms$reuse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (!mine && !m.streaming && m.error == null && m.text.isNotBlank()) {
