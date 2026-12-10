@@ -431,6 +431,7 @@ private fun IntimacyBar(vm: ChatViewModel, state: ChatUiState, lock: de.vera.app
                 inScene -> {
                     Button(onClick = vm::stopScene) { Text("Stopp") }
                     AssistChip(onClick = vm::pause, label = { Text("Pause") })
+                    AssistChip(onClick = vm::fadeOut, label = { Text("Ausblenden") })
                     AssistChip(onClick = vm::endScene, label = { Text("Beenden") })
                 }
                 mode == IntimacyMode.PAUSED || mode == IntimacyMode.STOPPED -> {

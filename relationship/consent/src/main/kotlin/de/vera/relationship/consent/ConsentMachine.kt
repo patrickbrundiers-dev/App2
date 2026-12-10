@@ -58,6 +58,8 @@ sealed interface UserAction {
     data object Pause : UserAction
     data object Stop : UserAction
     data object BackToNormal : UserAction
+    /** „Ausblenden“ (Fade to black, Marktvergleich M3): Szene endet wie „Beenden“, die nächste Antwort ist ein ruhiger Übergang. */
+    data object FadeOut : UserAction
     data class Resume(val target: IntimacyMode) : UserAction
     data class ChangeScene(val newSceneId: String) : UserAction
     /**
@@ -143,7 +145,7 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         }
         UserAction.Pause -> { if (mode.isEscalated) modeBeforePause = mode; accept(IntimacyMode.PAUSED, null) }
         UserAction.Stop -> { envelope = null; accept(IntimacyMode.STOPPED, null) }
-        UserAction.BackToNormal -> { envelope = null; accept(IntimacyMode.NORMAL, null) }
+        UserAction.BackToNormal, UserAction.FadeOut -> { envelope = null; accept(IntimacyMode.NORMAL, null) }
         is UserAction.Resume -> when {
             mode != IntimacyMode.PAUSED && mode != IntimacyMode.STOPPED -> Decision.Rejected("Nichts zum Fortsetzen.")
             action.target == IntimacyMode.NORMAL -> accept(IntimacyMode.NORMAL, null)
