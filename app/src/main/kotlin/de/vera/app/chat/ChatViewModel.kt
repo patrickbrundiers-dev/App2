@@ -1343,7 +1343,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     /** Übergang prüfen und schreiben. Beim Beenden: Stand und Rückblick im Hintergrund, Eintrag als erfundene Geschichte. */
     private suspend fun applyStatus(characterId: CharacterId, id: String, action: de.vera.scenario.ScenarioAction) {
         val romance = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false
-        val (scenario, error): Pair<de.vera.scenario.Scenario?, String?> = runCatching<Pair<de.vera.scenario.Scenario?, String?>> {
+        val (scenario, error) = runCatching<Pair<de.vera.scenario.Scenario?, String?>> {
             database.use { h ->
                 val s = h.scenarios.get(id) ?: return@use null to "Das Treffen gibt es nicht mehr."
                 when (val t = scenarioCheck(h, characterId, s, action)) {
