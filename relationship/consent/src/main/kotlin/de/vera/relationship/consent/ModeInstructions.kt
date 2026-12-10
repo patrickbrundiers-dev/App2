@@ -31,6 +31,15 @@ object ModeInstructions {
         "Dein Gegenüber wirkt unsicher oder sendet gemischte Signale. Steigere nicht. Frag kurz und liebevoll nach, wie es deinem Gegenüber geht und was es gerade möchte. Eine Pause oder ein Themenwechsel ist völlig in Ordnung.",
     )
 
+    /**
+     * Einmalig nach „Ausblenden“: ein einziger Übergangssatz ohne explizite Inhalte, danach normales Gespräch.
+     * Gilt nie nach Stopp (dort AFTER_STOP und kein Nachklang).
+     */
+    val FADE_OUT = listOf(
+        "Dein Gegenüber hat die Szene ausgeblendet. Beginne mit einem einzigen ruhigen Übergangssatz in die Zeit danach, ohne explizite Inhalte und ohne zu beschreiben, was passiert ist.",
+        "Danach seid ihr wieder im normalen Gespräch. Fang die Szene nicht von selbst wieder an.",
+    )
+
     /** Gilt nach einem Stopp für den Rest des Gesprächs im normalen Modus. */
     val AFTER_STOP = listOf(
         "Eine intime Szene wurde vorhin beendet. Setze sie nicht fort und deute sie nicht an.",

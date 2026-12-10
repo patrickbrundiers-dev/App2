@@ -32,7 +32,7 @@ class SceneStateTest {
         m.onUserAction(UserAction.Pause)
         assertEquals(SceneState.PAUSED, state(m))
         m.onUserAction(UserAction.Resume(IntimacyMode.ROMANTIC))
-        m.onUserAction(UserAction.BackToNormal) // „Ausblenden“ (PR 47) wirkt in der Maschine gleich
+        m.onUserAction(UserAction.FadeOut)
         assertEquals(SceneState.FADE_OUT, state(m, "fade" to true, "ended" to true))
         assertEquals(SceneState.SCENE_COMPLETED, state(m, "ended" to true))
         m.onUserAction(UserAction.StartScene(env("s2"), IntimacyMode.ROMANTIC))
