@@ -126,3 +126,34 @@ Ohne diese Angaben liefert P3 die Antwort beim ersten Test nach Phase 2.
 - **E1** Plan P1–P9 so freigeben? (Empfehlung: ja, P1–P5 zuerst)
 - **E2** 30-Bilder-Limit je Charakter beibehalten? (Empfehlung: ja)
 - **E3** Galerie auf den Photo-Picker umstellen? (Empfehlung: ja)
+
+---
+
+## 9. Phase 2 – umgesetzt (Freigabe Patrick 2026-12-10, „Freigeben mit Empfehlungen“)
+
+| Plan | Umsetzung |
+|---|---|
+| P1 | `app/.../data/ImageImporter.kt`: ein Weg für Profilbild, Stimmungsbilder, Galerie. `ImageDecoder` mit Zielgröße, EXIF-Drehung, Software-Bitmap, unvollständige Datei = Fehler. Rückfall `BitmapFactory`. Die zwei alten `decodeScaled`-Kopien sind entfernt |
+| P2 | `core/storage/.../ImageImport.kt`: `ImageImportError` mit eigener deutscher Meldung je Grund. Alle Ausnahmen abgefangen (kein Absturz). `ImageResult` für die Oberfläche |
+| P3 | Diagnose `files/diagnose/bildimport.txt` (letzte 30 Importe: Ziel, gemeldeter MIME-Typ, erkannter Typ aus den Kopfbytes, Bytes, Pixel, Ergebnis, Ursache ohne Pfad). Unter jeder Fehlermeldung steht „Technisch: HEIF/HEIC · 4032×3024 · 3,1 MB · DECODE_FAILED“ |
+| P4 | `core/storage/.../ImageFileStore.kt`: Schreiben über `.tmp` + Umbenennen, Reste älter als 10 min werden beim Öffnen der Galerie entfernt, Limit zählt nur fertige Bilder, wenig Speicher (< 32 MB frei) wird vorher erkannt |
+| P5 | `CharacterEditScreen.validated()` übernimmt `avatarFile` aus dem aktuellen Stand |
+| P6 | Galerie nutzt den Photo-Picker (`PickVisualMedia`, nur Bilder) |
+| P7 | Profilbild: Transparenz → PNG, sonst JPEG 92 (`<id>.png`/`<id>.jpg`); altes Bild wird erst nach dem DB-Eintrag gelöscht. Stimmungsbilder bleiben PNG (1024 px). Galerie JPEG 90, Transparenz wird weiß |
+| P8 | Großes Galeriebild: „Als Profilbild“. Anzeige „x von 30 Bildern“. Bei voller Galerie öffnet sich kein Auswahldialog, sondern gleich die Limitmeldung. Duplikate bleiben bewusst erlaubt |
+| P9 | `core/storage/.../ImageImportTest.kt`: 15 JVM-Tests (Formaterkennung, Fehlergründe, Meldungen, Größen, Limit, Charaktertrennung, Löschen, Speicherfehler ohne Reste, Aufräumen, Neustart, Diagnose ohne Pfade) |
+
+Weiteres: Knopf während des Imports gesperrt („Bild wird übernommen …“), damit kein Doppelimport entsteht (Test L). Keine Migration, keine neue Berechtigung. ADR-053.
+
+**Bekannte Grenzen:** Ob HEIC/AVIF gelesen wird, hängt vom Handy ab. Wenn nicht, kommt jetzt die Meldung „Format nicht unterstützt“ statt der Sammelmeldung. Die Gerätetests (A–E, G, J, L, N, O) kann nur Patrick machen.
+
+## 10. Testliste fürs Handy (nach dem neuen Build)
+
+1. **Lena, Profilbild:** „Aussehen und Bilder“ → „Bild auswählen“ → dasselbe Bild wie vorher. Klappt es? Wenn nicht: Meldung und die Zeile „Technisch: …“ abfotografieren.
+2. **Lena, Galerie:** Profilseite → „＋ Bild“ → dasselbe Bild. Erscheint es? Steht „1 von 30 Bildern“ da?
+3. **Speichern-Test (B6):** Profilbild setzen, im Editor etwas ändern, „Speichern“, App ganz schließen und neu öffnen. Ist das Bild noch da?
+4. **Hochkant-Foto** aus der Kamera als Galeriebild: steht es richtig herum?
+5. **Als Profilbild:** ein Galeriebild antippen → „Als Profilbild“. Wird es oben übernommen?
+6. **Trennung:** ein Bild bei Mara hinzufügen. Taucht es bei Lena nicht auf?
+7. **Entfernen:** ein Bild löschen. Bleiben die anderen?
+8. **Neustart:** App schließen, neu öffnen. Ist die Galerie vollständig?

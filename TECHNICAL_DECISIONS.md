@@ -442,3 +442,20 @@ und Gespräch; `RepeatCheck` (Dreiwortfolgen, ≥ 0,8, ab 8 Wörtern) erzeugt im
 Hinweis im Zugkontext); `ChatSeed` je Gespräch und Tag (Fortsetzung bleibt möglich, Messläufe unverändert);
 Benachrichtigungstext nur beim Öffnen über die Benachrichtigung; LiteRT merkt den Verlauf nur am eigenen Gespräch;
 `TurnDiagnostics` (Ringpuffer 50, keine Texte, Export im Messen-Tab). Keine Migration. `reply_to` (P7) bewusst offen.
+
+## ADR-053 – Bildimport 2.0: ImageDecoder, getrennte Fehlergründe, atomare Ablage (2026-12-10)
+Anlass: Bei Lena scheiterten Profilbild („Das Bild konnte nicht gelesen werden.“) und Galerie („unlesbar oder schon 30
+Bilder“). Audit `docs/BILDIMPORT_2_PHASE1.md`: Beide Wege lasen mit `BitmapFactory.decodeStream`, das jeden Fehler als
+`null` meldet; das Limit war nicht die Ursache (B1/B2). Nebenbefund B6: Editor-Speichern überschrieb `avatar_file`.
+Entscheidung (Patrick, Karte 21:30 UTC, P1–P9 mit Empfehlungen):
+- `ImageImporter` (App) für Profilbild, Stimmungsbilder und Galerie: Kopfbytes erkennen (`ImageSniffer`), Größe vorab,
+  `ImageDecoder` mit Zielgröße, EXIF-Drehung und Software-Bitmap; unvollständige Datei = Fehler; Rückfall `BitmapFactory`.
+- `ImageImportError` (`:core:storage`) mit eigener deutscher Meldung je Grund; alle Ausnahmen abgefangen.
+- `ImageFileStore` (`:core:storage`): Galerie je Charakter, Limit 30 zählt nur fertige `.jpg`, Schreiben über `.tmp`
+  + Umbenennen, Reste > 10 min werden entfernt, Entfernen nur im eigenen Ordner.
+- Profilbild: mit Transparenz PNG, sonst JPEG 92 (`<id>.png|.jpg`); altes Bild erst nach erfolgreichem DB-Eintrag weg.
+  Stimmungsbilder bleiben PNG. Galerie bleibt JPEG 90, Transparenz auf Weiß.
+- Diagnose `files/diagnose/bildimport.txt` (30 Zeilen, nur Format, Größe, Ergebnis, Ursache ohne Pfad); Kurzform
+  „Technisch: …“ unter einer Fehlermeldung.
+- Galerie nutzt den Photo-Picker; „Als Profilbild“ im großen Bild; Duplikate bewusst erlaubt.
+Keine Migration, keine neue Berechtigung, kein Netz.

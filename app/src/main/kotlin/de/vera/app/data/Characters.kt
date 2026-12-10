@@ -11,6 +11,8 @@ import de.vera.character.ProfileCodec
 import de.vera.memory.CharacterRecord
 import de.vera.memory.CharacterSettingsRepository
 import de.vera.memory.toPortable
+import de.vera.core.storage.ImageFileStore
+import de.vera.core.storage.ImageImportError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +24,13 @@ import java.util.UUID
 
 /**
  * Charaktere mit eigenem Bild, Profil, Verlauf und Gedächtnis (Wunsch Patrick 2026-12-08).
- * Bilder liegen unter `files/avatars/<id>.png` und werden mitgesichert.
+ * Bilder liegen unter `files/avatars/<id>.png` bzw. `<id>.jpg` (Bildimport 2.0) und werden mitgesichert.
  */
-class Characters(private val context: Context, private val database: VeraDatabase) {
+class Characters(
+    private val context: Context,
+    private val database: VeraDatabase,
+    private val importer: ImageImporter,
+) {
 
     private val prefs = context.getSharedPreferences("vera_ui", Context.MODE_PRIVATE)
 
@@ -46,11 +52,21 @@ class Characters(private val context: Context, private val database: VeraDatabas
 
     private fun expressionFile(id: CharacterId, e: Expression) = File(dir, "${id.value}__${e.key}.png")
 
-    suspend fun importExpression(id: CharacterId, e: Expression, uri: Uri): Boolean {
-        val bitmap = withContext(Dispatchers.IO) { decodeScaled(uri, EXPRESSION_EDGE) } ?: return false
-        withContext(Dispatchers.IO) { expressionFile(id, e).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-        _expressions.update { all -> all + (id to ((all[id] ?: emptyMap()) + (e to bitmap))) }
-        return true
+    /** Stimmungsbild übernehmen (Bildimport 2.0): PNG, höchstens [EXPRESSION_EDGE] Pixel, atomar geschrieben. */
+    suspend fun importExpression(id: CharacterId, e: Expression, uri: Uri): ImageResult = withContext(Dispatchers.IO) {
+        when (val r = importer.decode(ImageImporter.Input.FromUri(uri), EXPRESSION_EDGE, "ausdruck")) {
+            is ImageImporter.Outcome.Failed -> ImageResult(r.error, importer.lastShort)
+            is ImageImporter.Outcome.Ok -> {
+                val w = ImageFileStore.writeAtomically(expressionFile(id, e)) { r.bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (w is ImageFileStore.WriteResult.Failed) {
+                    importer.logStep("ausdruck", w.error, w.cause)
+                    ImageResult(w.error, w.cause)
+                } else {
+                    _expressions.update { all -> all + (id to ((all[id] ?: emptyMap()) + (e to r.bitmap))) }
+                    ImageResult.OK
+                }
+            }
+        }
     }
 
     suspend fun removeExpression(id: CharacterId, e: Expression) {
@@ -244,21 +260,52 @@ class Characters(private val context: Context, private val database: VeraDatabas
             c?.avatarFile?.let { File(dir, it).delete() }
             Expression.entries.forEach { expressionFile(id, it).delete() }
             // Galerie der Figur (Gallery, files/galerie/<id>/)
-            File(File(context.filesDir, "galerie"), id.value.replace(Regex("[^A-Za-z0-9_-]"), "_")).deleteRecursively()
+            File(File(context.filesDir, "galerie"), ImageFileStore.safeName(id.value)).deleteRecursively()
         }
         _avatars.update { it - id }
         _expressions.update { it - id }
         refresh()
     }
 
-    /** Bild über die Dateiauswahl übernehmen: verkleinert, als PNG im privaten Speicher. */
-    suspend fun importAvatar(id: CharacterId, uri: Uri): Boolean {
-        val bitmap = withContext(Dispatchers.IO) { decodeScaled(uri) } ?: return false
-        val name = "${id.value}.png"
-        withContext(Dispatchers.IO) { File(dir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    /** Profilbild über die Bildauswahl übernehmen (Bildimport 2.0). */
+    suspend fun importAvatar(id: CharacterId, uri: Uri): ImageResult = importAvatarFrom(id, ImageImporter.Input.FromUri(uri))
+
+    /** Ein Galeriebild als Profilbild verwenden (Bildimport 2.0, P8). Die Galerie bleibt unverändert. */
+    suspend fun importAvatarFromGallery(id: CharacterId, file: File): ImageResult = importAvatarFrom(id, ImageImporter.Input.FromFile(file))
+
+    /**
+     * Lesen, prüfen, verkleinern; mit Transparenz als PNG, sonst als JPEG unter `files/avatars/<id>.png|.jpg`.
+     * Erst wenn Datei und Datenbankeintrag stehen, wird das alte Bild entfernt.
+     */
+    private suspend fun importAvatarFrom(id: CharacterId, input: ImageImporter.Input): ImageResult {
+        val c = _list.value.firstOrNull { it.id == id } ?: return ImageResult(ImageImportError.DATABASE_FAILED, "no-character")
+        val r = withContext(Dispatchers.IO) { importer.decode(input, MAX_EDGE, "profilbild") }
+        if (r is ImageImporter.Outcome.Failed) return ImageResult(r.error, importer.lastShort)
+        val bitmap = (r as ImageImporter.Outcome.Ok).bitmap
+        val alpha = bitmap.hasAlpha()
+        val name = id.value + if (alpha) ".png" else ".jpg"
+        val target = File(dir, name)
+        val w = withContext(Dispatchers.IO) {
+            ImageFileStore.writeAtomically(target) {
+                if (alpha) bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) else bitmap.compress(Bitmap.CompressFormat.JPEG, AVATAR_JPEG_QUALITY, it)
+            }
+        }
+        if (w is ImageFileStore.WriteResult.Failed) {
+            importer.logStep("profilbild", w.error, w.cause)
+            return ImageResult(w.error, w.cause)
+        }
+        val old = c.avatarFile
+        try {
+            save(c.copy(avatarFile = name))
+        } catch (e: Exception) {
+            if (old != name) withContext(Dispatchers.IO) { target.delete() }
+            importer.logStep("profilbild", ImageImportError.DATABASE_FAILED, e.javaClass.simpleName)
+            return ImageResult(ImageImportError.DATABASE_FAILED, e.javaClass.simpleName)
+        }
+        // Altes Bild nur löschen, wenn es eindeutig zu dieser Figur gehört (<id>.png/.jpg) und nicht das neue ist.
+        if (old != null && old != name && old.startsWith(id.value + ".")) withContext(Dispatchers.IO) { File(dir, old).delete() }
         _avatars.update { it + (id to bitmap) }
-        _list.value.firstOrNull { it.id == id }?.let { save(it.copy(avatarFile = name)) }
-        return true
+        return ImageResult.OK
     }
 
     suspend fun removeAvatar(id: CharacterId) {
@@ -268,20 +315,11 @@ class Characters(private val context: Context, private val database: VeraDatabas
         save(c.copy(avatarFile = null))
     }
 
-    private fun decodeScaled(uri: Uri, maxEdge: Int = MAX_EDGE): Bitmap? {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
-        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-    }
-
     private companion object {
         const val KEY_ACTIVE = "active_character"
         const val MAX_EDGE = 1536
         const val EXPRESSION_EDGE = 1024
+        const val AVATAR_JPEG_QUALITY = 92
         const val MAX_IMPORT_BYTES = 256 * 1024
     }
 }

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Bilder lassen sich wieder zuverlässig übernehmen (ADR-053)
+- Profilbild, Stimmungsbilder und Galerie lesen Bilder jetzt mit dem neueren Android-Weg. Damit klappen mehr Formate (je nach Handy auch HEIC und AVIF), und Hochkant-Fotos stehen richtig herum.
+- Statt „unlesbar oder schon 30 Bilder“ sagt VERA genau, was los ist: kein Zugriff, Format nicht unterstützt, Bild beschädigt, zu groß, Galerie voll oder Speichern fehlgeschlagen. Darunter steht klein eine technische Kurzangabe (Format, Größe, Fehlercode), ganz ohne Bildinhalt.
+- Das Profilbild verschwindet nicht mehr, wenn man danach im Editor auf „Speichern“ tippt.
+- Galerie: gleicher Bildauswahldialog wie beim Profilbild, Anzeige „x von 30 Bildern“, und im großen Bild „Als Profilbild“.
+- Abgebrochene Importe hinterlassen keine halben Dateien mehr.
+
 ### 2026-12-10 – Keine wiederholten Antworten mehr (ADR-052)
 - Ein 👍 bringt der Figur jetzt nur noch bei, *wie* dir eine Antwort gefallen hat (Länge, Emojis, Frage am Ende). Der Text selbst steht nicht mehr in jeder Anfrage, so kann die Figur ihn nicht mehr wortgleich an einer unpassenden Stelle wiederholen (Lena-Fall).
 - Löschst du eine Antwort oder startest ein neues Gespräch, verfällt auch ihr Text als Stilbeispiel.

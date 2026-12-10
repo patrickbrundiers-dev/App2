@@ -2,6 +2,7 @@ package de.vera.app.characters
 
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import de.vera.app.AppContainer
 import de.vera.app.data.Gallery
+import de.vera.core.storage.ImageImportError
 import de.vera.core.model.CharacterId
 import kotlinx.coroutines.launch
 
@@ -50,16 +52,28 @@ fun GallerySection(container: AppContainer, id: CharacterId, name: String) {
         thumbs = images.mapNotNull { img -> (thumbs[img.name] ?: container.gallery.load(img, 320))?.let { img.name to it } }.toMap()
     }
     LaunchedEffect(id) { reload() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    var busy by remember { mutableStateOf(false) }
+    var diag by remember { mutableStateOf<String?>(null) }
+    // Bildimport 2.0 (P6): derselbe Android-Bildauswahldialog wie beim Profilbild, nur Bilder.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
-            info = if (container.gallery.add(id, uri)) null else "Bild nicht übernommen (unlesbar oder schon ${Gallery.MAX} Bilder)."
+            busy = true
+            val r = container.gallery.add(id, uri)
+            busy = false
+            info = r.message() ?: "Bild übernommen."
+            diag = r.diagnosis
             reload()
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Galerie", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("＋ Bild") }
+            val full = images.size >= Gallery.MAX
+            TextButton(enabled = !busy, onClick = {
+                // Limit vorher prüfen: kein Auswahldialog, wenn ohnehin nichts mehr hineinpasst.
+                if (full) { info = ImageImportError.CHARACTER_IMAGE_LIMIT_REACHED.message(Gallery.MAX); diag = null }
+                else picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }) { Text(if (busy) "Wird übernommen …" else "＋ Bild") }
         }
         if (images.isEmpty()) {
             Text(
@@ -79,7 +93,14 @@ fun GallerySection(container: AppContainer, id: CharacterId, name: String) {
                 }
             }
         }
-        info?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+        if (images.isNotEmpty()) {
+            Text("${images.size} von ${Gallery.MAX} Bildern", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        info?.let {
+            val good = diag == null && (it == "Bild übernommen." || it == "Als Profilbild übernommen.")
+            Text(it, style = MaterialTheme.typography.labelSmall, color = if (good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        }
+        diag?.let { Text("Technisch: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     open?.let { img ->
         var full by remember(img) { mutableStateOf<Bitmap?>(null) }
@@ -91,6 +112,15 @@ fun GallerySection(container: AppContainer, id: CharacterId, name: String) {
                         modifier = Modifier.fillMaxWidth().clickable { open = null })
                 }
                 Row {
+                    // Bildimport 2.0 (P8): Galeriebild als Profilbild; die Galerie behält ihr Bild.
+                    TextButton(onClick = {
+                        scope.launch {
+                            val r = container.characters.importAvatarFromGallery(id, img.file)
+                            info = r.message() ?: "Als Profilbild übernommen."
+                            diag = r.diagnosis
+                            open = null
+                        }
+                    }) { Text("Als Profilbild") }
                     TextButton(onClick = { scope.launch { container.gallery.remove(id, img.name); open = null; reload() } }) { Text("Entfernen") }
                     TextButton(onClick = { open = null }) { Text("Schließen") }
                 }
