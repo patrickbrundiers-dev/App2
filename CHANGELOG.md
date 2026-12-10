@@ -7,6 +7,9 @@
 - Meldet sich eine Figur mit Tagesablauf von selbst, kennt sie beim Schreiben Wochentag und Uhrzeit der Meldung. Ist sie laut Alltag gerade beschäftigt (Mara samstags früh auf dem Markt), schreibt sie kurz und passend dazu, statt so zu tun, als hätte sie Zeit.
 - Lena ist jetzt heimlich in dich verliebt (Romantik → „Gefühle für dich“). Gilt für neu angelegte Lenas; bei einer schon angelegten stellst du es im Profil ein.
 
+### 2026-12-10 – „Ausblenden“ in intimen Szenen
+- Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
+
 ### 2026-12-10 – Chatverlauf 2.0, Messfälle (Phase E)
 - Messen-Tab, Karte „Konsistenz“: zwei neue Messfälle, „Natürlichkeit“ (12 Züge Alltag) und „Pause & Termin“ (14 Züge mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Mit dem Schalter „Gesprächsfluss aus / an / Vergleich“ läuft derselbe Fall ohne und mit den neuen Bausteinen, damit Vorher und Nachher vergleichbar sind.
 - Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.
