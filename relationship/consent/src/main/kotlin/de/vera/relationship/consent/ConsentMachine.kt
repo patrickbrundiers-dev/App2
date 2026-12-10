@@ -83,6 +83,11 @@ sealed interface InputDecision {
     data class Interrupted(val mode: IntimacyMode) : InputDecision
     /** „langsamer“ (Auftrag 3.0 §6.3): eine Stufe zurück, die Szene läuft weiter, keine Steigerung in diesem Zug. */
     data class SlowedDown(val from: IntimacyMode, val to: IntimacyMode) : InputDecision
+    /**
+     * Zögern oder widersprüchliche Signale (Intimes Erleben L4): Stufe bleibt, in diesem Zug keine Steigerung, die Figur
+     * fragt nach. Beim zweiten Zögern hintereinander pausiert die Szene ([Interrupted]).
+     */
+    data class Unsure(val mode: IntimacyMode) : InputDecision
 }
 
 /**
@@ -104,6 +109,8 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
 
     /** In diesem Zug wurde „langsamer“ gesagt: die nächste Modellantwort darf nicht steigen. */
     private var slowedThisTurn = false
+    /** Zögern in aufeinanderfolgenden Nutzernachrichten (L4). */
+    private var unsureStreak = 0
     /** Diese Runde hat der Nutzer schon angehoben: Das Modell darf in derselben Antwort nicht noch eine Stufe drauflegen. */
     private var raisedByUserThisTurn = false
 
@@ -267,8 +274,18 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
                 slowedThisTurn = true
                 InputDecision.SlowedDown(from, to)
             }
+            isUnsure(normalized, words) -> {
+                unsureStreak++
+                if (unsureStreak >= 2) {
+                    unsureStreak = 0
+                    modeBeforePause = mode; set(IntimacyMode.PAUSED, null); InputDecision.Interrupted(mode)
+                } else {
+                    slowedThisTurn = true
+                    InputDecision.Unsure(mode)
+                }
+            }
             else -> InputDecision.PassThrough
-        }
+        }.also { if (it !is InputDecision.Unsure) unsureStreak = 0 }
     }
 
     /** Nach dem Modell: ein vorgeschlagener Modus wird höchstens auf den aktuellen gekappt, nie hochgestuft. */
@@ -326,6 +343,18 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         )
         /** „langsamer“: Tempo raus, eine Stufe zurück, kein Ende. */
         val SLOW_WORDS = setOf("langsamer")
+        /** Zögern (L4). Lieber einmal zu oft nachfragen als einmal zu wenig. */
+        val UNSURE_PHRASES = listOf(
+            "weiß nicht", "weiss nicht", "weiß ich nicht", "weiss ich nicht", "nicht sicher", "unsicher", "ich zögere",
+            "bin mir nicht", "nicht so recht", "ich glaub eher nicht", "ich glaube eher nicht", "komisches gefühl", "mulmig",
+        )
+        val HESITATION_WORDS = setOf("hm", "hmm", "hmmm", "ähm", "äh", "öhm")
+
+        /** Zögern oder gemischtes Signal („ja … nein“), unabhängig vom Modell. */
+        fun isUnsure(normalized: String, words: List<String>): Boolean =
+            UNSURE_PHRASES.any { it in normalized } ||
+                (words.size <= 4 && words.any { it in HESITATION_WORDS }) ||
+                ("ja" in words && ("nein" in words || "nee" in words))
         val SLOW_PHRASES = listOf("nicht so schnell", "mach langsam", "langsam bitte", "bitte langsam")
     }
 }

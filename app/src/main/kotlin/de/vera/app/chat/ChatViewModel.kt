@@ -212,6 +212,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private var aftercareLines: List<String> = emptyList()
     /** „langsamer“ in dieser Nachricht: einmal ein Hinweis an die Figur. */
     private var slowNote = false
+    /** Zögern in dieser Nachricht (Intimes Erleben L4). */
+    private var unsureNote = false
     /** Nach „Ausblenden“: die nächste Antwort bekommt einmal [ModeInstructions.FADE_OUT]. */
     private var fadeNote = false
 
@@ -973,6 +975,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val modeBefore = gate.modeBefore
         val envBefore = gate.envelopeBefore
         slowNote = gate.slowedDown
+        unsureNote = (gate as? de.vera.conversation.TurnGate.Result.Proceed)?.unsure == true
         // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
         if (aftercareLeft > 0 && gate.endsAftercare) aftercareLeft = 0
         if (gate is de.vera.conversation.TurnGate.Result.Rejected) {
@@ -1124,6 +1127,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    if (unsureNote) modeInstructions = modeInstructions + ModeInstructions.UNSURE
                     if (fadeNote && consent.envelope == null) { modeInstructions = modeInstructions + ModeInstructions.FADE_OUT; fadeNote = false }
                     // Erwachsenenmodus 2.0 M7 + Chatverlauf 2.0 Phase C (ADR-048): Stilhinweise aus den eigenen letzten Antworten,
                     // nur aus demselben Bereich (Szene oder normal), im Zugkontext. In einer Szene nur die Wiederholungsprüfung wie bisher.
