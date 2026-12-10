@@ -628,7 +628,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 askFirst = null,
                 messages = it.messages + UiMessage(
                     UUID.randomUUID().toString(), ChatRole.VERA,
-                    if (fade) "Die Szene blendet aus. Ihr seid wieder im normalen Gespräch." else "Szene beendet. Ihr seid wieder im normalen Gespräch.",
+                    "Szene beendet. Ihr seid wieder im normalen Gespräch.",
                     system = true,
                 ),
             )
