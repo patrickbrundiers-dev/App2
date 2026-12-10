@@ -39,5 +39,5 @@ Stand: 2026-12-10. Freigabe Paket 4: Patrick 2026-12-10 16:30 UTC. Es gibt keine
 
 ## Offen und bekannt
 - Daniels Verhalten als Nebenfigur hängt vom Modell ab. W3 zeigt, wie gut Gemma das schafft.
-- Löschst du die Figur Mara, behält Daniel sein schon weitergegebenes Wissen. Du kannst es in seinem Gedächtnis löschen.
-- Zu „beschäftigten“ Zeiten im Tagesablauf ist das Melden nicht gesperrt (Freitext).
+- Erledigt (Nachtrag): Löschst du die Figur Mara, verschwindet auch Daniels weitergegebenes Wissen aus ihren Szenen (`KnowledgeStore.deleteOrphans`, auch beim App-Start).
+- Erledigt (Nachtrag): Melden wird zu beschäftigten Zeiten nicht gesperrt (Alltag ist Freitext), aber die Figur kennt Tag und Uhrzeit der Meldung und schreibt passend dazu (`DayRhythm.notificationLine`). Wer gar keine Meldung zu einer Tageszeit will, stellt bei der Figur „Wann“ auf nur morgens oder nur abends.

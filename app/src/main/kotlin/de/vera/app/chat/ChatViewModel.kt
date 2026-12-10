@@ -781,7 +781,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
                         proactiveProfile.lines, proactiveProfile.style.toPromptStyle(),
                     ),
-                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(slot, romantic, eventPick?.second),
+                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(
+                        slot, romantic,
+                        // Drei Figuren: Alltag zur Meldezeit (z. B. Mara samstags früh auf dem Markt).
+                        listOfNotNull(eventPick?.second, de.vera.character.DayRhythm.notificationLine(figure, slotTime)).joinToString(" ").ifEmpty { null },
+                    ),
                 ),
             )
             val out = StringBuilder()

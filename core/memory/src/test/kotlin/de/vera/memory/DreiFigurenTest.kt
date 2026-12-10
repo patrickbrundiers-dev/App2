@@ -224,6 +224,43 @@ class DreiFigurenTest {
         val t = java.time.LocalDateTime.of(2026, 12, 8, 19, 5)
         assertTrue(de.vera.character.DayRhythm.line(settings.get(lena), t)!!.startsWith("Gerade ist Dienstag, etwa 19 Uhr."))
         assertNull(de.vera.character.DayRhythm.line(de.vera.character.CharacterSettings(), t))
+        val sat = java.time.LocalDateTime.of(2026, 12, 12, 8, 0)
+        val n = assertNotNull(de.vera.character.DayRhythm.notificationLine(settings.get(mara), sat))
+        assertTrue(n.startsWith("Deine Nachricht erscheint am Samstag gegen 8 Uhr.") && n.contains("Markt"))
+        assertNull(de.vera.character.DayRhythm.notificationLine(de.vera.character.CharacterSettings(), sat))
+        db.close()
+    }
+
+    @Test fun maraLoeschenNimmtDanielsWeitergegebenesWissenMit() {
+        installAll()
+        val store = ScenarioStore(db)
+        val k = KnowledgeStore(db)
+        val s = store.create(mara, ScenarioType.FREE, "Abend im Haus")
+        val ev = assertNotNull(store.addEvent(s.id, "Ihr habt im Hof über den Samstagsmarkt geredet.", confirmed = true))
+        val copy = assertNotNull(store.shareEvent(ev, daniel, witnessed = false))
+        fact(daniel, "Du magst Fußball am Mittwoch.", "user.hobby")
+        chat.deleteCharacter(mara)
+        assertNull(memory.byId(copy), "Kopie verschwindet mit der Quelle")
+        assertTrue(k.knowledge(daniel).isEmpty()); assertTrue(k.promptLines(daniel).isEmpty())
+        assertEquals(1, memory.list(daniel).size, "Daniels eigenes Gedächtnis bleibt")
+        assertTrue(chat.characters().any { it.id == daniel })
+        assertEquals(0, k.deleteOrphans(), "idempotent")
+        db.close()
+    }
+
+    @Test fun verwaistesWissenAusAlterVersionWirdAufgeraeumt() {
+        installAll()
+        val store = ScenarioStore(db)
+        val k = KnowledgeStore(db)
+        val s = store.create(mara, ScenarioType.FREE, "Haustür")
+        val ev = assertNotNull(store.addEvent(s.id, "Ihr habt zusammen das Regal aufgebaut.", confirmed = true))
+        assertNotNull(store.shareEvent(ev, daniel, witnessed = true))
+        // So sah es nach dem Löschen einer Figur bis build-320 aus: Quelle und Relation weg, Kopie noch da.
+        db.execute("DELETE FROM memory_relations WHERE to_id = ?", ev)
+        db.execute("DELETE FROM memory_items WHERE memory_id = ?", ev)
+        assertEquals(1, k.knowledge(daniel).size)
+        assertEquals(1, k.deleteOrphans())
+        assertTrue(k.knowledge(daniel).isEmpty())
         db.close()
     }
 }

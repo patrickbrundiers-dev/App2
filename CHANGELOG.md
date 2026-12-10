@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Drei Figuren: offene Punkte geschlossen
+- Löschst du eine Figur (zum Beispiel Mara), verschwindet auch, was andere Figuren aus ihren Szenen erfahren haben. Daniels eigenes Gedächtnis bleibt. Reste aus älteren Versionen räumt die App beim Start auf.
+- Meldet sich eine Figur mit Tagesablauf von selbst, kennt sie beim Schreiben Wochentag und Uhrzeit der Meldung. Ist sie laut Alltag gerade beschäftigt (Mara samstags früh auf dem Markt), schreibt sie kurz und passend dazu, statt so zu tun, als hätte sie Zeit.
+
 ### 2026-12-10 – Chatverlauf 2.0, Messfälle (Phase E)
 - Messen-Tab, Karte „Konsistenz“: zwei neue Messfälle, „Natürlichkeit“ (12 Züge Alltag) und „Pause & Termin“ (14 Züge mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Mit dem Schalter „Gesprächsfluss aus / an / Vergleich“ läuft derselbe Fall ohne und mit den neuen Bausteinen, damit Vorher und Nachher vergleichbar sind.
 - Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.

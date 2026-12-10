@@ -20,4 +20,14 @@ object DayRhythm {
         return "Gerade ist ${DAYS.getValue(now.dayOfWeek)}, etwa ${now.hour} Uhr. Dein Alltag: $routine. " +
             "Was du laut deinem Alltag gerade tust, darf mitschwingen; du bist nicht ständig verfügbar, erwähnst es aber nur, wenn es passt."
     }
+
+    /**
+     * Für die vorbereitete Benachrichtigung: Zeitpunkt, zu dem sie erscheint, plus Alltag. Statt Melden zu sperren
+     * (der Alltag ist Freitext), schreibt die Figur passend dazu, etwa kurz zwischendurch vom Markt.
+     */
+    fun notificationLine(s: CharacterSettings, at: LocalDateTime): String? {
+        val routine = s.single("gewohnheit.routine")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return "Deine Nachricht erscheint am ${DAYS.getValue(at.dayOfWeek)} gegen ${at.hour} Uhr. Dein Alltag: $routine. " +
+            "Bist du laut Alltag dann gerade beschäftigt, schreib kurz und passend dazu, als meldest du dich zwischendurch."
+    }
 }
