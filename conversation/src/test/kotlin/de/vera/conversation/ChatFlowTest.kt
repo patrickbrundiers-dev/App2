@@ -137,4 +137,18 @@ class ChatFlowTest {
         chat.clearConversation(conv)
         assertNull(states.get(conv))
     }
+
+    @Test fun notificationAsksAboutDueAppointmentOnceAndNotTooSoon() {
+        user("Ich hab morgen um 10 ein Vorstellungsgespräch bei der Bank.", at(10, 20))
+        // Abendnachricht am nächsten Tag, 22 h nach deiner letzten Nachricht: fällig.
+        val pick = ChatFlow.notificationPick(events, lena, at(10, 21), at(11, 18), lastUserAt = at(10, 20), zone = zone)!!
+        assertTrue("Vorstellungsgespräch" in pick.second && "wie es war" in pick.second, pick.second)
+        // Zu kurz nach deiner letzten Nachricht: nichts.
+        assertNull(ChatFlow.notificationPick(events, lena, at(11, 14), at(11, 18), lastUserAt = at(11, 14), zone = zone))
+        // Noch nicht fällig (Morgen-Slot vor dem Termin): nichts.
+        assertNull(ChatFlow.notificationPick(events, lena, at(10, 21), at(11, 8), lastUserAt = at(10, 20), zone = zone))
+        ChatFlow.notificationUsed(events, pick.first, at(11, 18))
+        assertNull(ChatFlow.notificationPick(events, lena, at(12, 21), at(13, 18), lastUserAt = at(10, 20), zone = zone), "nur einmal")
+        assertNull(user("Bin wieder da", at(11, 19)).offeredEventId, "im Chat nicht gleich noch einmal")
+    }
 }

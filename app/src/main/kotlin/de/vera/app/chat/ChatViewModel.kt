@@ -740,7 +740,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
      */
     private suspend fun prepareProactive() {
         val p = container.proactive
-        val (_, slot) = p.nextSlot() ?: return
+        val (slotTime, slot) = p.nextSlot() ?: return
         p.schedule()
         val s = _state.value
         val characterId = s.characterId ?: return
@@ -762,6 +762,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val recent = s.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() }.takeLast(12)
         if (recent.any { it.intimacy != IntimacyMode.NORMAL }) return
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
+        // Marktvergleich M2 (ADR-048): fälliger offener Punkt aus dem Chat (nicht Fiktion, nicht aus Szenen), höchstens 1 pro Tag,
+        // frühestens 6 Stunden nach deiner letzten Nachricht. Nur wenn die Figur sich etwas merken darf.
+        val slotAt = slotTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val eventPick = if (!de.vera.character.FigureSwitches.memory(figure) || !p.eventAllowed(slotTime.toLocalDate())) null else runCatching {
+            val lastUser = maxOf(p.lastUserMessage, s.messages.lastOrNull { it.role == ChatRole.USER }?.at ?: 0L)
+            database.use { h -> de.vera.conversation.ChatFlow.notificationPick(de.vera.memory.ChatEventStore(h.db), characterId, System.currentTimeMillis(), slotAt, lastUser) }
+        }.getOrNull()
         val requestId = "proactive-" + UUID.randomUUID()
         diaryRequestId = requestId
         runCatching {
@@ -774,7 +781,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
                         proactiveProfile.lines, proactiveProfile.style.toPromptStyle(),
                     ),
-                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(slot, romantic),
+                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(slot, romantic, eventPick?.second),
                 ),
             )
             val out = StringBuilder()
@@ -786,7 +793,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             val text = de.vera.ai.parser.RoleplaySegmenter.speechOnly(HumanStyle.polish(out.toString())).trim()
-            if (text.length in 8..400) p.prepare(characterId.value, s.characterName, text, slot)
+            if (text.length in 8..400) {
+                p.prepare(characterId.value, s.characterName, text, slot)
+                eventPick?.let { (e, _) ->
+                    p.markEventDay(slotTime.toLocalDate())
+                    runCatching { database.use { h -> de.vera.conversation.ChatFlow.notificationUsed(de.vera.memory.ChatEventStore(h.db), e, slotAt) } }
+                }
+            }
         }
         diaryRequestId = null
     }

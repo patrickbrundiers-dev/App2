@@ -7,6 +7,7 @@
 - Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.
 - Termine, Vorhaben und Neuigkeiten aus dem Chat („Ich hab morgen Zahnarzt“) notiert sie und fragt später einmal beiläufig nach. Abgesagt, verschoben oder erledigt erkennt sie auch. Zu sehen und zu löschen unter „Offene Punkte“ auf der Profilseite.
 - Natürlicherer Stil: Endeten die letzten Antworten mit einer Frage oder fingen gleich an, bekommt sie für die nächste Antwort einen Hinweis. Kurze Nachricht, kurze Antwort.
+- Benachrichtigung mit Bezug: Ist ein Termin aus dem Chat vorbei, fragt ihre Morgen- oder Abendnachricht danach („Wie war das Vorstellungsgespräch?“). Höchstens einmal am Tag, frühestens 6 Stunden nach deiner letzten Nachricht, nie Intimes oder Erfundenes aus Treffen.
 - Messen: Unter jeder Antwort steht, ob das Gespräch fortgesetzt oder neu eingelesen wurde.
 - Datenbank v13 (zwei neue Tabellen, alte Daten bleiben unverändert).
 

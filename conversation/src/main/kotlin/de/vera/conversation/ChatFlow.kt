@@ -131,6 +131,39 @@ object ChatFlow {
         }.minByOrNull { it.occursAt ?: it.recordedAt }
     }
 
+    /**
+     * Marktvergleich M2 (nach Phase D): Benachrichtigung mit Bezug auf Erzähltes. Ein offener Termin, ein Vorhaben oder eine
+     * Zusage, die bis zum Meldezeitpunkt [slotAt] fällig ist (höchstens 7 Tage alt) oder eine Neuigkeit von vor mindestens
+     * einem halben Tag. Nur, wenn der Meldezeitpunkt mindestens 6 Stunden nach deiner letzten Nachricht liegt; nie Fiktion
+     * (der Abruf schließt sie aus), nie zweimal binnen 24 Stunden. Rückgabe: Punkt und Zeile für die Anweisung an das Modell.
+     */
+    fun notificationPick(events: ChatEventStore, characterId: CharacterId, now: Long, slotAt: Long, lastUserAt: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<ChatEventStore.Event, String>? {
+        if (slotAt - lastUserAt < 6 * 3_600_000L) return null
+        events.expire(characterId, now)
+        val e = events.open(characterId).filter { e -> e.lastMentionedAt.let { it == null || slotAt - it >= DAY } }.filter { e ->
+            when (e.type) {
+                ChatEventStore.Type.NEWS -> slotAt - e.recordedAt >= DAY / 2 && slotAt - e.recordedAt < 7 * DAY && e.mentionCount == 0
+                ChatEventStore.Type.APPOINTMENT, ChatEventStore.Type.PLAN, ChatEventStore.Type.PROMISE_CHARACTER ->
+                    e.occursAt.let { it != null && it <= slotAt && slotAt - it < 7 * DAY }
+                else -> false
+            }
+        }.minByOrNull { it.occursAt ?: it.recordedAt } ?: return null
+        val at = e.occursAt
+        val whenText = if (at != null) TimeLens.relativeDay(at, slotAt, zone) else TimeLens.relativeDay(e.recordedAt, slotAt, zone)
+        val line = when (e.type) {
+            ChatEventStore.Type.PROMISE_CHARACTER -> "Du hattest zugesagt: „${e.summary}“ ($whenText). Löse das in deiner Nachricht ein."
+            ChatEventStore.Type.NEWS -> "Dein Gegenüber hatte erzählt: „${e.summary}“ ($whenText). Frag in deiner Nachricht beiläufig, wie es damit läuft."
+            else -> "Dein Gegenüber hatte erwähnt: „${e.summary}“ ($whenText). Frag in deiner Nachricht beiläufig, wie es war."
+        } + " Erfinde nichts dazu."
+        return e to line
+    }
+
+    /** Nach dem Vormerken der Benachrichtigung: Punkt gilt als angesprochen (zum Meldezeitpunkt) und, weil vergangen, als erledigt. */
+    fun notificationUsed(events: ChatEventStore, e: ChatEventStore.Event, slotAt: Long) {
+        events.markMentioned(e.id, slotAt)
+        events.setStatus(e.id, ChatEventStore.Status.DONE)
+    }
+
     private fun recallLine(e: ChatEventStore.Event, i: Input): String {
         val past = e.occursAt.let { it != null && it < i.now }
         return when {
