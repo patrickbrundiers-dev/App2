@@ -8,4 +8,5 @@ dependencies {
     implementation(project(":ai:response-parser"))
     api(project(":ai:prompt"))
     testImplementation(kotlin("test"))
+    testImplementation(libs.sqlite.jdbc)
 }
