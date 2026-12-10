@@ -193,6 +193,7 @@ object ChatFlow {
         val at = e.occursAt
         return when {
             at != null && e.precision == ChatEventStore.Precision.WEEK -> "für die Woche ab ${TimeLens.relativeDayAny(at, i.now, i.zone)}"
+            at != null && e.precision == ChatEventStore.Precision.WEEKEND -> TimeLens.weekendLabel(at, i.now, i.zone)
             at != null -> TimeLens.relativeDayAny(at, i.now, i.zone)
             else -> "erwähnt ${TimeLens.relativeDay(e.recordedAt, i.now, i.zone)}, Zeitpunkt unklar"
         }

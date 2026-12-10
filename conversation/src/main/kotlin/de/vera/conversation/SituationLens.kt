@@ -5,13 +5,15 @@ package de.vera.conversation
  * passt die Antwort? Reine Regeln auf der Nutzernachricht und der letzten Antwort der Figur, kein Modellaufruf. Ergebnis ist
  * höchstens **eine** Zugzeile. Ersetzt den bisherigen Längenhinweis des [StyleController].
  *
- * Vorrang: ernst/emotional > ausführlich erwünscht > Abschied > Angebot/Zusage > Bestätigung/Status > kurze Nachricht.
+ * Vorrang: ernst/emotional > ausführlich erwünscht > Abschied > Bitte (Kontextlogik K2) > Angebot/Zusage > Bestätigung/Status > kurze Nachricht.
  * Erzählung, Erlebnis und Themenwechsel erkennen [ChatIntent] und [DialogueStateTracker]; dort gibt diese Klasse keine Zeile.
  */
 object SituationLens {
 
     /** Interne Gesprächsarten (Auftrag §4.1), nie in der Oberfläche sichtbar. */
-    enum class Kind { CASUAL_CHAT, DIRECT_QUESTION, REQUEST_OR_OFFER, STATUS_UPDATE, EMOTIONAL_SUPPORT, DETAIL_WANTED, FAREWELL, SHORT, UNCLEAR }
+    enum class Kind { CASUAL_CHAT, DIRECT_QUESTION, REQUEST_OR_OFFER,
+        /** Kontextlogik K2: Dein Gegenüber bittet die Figur um etwas („Könntest du mir am Wochenende helfen?“). */
+        REQUEST, STATUS_UPDATE, EMOTIONAL_SUPPORT, DETAIL_WANTED, FAREWELL, SHORT, UNCLEAR }
 
     data class Input(
         val userText: String,
@@ -39,6 +41,18 @@ object SituationLens {
         """\b(?:klar|gern|gerne|kein problem),? (?:mach ich|kann ich|bring ich|hol ich)\b""", """\bich bring (?:dir )?(?:ihn|sie|es|das)\b""",
         """\bsteht (?:vor der tür|bereit)\b""", """\bich leg (?:dir )?(?:ihn|sie|es)\b""", """^\s*(?:ja|klar|na klar|sicher),? (?:hab ich|habe ich)\b""",
     )
+    /** Kontextlogik K2: Bitte an die Figur. Nur mit klarem Bitt-Verb, damit „Kannst du kochen?“ eine Frage bleibt. */
+    private val REQUEST = rx(
+        """\b(?:kannst|könntest|würdest|magst|möchtest|willst) du mir\b.{0,80}?\b(?:helfen|aushelfen|leihen|ausleihen|geben|bringen|mitbringen|besorgen|einen gefallen tun)\b""",
+        """\b(?:hilfst|hälfst) du mir\b""", """\b(?:hättest|hast) du (?:lust|zeit),? mir\b.{0,60}?\bzu helfen\b""",
+        """\b(?:kannst|könntest|würdest) du (?:mal |bitte |vielleicht |eventuell )*(?:für mich|mit mir)\b.{0,60}?\b(?:helfen|backen|kochen|aufbauen|tragen|schauen|gucken|abholen)\b""",
+        """\b(?:bräuchte|brauche) (?:mal )?(?:deine|ein bisschen) hilfe\b""",
+    )
+    /** Angebot deines Gegenübers an die Figur („Ich kann dir das Rezept schicken“). */
+    private val USER_OFFER = rx(
+        """\bich (?:kann|könnte|würde|werde) dir\b.{0,60}?\b(?:schicken|geben|bringen|mitbringen|leihen|zeigen|helfen|vorbeibringen|ausdrucken)\b""",
+        """\bich (?:schick|schicke|bring|bringe|geb|gebe|leih|leihe) dir\b""",
+    )
     private val CONFIRM = rx(
         """^\s*(?:ok(?:ay)?|alles klar|passt|gut|super|perfekt|top|abgemacht|geht klar|machen wir so|deal)[.!]*\s*$""",
         """\bmachen wir so\b""", """^\s*(?:ok(?:ay)?|gut|alles klar),? (?:dann|machen|bis)\b""",
@@ -58,6 +72,8 @@ object SituationLens {
 
     const val LINE_OFFER = "Kleine Absprache: Nimm das Angebot direkt an, ein bis zwei kurze Sätze, so wie du eben schreibst. " +
         "Keine Nebentätigkeiten erzählen und keine übertriebene Begeisterung."
+    const val LINE_REQUEST = "Dein Gegenüber bittet dich um etwas: Sag zuerst, ob du hilfst, so wie es zu dir passt (gern, vielleicht, leider nicht). " +
+        "Danach höchstens eine Rückfrage, und nur zu etwas, das wirklich noch offen ist. Keine Begeisterungsfloskeln."
     const val LINE_CONFIRM = "Kurze Bestätigung: knapp reagieren, die Absprache nicht wiederholen."
     const val LINE_STATUS = "Kurze Mitteilung: kurz und natürlich antworten, ohne etwas dazuzuerzählen."
     const val LINE_EMOTION = "Hier geht es um etwas, das dein Gegenüber beschäftigt: Nimm dir Raum für eine echte Reaktion, nicht knapp abfertigen und keine Floskeln."
@@ -76,7 +92,8 @@ object SituationLens {
             i.serious || EMOTION.containsMatchIn(t) -> Kind.EMOTIONAL_SUPPORT
             DETAIL.containsMatchIn(t) -> Kind.DETAIL_WANTED
             i.intent == DialogueStateTracker.Intent.FAREWELL -> Kind.FAREWELL
-            OFFER.containsMatchIn(t) || (i.lastAnswer?.let(::figureAsked) == true &&
+            REQUEST.containsMatchIn(t) && !USER_OFFER.containsMatchIn(t) -> Kind.REQUEST
+            OFFER.containsMatchIn(t) || USER_OFFER.containsMatchIn(t) || (i.lastAnswer?.let(::figureAsked) == true &&
                 words <= 10 && Regex("""^\s*(?:ja|klar|na klar|sicher|gern|gerne|logo|türlich)\b""", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Kind.REQUEST_OR_OFFER
             CONFIRM.containsMatchIn(t) && words <= 6 -> Kind.STATUS_UPDATE
             STATUS.containsMatchIn(t) -> Kind.STATUS_UPDATE
@@ -93,6 +110,7 @@ object SituationLens {
             Kind.EMOTIONAL_SUPPORT -> LINE_EMOTION
             Kind.DETAIL_WANTED -> LINE_DETAIL
             Kind.FAREWELL -> LINE_FAREWELL.takeUnless { i.fixedLength }
+            Kind.REQUEST -> LINE_REQUEST
             Kind.REQUEST_OR_OFFER -> LINE_OFFER
             Kind.STATUS_UPDATE -> if (CONFIRM.containsMatchIn(t)) LINE_CONFIRM else LINE_STATUS
             Kind.SHORT -> LINE_SHORT.takeUnless { i.fixedLength }

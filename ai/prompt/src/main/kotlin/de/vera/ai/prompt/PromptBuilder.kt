@@ -208,7 +208,8 @@ class PromptBuilder(
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
         appendLine(style.length ?: "Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
-        appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
+        // Kontextlogik K4 (Kuchen-Fall): nachfragen ja, aber nie nach schon Gesagtem.
+        appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas Wichtiges fehlt, frag kurz danach, aber nie nach etwas, das dein Gegenüber schon gesagt hat.")
         // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
         appendLine("Schreib einfache, klare Sätze, wie ${if (male) "ein echter Freund" else "eine echte Freundin"} im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
         appendLine(style.emojis ?: DEFAULT_EMOJIS)

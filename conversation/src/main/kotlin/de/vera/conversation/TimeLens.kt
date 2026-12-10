@@ -27,12 +27,17 @@ object TimeLens {
         LONG("nach langer Pause"),
     }
 
-    enum class Precision { EXACT, DAY, WEEK, VAGUE }
+    enum class Precision { EXACT, DAY, WEEK, VAGUE,
+        /** Kontextlogik K1: „am Wochenende“ = Samstag und Sonntag; [TimeRef.day] ist der Samstag. Welcher Tag, bleibt offen. */
+        WEEKEND }
 
     /** Aufgelöster Zeitbezug aus einem Text. [day] ist null bei [Precision.VAGUE]. */
     data class TimeRef(val phrase: String, val day: LocalDate?, val precision: Precision, val hour: Int? = null) {
         /** Für den Zeitpunkt eines Ereignisses (Mitte des Tages, sonst die Stunde). */
-        fun epochMillis(zone: ZoneId): Long? = day?.atTime(hour ?: 12, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
+        fun epochMillis(zone: ZoneId): Long? =
+            // Wochenende: Sonntag 18 Uhr, damit eine Nachfrage („wie war's?“) erst danach kommt.
+            if (precision == Precision.WEEKEND) day?.plusDays(1)?.atTime(18, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
+            else day?.atTime(hour ?: 12, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
     }
 
     data class Frame(val now: Long, val zone: ZoneId, val pause: Pause, val sinceLastMillis: Long?, val lastAt: Long?)
@@ -102,6 +107,18 @@ object TimeLens {
         }
     }
 
+    /** Kontextlogik K1: Wochenende eines Ereignisses ([at] = Sonntagabend) als Text: „dieses Wochenende“, „letztes Wochenende“ … */
+    fun weekendLabel(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val d = ChronoUnit.DAYS.between(day(now, zone), day(at, zone))
+        return when {
+            d in 0..6 -> "dieses Wochenende"
+            d in 7..13 -> "nächstes Wochenende"
+            d in -7..-1 -> "letztes Wochenende"
+            d > 13 -> "am Wochenende in ${d / 7} Wochen"
+            else -> "an einem Wochenende ${relativeDay(at, now, zone)}"
+        }
+    }
+
     /** „in 2 Tagen“, „morgen“, „heute“, „gestern“ … für einen Zeitpunkt in Zukunft oder Vergangenheit. */
     fun relativeDayAny(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val d = ChronoUnit.DAYS.between(day(now, zone), day(at, zone))
@@ -119,7 +136,14 @@ object TimeLens {
 
     private val opt = setOf(RegexOption.IGNORE_CASE)
     private val WEEKDAYS = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag")
-    private val CLOCK = Regex("""\bum (\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr)?\b""", opt)
+    /** „um 10“, „um 10 Uhr“; Kontextlogik K1 zusätzlich „ab/bis/gegen 15 Uhr“ (dort nur mit „Uhr“, damit „ab 3 Leuten“ nicht zählt). */
+    private val CLOCK = Regex("""\bum (\d{1,2})(?:[:.](\d{2}))?\s*(?:uhr)?\b|\b(?:ab|bis|gegen|so gegen|ca\.?|etwa) (\d{1,2})(?:[:.](\d{2}))?\s*uhr\b""", opt)
+
+    /** Uhrzeitangabe im Text („ab 15 Uhr“, „um 10“), wie geschrieben, oder null. */
+    fun clockPhrase(text: String): String? = CLOCK.find(text)?.value?.trim()
+
+    /** Stunde der ersten Uhrzeitangabe (0–23) oder null. */
+    fun clockHour(text: String): Int? = CLOCK.find(text)?.let { m -> (m.groupValues[1].ifEmpty { m.groupValues[3] }).toIntOrNull() }?.takeIf { it in 0..23 }
 
     private data class Rule(val regex: Regex, val resolve: (MatchResult, LocalDate, String) -> Pair<LocalDate?, Precision>)
 
@@ -132,6 +156,24 @@ object TimeLens {
         Rule(Regex("""\bheute\b|\bheut\b""", opt)) { _, d, _ -> d to Precision.DAY },
         Rule(Regex("""\bnächste[ns]? woche\b""", opt)) { _, d, _ -> d.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) to Precision.WEEK },
         Rule(Regex("""\bletzte[ns]? woche\b""", opt)) { _, d, _ -> d.with(TemporalAdjusters.previous(DayOfWeek.MONDAY)).minusWeeks(1) to Precision.WEEK },
+        // Kontextlogik K1: Wochenende. Ohne Zusatz das kommende (an Sa/So das laufende), „nächstes“ immer das folgende,
+        // „letztes“ oder Vergangenheit im Text das vorige.
+        Rule(Regex("""\b(?:am |übers |übern |über das |dieses |diesem |kommendes |kommenden |nächstes |nächsten |letztes |letzten |vergangenes |vergangenen )?wochenende\b""", opt)) { m, d, text ->
+            val v = m.value.lowercase()
+            val thisSat = when (d.dayOfWeek) {
+                DayOfWeek.SATURDAY -> d
+                DayOfWeek.SUNDAY -> d.minusDays(1)
+                else -> d.with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
+            }
+            val sat = when {
+                v.startsWith("letzt") || v.startsWith("vergangen") -> d.with(TemporalAdjusters.previous(DayOfWeek.SATURDAY)).let { if (d.dayOfWeek == DayOfWeek.SUNDAY) it.minusWeeks(1) else it }
+                v.startsWith("nächst") && d.dayOfWeek in setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY, DayOfWeek.FRIDAY) -> thisSat.plusWeeks(1)
+                v.startsWith("nächst") || v.startsWith("kommend") -> thisSat
+                PAST.containsMatchIn(text) && d.dayOfWeek !in setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) -> d.with(TemporalAdjusters.previous(DayOfWeek.SATURDAY))
+                else -> thisSat
+            }
+            sat to Precision.WEEKEND
+        },
         Rule(Regex("""\b(?:am |nächsten |kommenden |diesen )?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b""", opt)) { m, d, text ->
             val dow = DayOfWeek.of(WEEKDAYS.indexOf(m.groupValues[1].lowercase()) + 1)
             // Ohne „letzten“ gilt der nächste solche Tag (heute zählt nicht: „am Montag“ an einem Montag = in einer Woche).
@@ -150,7 +192,7 @@ object TimeLens {
     /** Alle erkannten Zeitbezüge in Reihenfolge ihres Auftretens; [at] = Zeitpunkt der Nachricht. */
     fun resolve(text: String, at: Long, zone: ZoneId = ZoneId.systemDefault()): List<TimeRef> {
         val base = day(at, zone)
-        val hour = CLOCK.find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..23 }
+        val hour = clockHour(text)
         val found = mutableListOf<Pair<Int, TimeRef>>()
         val taken = mutableListOf<IntRange>()
         fun free(r: IntRange) = taken.none { it.first <= r.last && r.first <= it.last }

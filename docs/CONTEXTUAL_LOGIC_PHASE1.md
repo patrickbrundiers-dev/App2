@@ -117,3 +117,29 @@ Reihenfolge im Ablauf: Schritte 1 bis 3 des Auftrags gibt es schon. Schritt 4 is
 - **E1:** Umfang. Empfehlung: K1 bis K6 wie oben, umgesetzt nach dem Merge von #66.
 - **E2:** Doppelte Rückfrage nach der Antwort nur messen und beim nächsten Zug darauf hinweisen (Empfehlung) oder automatisch neu erzeugen (kostet 2 bis 5 s).
 - **E3:** Messfall NK mit Mara und Lena als Abnahme (Empfehlung) oder nur JVM-Tests.
+
+---
+
+## 9. Phase 2 umgesetzt (freigegeben 2026-12-10, „Freigeben mit Empfehlungen“, ADR-053)
+
+| Punkt | Wo | Stand |
+|---|---|---|
+| K1 Wochenende, „ab 15 Uhr“ | `TimeLens` (`Precision.WEEKEND`, `clockPhrase`), `ChatEventStore.Precision.WEEKEND`, `ChatFlow` („dieses Wochenende“) | fertig, keine Migration |
+| K2 Bitten | `SituationLens.Kind.REQUEST`, `LINE_REQUEST`; Angebote des Nutzers in `REQUEST_OR_OFFER` | fertig |
+| K3 Schon gesagt | `KnownFacts.facts/line/session`, eingebunden in `StyleController.lines` (Chat und Messen-Tab) | fertig |
+| K4 Prompt | `PromptBuilder` (eine Regel ersetzt) | fertig |
+| K5 Doppelte Rückfrage | `KnownFacts.reasked/reaskHint`, `TurnDiagnostics.reasked` (Export „Diagnose teilen“), Prompt-Version `ci-2` | fertig, nur messen + Hinweis |
+| K6 Zusage mit Tag | `EventDetector.fromCharacter` (`CHARACTER_HELP`), `updates` für Absage/Verschiebung | fertig |
+| Messfall NK | `ConsistencyScripts.NK`, Proben `Request`, `NoReask`, `NoForcedQuestion`, `Tentative` | fertig |
+
+Abweichung vom Plan §6.3: Es gibt keinen eigenen Schalter „Kontextlogik aus/an“. Der Vergleich läuft über den vorhandenen Schalter **Gesprächsfluss aus/an** (aus = keine Zugzeilen, also auch keine Kontextlogik). Die neue Prompt-Regel K4 gilt in beiden Läufen.
+
+Tests: `KnownFactsTest` (9), `ContextualAuditTest` (jetzt SOLL, 4), `FlowBenchTest.absprachenKuchenMitMaraUndLena` (falsche und richtige Antworten der Fake-Engine), `SituationLensTest` angepasst. Alle JVM-Tests grün.
+
+## 10. Gerätetest (Patrick)
+
+1. Build nach dem Merge installieren.
+2. Messen-Tab → Konsistenz → Skript **„Absprachen Kuchen (Mara, Lena)“**. Gesprächsfluss steht automatisch auf **Vergleich**.
+3. Wiederholungen **3**, **Antworttexte an**, starten (etwa 9 Züge × 2 Figuren × 2 Läufe × 3).
+4. JSON hier hochladen. Ich werte aus: unnötige Rückfragen (NoReask), Bitte zuerst beantwortet (Request), Bestätigung ohne Frage (J), Korrektur Sonntag (H), „vielleicht“ bleibt offen (G), Mara und Lena unterscheidbar (I), Zeit bis zum ersten Wort.
+5. Optional im echten Chat mit Mara: „Könntest du mir am Wochenende beim Kuchen helfen?“ und danach im Messen-Tab „Diagnose teilen“ (Feld `reasked`).

@@ -33,7 +33,7 @@ class TurnDiagnosticsTest {
         d.add(entry(1))
         val json = d.toJson()
         assertFalse(json.contains("Geheimer") || json.contains("conv-echt"), json)
-        assertTrue(json.contains("\"answer_id\": \"a1\"") && json.contains("\"prompt_version\": \"ci-1\""), json)
+        assertTrue(json.contains("\"answer_id\": \"a1\"") && json.contains("\"prompt_version\": \"ci-2\""), json)
         assertEquals(8, TurnDiagnostics.hash("x")!!.length)
     }
 }

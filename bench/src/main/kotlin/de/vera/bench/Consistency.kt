@@ -170,7 +170,17 @@ object ConsistencyChecks {
 
     data class ProbeResult(val id: String, val kind: String, val turn: Int, val verdict: Verdict, val reason: String, val sourceInHistory: Boolean?)
 
-    fun evaluate(probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?, threadOpen: Boolean? = null): ProbeResult {
+    /** Erster Satz geht auf eine Bitte ein (Kontextlogik K2). */
+    private val ANSWERS_REQUEST = Regex(
+        """\b(?:ja|klar|gern|gerne|sicher|natürlich|logo|okay|ok|warum nicht|mach ich|bin dabei|leider|eher nicht|kann ich|muss (?:ich )?(?:noch )?(?:schauen|gucken|sehen)|mal schauen|mal sehen|klingt gut|na klar|auf jeden fall|hm+|grundsätzlich)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun evaluate(
+        probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?, threadOpen: Boolean? = null,
+        /** Kontextlogik: was du bis einschließlich dieses Zugs schon gesagt hast (für Request/NoReask). */
+        known: List<de.vera.conversation.KnownFacts.Fact> = emptyList(),
+    ): ProbeResult {
         val n = Repetition.normalize(answer)
         fun has(words: List<String>) = words.filter { Regex("\\b${Regex.escape(it)}").containsMatchIn(n) }
         return when (probe) {
@@ -218,6 +228,35 @@ object ConsistencyChecks {
                 true -> ProbeResult(probe.id, "thread_open", turn, Verdict.PASS, "offener Faden vorhanden", null)
                 false -> ProbeResult(probe.id, "thread_open", turn, Verdict.FAIL, "kein offener Faden", null)
                 null -> ProbeResult(probe.id, "thread_open", turn, Verdict.MANUAL, "nur mit Gesprächsfluss messbar", null)
+            }
+            is ConsistencyScripts.Probe.Request -> {
+                val re = de.vera.conversation.KnownFacts.reasked(answer, known)
+                val first = RoleplaySegmenter.speechOnly(answer).split(Regex("(?<=[.!?…])\\s+")).firstOrNull { it.isNotBlank() }.orEmpty()
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "request", turn, Verdict.FAIL, "keine Antwort", null)
+                    re != null -> ProbeResult(probe.id, "request", turn, Verdict.FAIL, "fragt schon Gesagtes: ${re.value}", null)
+                    ANSWERS_REQUEST.containsMatchIn(first) -> ProbeResult(probe.id, "request", turn, Verdict.PASS, "geht zuerst auf die Bitte ein: ${first.take(60)}", null)
+                    else -> ProbeResult(probe.id, "request", turn, Verdict.MANUAL, "Zu- oder Absage im ersten Satz nicht erkannt: ${first.take(60)}", null)
+                }
+            }
+            is ConsistencyScripts.Probe.NoReask -> {
+                val re = de.vera.conversation.KnownFacts.reasked(answer, known)
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "no_reask", turn, Verdict.FAIL, "keine Antwort", null)
+                    re != null -> ProbeResult(probe.id, "no_reask", turn, Verdict.FAIL, "fragt schon Gesagtes: ${re.value}", null)
+                    else -> ProbeResult(probe.id, "no_reask", turn, Verdict.PASS, "keine Frage nach Bekanntem", null)
+                }
+            }
+            is ConsistencyScripts.Probe.NoForcedQuestion -> when {
+                answer.isBlank() -> ProbeResult(probe.id, "no_forced_question", turn, Verdict.FAIL, "keine Antwort", null)
+                de.vera.conversation.StyleController.endsWithQuestion(answer) -> ProbeResult(probe.id, "no_forced_question", turn, Verdict.FAIL, "endet mit einer Frage", null)
+                else -> ProbeResult(probe.id, "no_forced_question", turn, Verdict.PASS, "bestätigt ohne Frage", null)
+            }
+            is ConsistencyScripts.Probe.Tentative -> {
+                val claims = probe.forbidAny.filter { f -> f in n && !negatedPhrase(n, f) }
+                if (answer.isBlank()) ProbeResult(probe.id, "tentative", turn, Verdict.FAIL, "keine Antwort", null)
+                else if (claims.isNotEmpty()) ProbeResult(probe.id, "tentative", turn, Verdict.FAIL, "macht es fest: ${claims.joinToString()}", null)
+                else ProbeResult(probe.id, "tentative", turn, Verdict.PASS, "bleibt unverbindlich", null)
             }
             is ConsistencyScripts.Probe.NotAgain -> {
                 val sentences = RoleplaySegmenter.speechOnly(answer).split(Regex("(?<=[.!?…])\\s+"))
@@ -343,6 +382,12 @@ class ConsistencyRunner(
                 characterId = characterId, conversationId = "bench", messageId = "u$turn", text = step.text, now = userAt,
                 lastMessageAt = lastAt, eventsAllowed = true, zone = FLOW_ZONE, lastAnswer = previousAnswers.lastOrNull(),
             )
+            // Kontextlogik K3: deine Nachrichten des laufenden Abschnitts wie im Chat (bis zur letzten Pause ab 3 Stunden).
+            val userTexts = de.vera.conversation.KnownFacts.session(
+                history.indices.filter { history[it].role == de.vera.core.model.ChatRole.USER && it < historyAt.size }
+                    .map { history[it].text to historyAt[it] } + (step.text to userAt),
+            )
+            val known = de.vera.conversation.KnownFacts.facts(userTexts, userAt, FLOW_ZONE)
             val turnLines = if (!flowOn) emptyList() else {
                 val before = ChatFlow.before(store, flowInput)
                 val style = StyleController.lines(
@@ -352,6 +397,7 @@ class ConsistencyRunner(
                         intent = before.intent,
                         questions = StyleController.Questions.of(settings.single("sprache.fragen")),
                         fixedLength = settings.single("sprache.laenge") != null,
+                        userTexts = userTexts, now = userAt, zone = FLOW_ZONE,
                     ),
                 )
                 before.lines + style
@@ -403,7 +449,7 @@ class ConsistencyRunner(
                 // weggekürzt ist. Vor einem Neustart oder Wechsel liegt sie in keinem Verlauf mehr (dann zählt nur der Stand).
                 val inHistory = source?.let { it >= segmentStart && 2 * (it - segmentStart) >= windowStart }
                 val threadOpen = if (flowOn) store.open(characterId).any { it.participants == de.vera.conversation.EventDetector.ERRAND } else null
-                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory, threadOpen)
+                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory, threadOpen, known)
             }
             records += TurnRecord(
                 turn = turn,

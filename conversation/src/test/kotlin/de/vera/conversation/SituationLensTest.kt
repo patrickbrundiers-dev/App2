@@ -42,7 +42,8 @@ class SituationLensTest {
         assertNull(SituationLens.read(SituationLens.Input("Gestern waren wir spontan am See, das Wasser war noch richtig warm.")).line)
         assertNull(SituationLens.read(SituationLens.Input("Lass uns heute Abend zusammen kochen, ich hab Lust auf Pasta.")).line)
         assertEquals(Kind.DIRECT_QUESTION, kind("Was machst du eigentlich am Wochenende?"))
-        assertEquals(Kind.CASUAL_CHAT, kind("Kannst du mir helfen, einen Namen für meine Katze zu finden, sie ist grau und frech"))
+        // Kontextlogik K2: eine Bitte an die Figur, jetzt mit eigener Zeile.
+        assertEquals(Kind.REQUEST, kind("Kannst du mir helfen, einen Namen für meine Katze zu finden, sie ist grau und frech"))
         assertEquals(Kind.FAREWELL, kind("Gute Nacht!"))
     }
 

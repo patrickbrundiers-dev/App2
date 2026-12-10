@@ -1219,6 +1219,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             fixedLength = figure.single("sprache.laenge") != null,
                             serious = serious,
                             story = s.kind == ConversationKind.ROLEPLAY || meetupAtSend != null,
+                            // Kontextlogik K3/K5: deine Nachrichten des laufenden Abschnitts (bis zur letzten Pause ab 3 Stunden).
+                            userTexts = de.vera.conversation.KnownFacts.session(
+                                _state.value.messages.filter { it.role == ChatRole.USER && !it.system && it.intimacy == IntimacyMode.NORMAL && it.sceneId == null }
+                                    .map { it.text to it.at },
+                            ),
+                            now = System.currentTimeMillis(),
                         ),
                     )
                     if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
@@ -1415,6 +1421,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 }
                                 val shownText = _state.value.messages.firstOrNull { it.id == answerId }?.text
                                 diag.update(requestId) { it.rawEqualsShown = shownText == raw.toString().trim() }
+                                // Kontextlogik K5 (E2): doppelte Rückfrage nur festhalten; den Hinweis gibt StyleController beim nächsten Zug.
+                                if (answerMode == IntimacyMode.NORMAL && consent.envelope == null && s.kind != ConversationKind.ROLEPLAY && meetupAtSend == null) runCatching {
+                                    val known = de.vera.conversation.KnownFacts.facts(
+                                        de.vera.conversation.KnownFacts.session(
+                                            _state.value.messages.filter { it.role == ChatRole.USER && !it.system && it.intimacy == IntimacyMode.NORMAL && it.sceneId == null }
+                                                .map { it.text to it.at },
+                                        ),
+                                        sentAt,
+                                    )
+                                    val hit = de.vera.conversation.KnownFacts.reasked(shownText.orEmpty(), known)
+                                    diag.update(requestId) { it.reasked = hit?.slot?.name }
+                                }
                                 // Chatverlauf 2.0 (ADR-048, A1): wie oft die Engine das Gespräch fortsetzen konnte (Messen-Tab).
                                 container.engineReuse.value = container.engineReuse.value.let { (r, t) ->
                                     (if (event.stats.conversationReused) r + 1 else r) to t + 1
