@@ -350,7 +350,7 @@ object ProfileCompiler {
         }
         val parts = listOfNotNull(
             style?.let { Catalog.find("romantik.stil")!!.option(it)?.prompt }?.let { "Romantisch bist du $it." },
-            sentences(s, "romantik.flirt", "romantik.tempo", "romantik.initiative", "romantik.oeffentlich"),
+            sentences(s, "romantik.gefuehle", "romantik.flirt", "romantik.tempo", "romantik.initiative", "romantik.oeffentlich"),
         )
         return parts.joinToString(" ").takeIf { it.isNotBlank() }
     }

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Schnellerer Einstieg und „heimlich verliebt“
+- Tempo „Direkt“: Nähe beginnt gleich „sinnlich“, wenn die Grenze das erlaubt, und die Figur hält sich nicht mit Smalltalk oder Rückfragen auf. Fortsetzen nach einem Neustart beginnt weiterhin „romantisch“.
+- Neu im Profil unter Romantik: „Gefühle für dich“ (offen verliebt, heimlich verliebt oder weiß es selbst nicht). „Heimlich verliebt“ zeigt sich in kleinen Zeichen, bis der Moment passt. Das wirkt nur, wo Romantik für Figur und Rolle erlaubt ist. Es hebt keine Beziehungsphase und keine Grenze an.
+
 ### 2026-12-10 – Drei Figuren, Paket 3: Daniel in Maras Treffen, Wissen nur per Tipp
 - Unter „Gemeinsame Erlebnisse“ gibt es bei bestätigten Ereignissen „Daniel erfährt davon“ und „Daniel war dabei“. Die Knöpfe erscheinen nur für Figuren, die im Rollennetz verbunden sind. Daniel bekommt dann eine Kopie mit Quelle, immer als Fiktion. Löschst du das Ereignis oder das Treffen, verschwindet die Kopie mit.
 - Daniel kennt dieses Wissen auch in seinem eigenen Chat, höchstens die letzten drei Punkte. Sonst weiß er nichts aus Maras Chat.

@@ -465,7 +465,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
         val sceneId = resumeSceneId ?: ("$conv:" + UUID.randomUUID())
         val env = SceneEnvelope(sceneId, characterId.value, cap, participants, startedAt = System.currentTimeMillis())
-        val d = consent.onUserAction(UserAction.StartScene(env, IntimacyMode.ROMANTIC))
+        // Tempo „Direkt“ (Patrick 2026-12-10): Eine neue Szene beginnt gleich „sinnlich“, wenn die Grenze das erlaubt.
+        // Fortsetzen nach Neustart beginnt immer wieder „romantisch“.
+        val start = if (resumeSceneId == null && a.tempo == de.vera.relationship.consent.Tempo.DIRECT && cap.rank >= IntimacyMode.SENSUAL.rank) IntimacyMode.SENSUAL else IntimacyMode.ROMANTIC
+        val d = consent.onUserAction(UserAction.StartScene(env, start))
         if (d is Decision.Rejected) { _state.update { it.copy(notice = d.reason) }; return false }
         a.onSuggestionAnswered(true)
         sceneStateText = ""
@@ -478,7 +481,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             runCatching {
                 database.use {
                     if (resumeSceneId != null) it.adult.reopenScene(sceneId, cap)
-                    else it.adult.startScene(characterId, sceneId, conv, cap, IntimacyMode.ROMANTIC, participants, setting)
+                    else it.adult.startScene(characterId, sceneId, conv, cap, start, participants, setting)
                 }
             }
         }
