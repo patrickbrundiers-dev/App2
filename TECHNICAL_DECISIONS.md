@@ -366,6 +366,6 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Neues JVM-Modul `:conversation` (hängt von `:core:memory`, `:relationship:consent`, `:ai:response-parser` ab). Es enthält die Regeln eines Zugs; das ViewModel ruft sie auf und erledigt nur Oberfläche, Datenbank-Aufrufe und Nebenläufigkeit.
   - Verschoben wird **ohne Verhaltensänderung**, Schritt für Schritt, jeder Schritt mit Tests. Texte und Reihenfolge bleiben wortgleich.
   - Schritt 1 (erledigt): `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Zurückhalten während des Streams, endgültiger Antworttext).
-  - Schritt 2: Kontextaufbau (Gedächtnis, Beziehung, Stimmung, Profil, Treffen) als `TurnContext` mit Schnittstellen statt `VeraDatabase.Handle`.
+  - Schritt 2a (erledigt): `TurnContext` (alle Zeilen eines Zugs nach Block) und `TurnPrompt.assemble` (fester Platz je Block, wortgleich). Schritt 2b (offen): das Sammeln der Zeilen über eine Schnittstelle `TurnSources` statt `VeraDatabase.Handle`.
   - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
 - **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.

@@ -1138,28 +1138,38 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
                 // 2. Prompt bauen. Budget passend zur geladenen Kontextgröße.
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                // Blöcke und ihre Reihenfolge im Prompt: TurnPrompt (ADR-047 Schritt 2).
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = s.kind,
-                        scene = s.scene.takeIf { s.kind == ConversationKind.ROLEPLAY },
-                        userAddress = character?.userAddress ?: container.userSelf.state.value.name,
-                        userGender = container.userSelf.state.value.gender,
-                        history = history,
-                        userMessage = trimmed,
-                        knownFacts = memory.second,
-                        modeInstructions = relationshipLines + moodLines + modeInstructions,
-                        turnLines = diaryLines + initiativeLines + scenarioTurnLines + knowledgeLines,
-                        scenarioLines = scenarioLines,
-                        styleHints = memory.third,
-                        characterLines = profile?.lines.orEmpty(),
-                        characterStyle = profile?.style.toPromptStyle(),
-                        protectedLines = protectedLines,
-                        serious = serious,
-                        sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
-                            d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
-                        },
+                    de.vera.conversation.TurnPrompt.assemble(
+                        de.vera.conversation.TurnPrompt.Frame(
+                            requestId = requestId,
+                            identity = de.vera.conversation.SidePrompts.Frame(
+                                brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                            ),
+                            kind = s.kind,
+                            scene = s.scene,
+                            history = history,
+                            userMessage = trimmed,
+                            sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
+                                d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
+                            },
+                        ),
+                        de.vera.conversation.TurnContext(
+                            knownFacts = memory.second,
+                            relationshipLines = relationshipLines,
+                            moodLines = moodLines,
+                            modeInstructions = modeInstructions,
+                            diaryLines = diaryLines,
+                            initiativeLines = initiativeLines,
+                            scenarioTurnLines = scenarioTurnLines,
+                            knowledgeLines = knowledgeLines,
+                            scenarioLines = scenarioLines,
+                            styleHints = memory.third,
+                            characterLines = profile?.lines.orEmpty(),
+                            characterStyle = profile?.style.toPromptStyle(),
+                            protectedLines = protectedLines,
+                            serious = serious,
+                        ),
                     ),
                 )
                 container.lastPromptParts.value = AppContainer.PromptParts(built.parts, windowStart + built.droppedMessages, window)
