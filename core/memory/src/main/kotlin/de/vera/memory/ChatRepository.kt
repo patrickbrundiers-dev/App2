@@ -198,6 +198,17 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
             )
         }
 
+    /**
+     * Begleiterin 2.0 (ADR-050, B3): früheste gespeicherte Nachricht dieser Figur über alle Gespräche, ohne Chat-Einstieg.
+     * Nach „Neues Gespräch“ fehlen alte Nachrichten; deshalb nimmt der Aufrufer zusätzlich den Beginn der Beziehung.
+     */
+    fun firstMessageAt(characterId: CharacterId): Long? =
+        db.query(
+            """SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id
+               WHERE z.character_id = ? AND y.message_id NOT LIKE 'opening-%'""",
+            characterId.value,
+        ) { it.long(0) }.firstOrNull()
+
     /** Anlegezeit je Figur (für „Neu hinzugefügt“). */
     fun characterCreatedAt(): Map<CharacterId, Long> =
         db.query("SELECT character_id, created_at FROM characters") { CharacterId(it.string(0)!!) to it.long(1)!! }.toMap()

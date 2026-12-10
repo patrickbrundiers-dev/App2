@@ -157,6 +157,7 @@ fun ChatScreen(
             status = status,
             statusIsError = state.dbError != null || engineState is EngineState.Failed,
             kind = state.kind,
+            male = state.figureMale,
             canClear = !empty,
             onBack = onBack,
             onProfile = { state.characterId?.let(onOpenProfile) },

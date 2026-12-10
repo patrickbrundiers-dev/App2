@@ -43,6 +43,8 @@ fun ChatTopBar(
     status: String?,
     statusIsError: Boolean,
     kind: ConversationKind,
+    /** Begleiterin 2.0 (B4): männliche Figur heißt im Menü „Begleiter“. */
+    male: Boolean = false,
     canClear: Boolean,
     onBack: () -> Unit,
     onProfile: () -> Unit,
@@ -88,8 +90,21 @@ fun ChatTopBar(
                     HorizontalDivider()
                     if (!inMeetup) {
                         Text("Gesprächsart", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                        KIND_LABELS.forEach { (k, label) ->
-                            DropdownMenuItem(text = { Text((if (k == kind) "✓ " else "    ") + label) }, onClick = { menu = false; onKind(k) })
+                        // Begleiterin 2.0 (B4): Bezeichnung nach Geschlecht der Figur und ein Satz, was die Art bedeutet.
+                        ConversationKind.entries.forEach { k ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text((if (k == kind) "✓ " else "    ") + de.vera.conversation.CompanionMode.label(k, male))
+                                        Text(
+                                            "    " + de.vera.conversation.CompanionMode.hint(k),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                onClick = { menu = false; onKind(k) },
+                            )
                         }
                         DropdownMenuItem(text = { Text("Gemeinsames Erlebnis starten …") }, onClick = { menu = false; onStartMeetup() })
                         HorizontalDivider()
@@ -114,9 +129,4 @@ fun ChatTopBar(
     }
 }
 
-internal val KIND_LABELS = listOf(
-    ConversationKind.NORMAL to "Alltag",
-    ConversationKind.COMPANION to "Begleiterin",
-    ConversationKind.ROLEPLAY to "Rollenspiel",
-)
 

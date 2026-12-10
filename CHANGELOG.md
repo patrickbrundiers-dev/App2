@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Begleiterin und Alltag fühlen sich jetzt unterschiedlich an
+- Begleiterin: Sie interessiert sich ehrlich für dein Leben, knüpft an Früheres an, erzählt auch von sich und hat eine eigene Meinung. Wirkst du bedrückt oder besonders froh, geht sie zuerst darauf ein. Sie erfindet weiterhin nichts aus der Zeit, in der ihr nicht geschrieben habt, und macht kein schlechtes Gewissen.
+- Gemeinsame Momente: Die Begleiterin erinnert sich an echte gemeinsame Momente (zum Beispiel ein ehrliches Gespräch) und denkt an Jahrestage („Heute vor einem Monat haben wir zum ersten Mal geschrieben“). Erfundene Treffen zählen dabei nie als echt.
+- Alltag: kürzere, sachlichere Antworten, keine Gefühlsthemen von sich aus, keine Vorschläge und keine Morgen-/Abendnachrichten von selbst.
+- Im Chatmenü steht bei männlichen Figuren „Begleiter“, und unter jeder Gesprächsart ein kurzer Satz, was sie bedeutet.
+
 ### 2026-12-10 – Chatsteuerung lernt aus deinen Reaktionen
 - Beendest du direkt gestartete Treffen mehrmals gleich wieder, fragt die Figur künftig erst kurz nach. Sagst du zu Vorschlägen fast immer Ja, steigt sie bei „Ich hätte Lust auf …“ direkt ein. Ein einzelnes Mal ändert nichts.
 - Was gelernt wurde, steht unter „Gemeinsame Erlebnisse“, mit „Gelerntes vergessen“.

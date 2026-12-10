@@ -73,6 +73,8 @@ data class ChatUiState(
     val conversationId: String? = null,
     val messages: List<UiMessage> = emptyList(),
     val kind: ConversationKind = ConversationKind.COMPANION,
+    /** Begleiterin 2.0 (B4): Figur ist männlich („Begleiter“ statt „Begleiterin“ im Menü). */
+    val figureMale: Boolean = false,
     val scene: String = "",
     val generating: Boolean = false,
     val droppedFromContext: Int = 0,
@@ -197,6 +199,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun applyFigureSwitches(s: de.vera.character.CharacterSettings) {
         figureMale = de.vera.character.FigureSwitches.male(s)
+        if (_state.value.figureMale != figureMale) _state.update { it.copy(figureMale = figureMale) }
         val voice = de.vera.character.FigureSwitches.voice(s)
         if (_state.value.voiceAllowed != voice) _state.update { it.copy(voiceAllowed = voice) }
         val adult = de.vera.character.FigureSwitches.adult(s)
@@ -365,6 +368,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (consent.envelope != null) stopScene()
         _state.update { it.copy(kind = kind) }
         saveConversation()
+        // Begleiterin 2.0 (ADR-050, B1): Im Alltag meldet sich die Figur nicht von selbst; zurück in der Begleiterin
+        // setzt das nächste Vorbereiten (App im Hintergrund) die Zeitfenster der Figur wieder.
+        if (!de.vera.conversation.CompanionMode.proactiveAllowed(kind)) _state.value.characterId?.let { id ->
+            runCatching { container.proactive.setFigure(id.value, _state.value.characterName, emptySet()); container.proactive.clearPrepared() }
+        }
     }
 
     fun setScene(scene: String) {
@@ -779,6 +787,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             hardStopThisSession = hardStopThisSession,
         ) != ModeInstructions.Feelings.NONE
         val proactiveProfile = de.vera.character.ProfileCompiler.compile(figure, de.vera.character.ProfileCompiler.Context(romanceAllowed = romanceOk))
+        // Begleiterin 2.0 (ADR-050, B1): Im Alltag keine Morgen-/Abendnachricht, auch keine Vorlage.
+        if (!de.vera.conversation.CompanionMode.proactiveAllowed(s.kind)) {
+            p.setFigure(characterId.value, s.characterName, emptySet(), false); p.clearPrepared(); return
+        }
         p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet(), romantic)
         if (!de.vera.character.FigureSwitches.notify(figure, slot)) { p.clearPrepared(); return }
         if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
@@ -1100,6 +1112,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var diaryLines: List<String> = emptyList()
                 var conversationLines: List<String> = emptyList()
                 var styleLines: List<String> = emptyList()
+                var companionLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
                 var serious = false
                 var figure = de.vera.character.CharacterSettings()
@@ -1243,6 +1256,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         conversationLines = before.lines
                         before.notes
                     }.getOrDefault(emptyList())
+                    // Begleiterin 2.0 (ADR-050, B3): Jahrestag und gemeinsamer Moment, nur in der Begleiterin im Handy-Chat.
+                    if (flowActive) companionLines = runCatching {
+                        de.vera.conversation.CompanionMode.load(
+                            h.relationship.engine.store, h.chat, characterId, s.kind, trimmed, LocalDate.now(), lastDay, serious,
+                        )
+                    }.getOrDefault(emptyList())
                     Triple(notes + flowNotes, recall.knownFacts, recall.styleHints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
                         relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bondLines
@@ -1296,6 +1315,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             serious = serious,
                             conversationLines = conversationLines,
                             styleLines = styleLines,
+                            companionLines = companionLines,
                         ),
                     ),
                 )
@@ -1807,6 +1827,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val memory = bi.onUserMessage(initiativeMemory(id), text, now)
         initiativePrefs.edit().putString(id.value, memory.encode()).apply()
         if (mutedToday(id)) return null
+        // Begleiterin 2.0 (ADR-050, B1): Vorschläge und Ideen von sich aus nur in der Begleiterin.
+        if (!de.vera.conversation.CompanionMode.initiativeAllowed(kind)) return null
         val gapDays = if (lastDay == null) 0L else java.time.temporal.ChronoUnit.DAYS.between(lastDay, LocalDate.now()).coerceAtLeast(0)
         val scenes = h.scenarios.list(id)
             .filter { it.status == de.vera.scenario.ScenarioStatus.PAUSED || it.status == de.vera.scenario.ScenarioStatus.ENDED }
