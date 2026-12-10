@@ -225,6 +225,12 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         return target
     }
 
+    /** Grenze nur für die laufende Szene (L7). Ohne Szene passiert nichts. Höchstens 5, je höchstens 40 Zeichen. */
+    fun addSceneLimit(label: String) {
+        val l = label.trim().take(40).takeIf { it.isNotEmpty() } ?: return
+        envelope = envelope?.let { if (it.sceneLimits.size >= 5) it else it.copy(sceneLimits = it.sceneLimits + l) }
+    }
+
     /** „Nur nach Rückfrage“-Thema für die laufende Szene bestätigt (Tipp des Nutzers). */
     fun confirmAskFirst(itemId: String) {
         envelope = envelope?.let { it.copy(confirmedAskFirst = it.confirmedAskFirst + itemId) }

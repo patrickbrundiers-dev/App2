@@ -537,7 +537,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(if (fade) UserAction.FadeOut else UserAction.BackToNormal)
         fadeNote = fade
         stoppedEarlier = true
-        aftercareLines = de.vera.relationship.consent.Aftercare.lines(adult?.settings, adult?.items.orEmpty())
+        // Intimes Erleben L1: Ton je Figur und Abwechslung je Szene.
+        aftercareLines = de.vera.relationship.consent.Aftercare.lines(
+            adult?.settings, adult?.items.orEmpty(), adult?.traits.orEmpty(), env.sceneId.hashCode(), faded = fade,
+        )
         aftercareLeft = if (aftercareLines.isEmpty()) 0 else de.vera.relationship.consent.Aftercare.TURNS
         _state.update {
             it.copy(
@@ -1133,7 +1136,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
                             (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
                     }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text }
-                    styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(de.vera.relationship.consent.RepeatGuard.line(ownAnswers))
+                    styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(
+                        de.vera.relationship.consent.RepeatGuard.line(ownAnswers),
+                        // Intimes Erleben L6: in Szenen nur Längenmischung nach der Szenenlänge der Figur.
+                        if (sceneNow != null) de.vera.conversation.StyleController.sceneLengthLine(ownAnswers, adult?.settings?.sceneStyle?.length) else null,
+                    )
                     else de.vera.conversation.StyleController.lines(
                         de.vera.conversation.StyleController.Input(
                             answers = ownAnswers,

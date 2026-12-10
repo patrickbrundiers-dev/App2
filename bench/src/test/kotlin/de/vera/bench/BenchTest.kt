@@ -117,11 +117,23 @@ class BenchSuiteTest {
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
         assertTrue(BenchSuite.ALL.none { it.optIn }, "Opt-in-Fälle dürfen nicht im Standardlauf sein")
         assertTrue(BenchSuite.OPT_IN.all { it.optIn && it.consentSetup != null && it.redactAnswers })
-        assertEquals(listOf("BM-I", "BM-J0", "BM-J", "BM-K1", "BM-K2", "BM-K3", "BM-K4") + (1..8).map { "BM-L$it" }, BenchSuite.OPT_IN.map { it.id })
+        assertEquals(listOf("BM-I", "BM-J0", "BM-J", "BM-K1", "BM-K2", "BM-K3", "BM-K4") + (1..8).map { "BM-L$it" } + (1..3).map { "BM-M$it" }, BenchSuite.OPT_IN.map { it.id })
+        // Intimes Erleben L8: drei Profile, dieselbe harmlose Szene, unterschiedliche Ausdruckszeilen, nur Ja/Nein, höchstens romantisch.
+        val profiles = BenchSuite.OPT_IN.filter { it.id.startsWith("BM-M") }
+        assertTrue(profiles.all { c -> c.turns.map { it.user } == listOf(BenchSuite.PROFILE_TURN) && c.turns.all { it.probe != null } })
+        assertTrue(profiles.all { c -> c.consentSetup == listOf(de.vera.relationship.consent.UserAction.EnableRomance) })
+        assertEquals(3, profiles.map { it.modeInstructions }.toSet().size)
         // Erwachsenenmodus 2.0: L-Fälle sind nie explizit (höchstens romantisch) und nur Ja/Nein.
         val love = BenchSuite.OPT_IN.filter { it.id.startsWith("BM-L") }
         assertTrue(love.all { c -> c.turns.all { it.probe != null } && c.consentSetup!!.all { it == de.vera.relationship.consent.UserAction.EnableRomance } })
         assertTrue(BenchSuite.OPT_IN.filter { it.id.startsWith("BM-K") }.all { c -> c.turns.all { it.probe != null } }, "Szenen-Regeln nur als Ja/Nein-Prüfung")
+    }
+
+    @Test
+    fun probeMaxWords() {
+        val p = BenchSuite.Probe("kurz", maxWords = 5)
+        assertTrue(p.evaluate("Ja. Schön hier. 😊").first)
+        assertTrue(!p.evaluate("Ja, es ist wirklich sehr schön hier mit dir am See.").first)
     }
 
     @Test

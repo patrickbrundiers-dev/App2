@@ -44,4 +44,24 @@ class StyleControllerTest {
         assertTrue(StyleController.endsWithQuestion("Und du? 😊"))
         assertTrue(!StyleController.endsWithQuestion("*fragt* Und du? ((hoffentlich gut)) Na dann."))
     }
+
+    // Intimes Erleben L6: in Szenen nur Längenmischung.
+    private fun w(n: Int) = List(n) { "wort" }.joinToString(" ")
+
+    @Test fun sceneLengthNothingAtStart() {
+        assertEquals(null, StyleController.sceneLengthLine(emptyList(), null))
+        assertEquals(null, StyleController.sceneLengthLine(listOf(w(80)), "mittel"))
+    }
+
+    @Test fun sceneLengthTooLongIsShortened() {
+        val line = StyleController.sceneLengthLine(listOf(w(200)), "kurz")
+        assertTrue(line!!.contains("kürzer") && line.contains("40"))
+    }
+
+    @Test fun sceneLengthSameLengthGetsMixed() {
+        assertTrue(StyleController.sceneLengthLine(listOf(w(100), w(95), w(110)), "mittel")!!.contains("kürzer"))
+        assertTrue(StyleController.sceneLengthLine(listOf(w(40), w(42), w(38)), "lang")!!.contains("ausführlicher"))
+        assertEquals(null, StyleController.sceneLengthLine(listOf(w(30), w(31), w(29)), "kurz"))
+        assertEquals(null, StyleController.sceneLengthLine(listOf(w(30), w(90), w(60)), "mittel"))
+    }
 }
