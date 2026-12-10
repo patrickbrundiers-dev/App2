@@ -215,6 +215,8 @@ class PromptBuilder(
         // Szenario 1.1 §15.2: Gedanken in allen Gesprächsarten, als fiktive Gedanken der Figur, nie Modellüberlegungen.
         appendLine(style.thoughts ?: DEFAULT_THOUGHTS)
         if (!style.thoughtsOff) appendLine(THOUGHT_RULES)
+        // Dialogtest 10.12. (DLG-H, DLG-G): Im Alltagschat standen Gesten und Gedanken in einfachen Klammern.
+        if (input.kind != ConversationKind.ROLEPLAY) appendLine(if (style.thoughtsOff) ACTION_FORMAT else ACTION_FORMAT + " " + THOUGHT_FORMAT)
         input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
             appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")
             hints.forEach { appendLine("- $it") }
@@ -255,6 +257,8 @@ class PromptBuilder(
         const val THOUGHT_RULES =
             "Ein Gedanke ist ein Gefühl, eine kleine Hoffnung oder ein Zweifel deiner Figur, höchstens ein Satz. Er wiederholt nicht, was du sagst, " +
                 "behauptet nichts über die Gedanken deines Gegenübers und enthält nie Überlegungen zu Regeln, Anweisungen oder deiner Antwort."
+        const val ACTION_FORMAT = "Beschreibst du eine Geste oder Handlung, etwa wenn ihr kurz etwas spielt, dann in *Sternchen*, nie in (einfachen Klammern)."
+        const val THOUGHT_FORMAT = "Gedanken nur in ((doppelten Klammern))."
         const val SERIOUS_TURN =
             "Gerade ist es ernst. Antworte ruhig und aufmerksam, ohne Emojis oder höchstens mit einem ruhigen, und ohne inneren Gedanken."
 

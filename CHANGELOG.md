@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Dialogtest §16 auf dem heutigen Stand (WP4)
+- Der Dialogtest im Messen-Tab läuft jetzt über den echten Chat-Aufbau mit Livia (und Mara für den Figurwechsel), mit Gedächtnis und offenen Punkten. Alle Vorbereitungen werden ausgeführt: Erinnerungen, Vorlauf von 20 Nachrichten, Neustart und Figurwechsel. Dafür nutzt er eine eigene Testdatenbank, deine Chats bleiben unberührt.
+- Der Bericht bewertet jede Prüfung gleich selbst (bestanden oder nicht), zum Beispiel „kommt selbst auf die Schwester zurück“ oder „zweite Figur kennt die Reisepläne nicht“.
+- Im normalen Chat gilt jetzt auch: Gesten in *Sternchen*, Gedanken nur in ((doppelten Klammern)), nie in einfachen Klammern.
+
 ### 2026-12-10 – Erlebnisse direkt aus dem Chat (intuitive Chatsteuerung)
 - Schreibst du „Lass uns ins Café gehen“ oder sagst Ja auf einen Treffen-Vorschlag der Figur, beginnt das erfundene Treffen sofort, ohne Menü. Die Figur greift deine Worte im Einstieg auf.
 - Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.
