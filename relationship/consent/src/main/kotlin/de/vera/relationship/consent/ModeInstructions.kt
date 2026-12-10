@@ -26,6 +26,11 @@ object ModeInstructions {
         )
     }
 
+    /** Zögern erkannt (Intimes Erleben L4): einmal für diesen Zug. */
+    val UNSURE = listOf(
+        "Dein Gegenüber wirkt unsicher oder sendet gemischte Signale. Steigere nicht. Frag kurz und liebevoll nach, wie es deinem Gegenüber geht und was es gerade möchte. Eine Pause oder ein Themenwechsel ist völlig in Ordnung.",
+    )
+
     /** Gilt nach einem Stopp für den Rest des Gesprächs im normalen Modus. */
     val AFTER_STOP = listOf(
         "Eine intime Szene wurde vorhin beendet. Setze sie nicht fort und deute sie nicht an.",
