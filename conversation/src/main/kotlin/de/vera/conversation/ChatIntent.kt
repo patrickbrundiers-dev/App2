@@ -54,6 +54,8 @@ object ChatIntent {
         val mutedToday: Boolean = false,
         /** Pause nach einem Nein auf einen Vorschlag läuft. */
         val declinePause: Boolean = false,
+        /** Gelernte Vorliebe (Phase 3): lieber fragen oder lieber direkt. */
+        val bias: IntentLearning.Bias = IntentLearning.Bias.NONE,
     )
 
     data class Decision(val category: Category, val confidence: Confidence, val action: Action, val turnLine: String? = null) {
@@ -117,13 +119,20 @@ object ChatIntent {
         if (i.inMeetup) return Decision(Category.SCENE_CONTINUATION, Confidence.HIGH, Action.None)
         if (i.roleplay) return Decision.NONE
         // 4. Erlebnis-Wunsch (MeetupWish schließt Verneinung, Vergangenes und „wenn“ selbst aus).
-        MeetupWish.wish(t)?.let { return Decision(Category.SHARED_ACTIVITY, Confidence.HIGH, Action.StartMeetup(it)) }
+        MeetupWish.wish(t)?.let { type ->
+            // Gelernt „lieber fragen“: auch ein klarer Wunsch wird erst kurz bestätigt (nur, wenn gerade keine Pause gilt).
+            return if (i.bias == IntentLearning.Bias.PREFER_ASK && !i.mutedToday && !i.declinePause)
+                Decision(Category.SHARED_ACTIVITY, Confidence.MEDIUM, Action.AskMeetup(type), MeetupWish.askLine(type))
+            else Decision(Category.SHARED_ACTIVITY, Confidence.HIGH, Action.StartMeetup(type))
+        }
         if (i.suggested != null && i.suggested != ScenarioType.FREE && MeetupWish.isYes(t)) {
             return Decision(Category.SHARED_ACTIVITY, Confidence.HIGH, Action.StartMeetup(i.suggested))
         }
         MeetupWish.desire(t)?.let { type ->
             // Mittel: nur fragen, wenn nicht „nur reden“ gilt und keine Pause nach einem Nein läuft.
             return if (i.mutedToday || i.declinePause) Decision(Category.UNCLEAR_INTENT, Confidence.MEDIUM, Action.None)
+            // Gelernt „lieber direkt“: deine Lust reicht für den Einstieg.
+            else if (i.bias == IntentLearning.Bias.PREFER_DIRECT) Decision(Category.SHARED_ACTIVITY, Confidence.HIGH, Action.StartMeetup(type))
             else Decision(Category.UNCLEAR_INTENT, Confidence.MEDIUM, Action.AskMeetup(type), MeetupWish.askLine(type))
         }
         // 3. Erzählung über ein Erlebnis mit Ort: darauf eingehen, nichts starten.

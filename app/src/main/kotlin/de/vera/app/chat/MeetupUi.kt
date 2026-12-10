@@ -132,6 +132,8 @@ fun MeetupListDialog(
     onDeleteEvent: (String) -> Unit,
     onDismiss: () -> Unit,
     onShareEvent: (memoryId: String, partnerId: String, witnessed: Boolean) -> Unit = { _, _, _ -> },
+    learned: String? = null,
+    onResetLearned: () -> Unit = {},
 ) {
     var confirmDelete by remember { mutableStateOf<MeetupItem?>(null) }
     AlertDialog(
@@ -140,7 +142,8 @@ fun MeetupListDialog(
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Alles hier ist erfunden: gemeinsame Geschichten, keine echten Treffen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (items.isEmpty()) Text("Noch keine. Starte eins über das Menü: „Gemeinsames Erlebnis starten …“.")
+                if (learned != null) Text(learned, style = MaterialTheme.typography.labelSmall)
+                if (items.isEmpty()) Text("Noch keine. Schreib zum Beispiel „Lass uns ins Café gehen“ oder starte eins über das Menü.")
                 items.forEach { m ->
                     HorizontalDivider()
                     Text("${m.title} · ${m.typeLabel}", style = MaterialTheme.typography.titleSmall)
@@ -181,7 +184,13 @@ fun MeetupListDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Intuitive Chatsteuerung Phase 3: Gelerntes sichtbar und löschbar.
+                if (learned != null) TextButton(onClick = onResetLearned) { Text("Gelerntes vergessen") }
+                TextButton(onClick = onDismiss) { Text("Schließen") }
+            }
+        },
     )
     confirmDelete?.let { m ->
         AlertDialog(

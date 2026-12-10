@@ -102,6 +102,13 @@ object MeetupWish {
         return null
     }
 
+    private val NO = rx(
+        """^\s*(?:nein|nö(?!\p{L})|nee|ne(?!\p{L})|lieber nicht|keine lust|kein bock|eher nicht|heute nicht|ein andermal|vielleicht später|grad nicht|gerade nicht)""",
+    )
+
+    /** Klares Nein auf einen Vorschlag (am Anfang der Nachricht). */
+    fun isNo(text: String): Boolean = NO.containsMatchIn(text.trim())
+
     /** Nennt der Text einen Ort oder eine Tätigkeit aus den Vorlagen? */
     fun mentionsPlace(text: String): Boolean = PLACES.any { it.second.containsMatchIn(text) }
 

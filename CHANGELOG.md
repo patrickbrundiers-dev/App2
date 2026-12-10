@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chatsteuerung lernt aus deinen Reaktionen
+- Beendest du direkt gestartete Treffen mehrmals gleich wieder, fragt die Figur künftig erst kurz nach. Sagst du zu Vorschlägen fast immer Ja, steigt sie bei „Ich hätte Lust auf …“ direkt ein. Ein einzelnes Mal ändert nichts.
+- Was gelernt wurde, steht unter „Gemeinsame Erlebnisse“, mit „Gelerntes vergessen“.
+- Messen-Tab: „Chatsteuerung: Erkennung“ misst 63 Beispielsätze (Fehlstarts, verpasste Wünsche, Zeit je Entscheidung). Mit „Satz prüfen“ testest du eigene Sätze.
+
 ### 2026-12-10 – Erlebnisse direkt aus dem Chat (intuitive Chatsteuerung)
 - Schreibst du „Lass uns ins Café gehen“ oder sagst Ja auf einen Treffen-Vorschlag der Figur, beginnt das erfundene Treffen sofort, ohne Menü. Die Figur greift deine Worte im Einstieg auf.
 - Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.
