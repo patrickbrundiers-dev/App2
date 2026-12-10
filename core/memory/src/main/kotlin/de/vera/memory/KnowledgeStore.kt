@@ -81,6 +81,20 @@ class KnowledgeStore(
         ids.size
     }
 
+    /**
+     * Löscht weitergegebenes Wissen, dessen Quelle nicht mehr existiert (z. B. weil die Figur Mara gelöscht wurde).
+     * Erkennt Kopien am Schlüssel `wissen.<quelle>`, weil die BASED_ON-Relation beim Löschen der Figur schon weg ist.
+     * Läuft beim Löschen einer Figur und beim Öffnen der Datenbank (räumt Altfälle auf). Gibt die Anzahl zurück.
+     */
+    fun deleteOrphans(): Int = db.transaction {
+        val ids = db.query(
+            """SELECT k.memory_id FROM memory_items k WHERE k.scope = 'SHARED_FICTION' AND k.normalized_key LIKE '$KEY_PREFIX%'
+               AND NOT EXISTS (SELECT 1 FROM memory_items s WHERE s.memory_id = substr(k.normalized_key, ${KEY_PREFIX.length + 1}))""",
+        ) { it.string(0)!! }
+        ids.forEach { memory.delete(it) }
+        ids.size
+    }
+
     /** Zugkontext für den eigenen Chat der Figur: was sie aus Szenen anderer weiß (höchstens [MAX_LINES]). */
     fun promptLines(characterId: CharacterId): List<String> {
         val k = knowledge(characterId)

@@ -52,6 +52,8 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         db.execute("DELETE FROM relationship_events WHERE edge_id IN (SELECT edge_id FROM relationship_edges WHERE from_node = ? OR to_node = ?)", id.value, id.value)
         db.execute("DELETE FROM relationship_edges WHERE from_node = ? OR to_node = ?", id.value, id.value)
         db.execute("DELETE FROM characters WHERE character_id = ?", id.value)
+        // Drei Figuren: Was andere Figuren aus Szenen dieser Figur wissen, verschwindet mit ihr (Kopien „wissen.<quelle>“).
+        KnowledgeStore(db, clock).deleteOrphans()
         val now = clock()
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('character', 1, ?)", now)
         if (msgs > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', ?, ?)", msgs, now)
