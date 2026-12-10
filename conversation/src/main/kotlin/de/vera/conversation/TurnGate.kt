@@ -100,6 +100,8 @@ object TurnGate {
             is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
             null -> Unit
         }
+        // Intimes Erleben L7: Grenze nur für diese Szene.
+        if (envBefore != null && consent.envelope != null) de.vera.relationship.consent.SceneLimitPhrase.of(text)?.let { consent.addSceneLimit(it) }
         if (envBefore != null && consent.envelope != null && !slow && !unsure && input.adult?.tempo?.userWishCounts == true &&
             ConsentPhrases.wantsMore(text)
         ) consent.onUserWantsMore()

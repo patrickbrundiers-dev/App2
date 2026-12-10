@@ -39,6 +39,24 @@ object ConsentPhrases {
 }
 
 /**
+ * Intimes Erleben L7: „heute bitte kein …“, „diesmal nicht …“ in einer laufenden Szene. Liefert das ausgeschlossene
+ * Thema (höchstens 3 Wörter) oder null. Gilt nur für diese Szene; dauerhaft wird es nur über die Grenzen-Seite.
+ */
+object SceneLimitPhrase {
+    private val RX = Regex(
+        "\\b(?:heute|diesmal|dieses mal|jetzt|gerade)\\s+(?:bitte\\s+)?(?:lieber\\s+)?(?:kein|keine|keinen|nichts mit)\\s+([\\p{L}-]+(?:\\s+[\\p{L}-]+){0,2})",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TAIL_STOP = setOf("bitte", "okay", "ok", "ja", "mehr", "heute", "jetzt")
+
+    fun of(text: String): String? {
+        val m = RX.find(text) ?: return null
+        val words = m.groupValues[1].split(Regex("\\s+")).takeWhile { it.lowercase() !in TAIL_STOP }
+        return words.joinToString(" ").takeIf { it.length >= 3 }
+    }
+}
+
+/**
  * Tempo-Profil je Figur (Tempo-Auftrag §3.1), gespeichert in [AdultSceneStyle.pace]. Nur eine Vorliebe für den Ablauf:
  * Es ist nie Zustimmung, hebt keine Grenze an und ändert keine Sperre.
  */
