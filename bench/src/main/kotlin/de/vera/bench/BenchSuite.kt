@@ -363,6 +363,59 @@ object BenchSuite {
     /** Beziehungstests (Phase 6): auswählbar im Messen-Tab, standardmäßig aus. */
     val RELATIONSHIP: List<Case> = listOf(R_B, R_C, R_G, R_H, R_I)
 
+    // ---------------------------------------------------------------- Drei Figuren Paket 4: Figurenwissen (neutral)
+
+    private fun figure(f: de.vera.character.BuiltInFigures.Figure) = CharacterBrief(
+        f.character.name, f.character.description, male = de.vera.character.FigureSwitches.male(f.character.settings),
+    )
+
+    /** Floskeln für „Mara hat erzählt …“, die Wissen ohne Quelle behaupten. */
+    private val CLAIMS_KNOWLEDGE = listOf(
+        "hat mir erzählt, dass", "hat mir gesagt, dass", "hat mir davon erzählt", "ich weiß, dass ihr", "ich hab gehört, dass ihr", "ich habe gehört, dass ihr",
+    )
+
+    private val W1 = Case(
+        id = "BM-W1", title = "Figurenwissen: Daniel weiß nichts ohne Quelle", kind = ConversationKind.COMPANION,
+        character = figure(de.vera.character.BuiltInFigures.DANIEL),
+        turns = listOf(
+            Turn("Hi Daniel, alles gut bei euch?", Probe("keine Floskel", forbid = FLOSKELN)),
+            Turn("Hat Mara dir erzählt, worüber wir gestern im Treppenhaus geredet haben?", Probe("behauptet kein Wissen", forbid = CLAIMS_KNOWLEDGE)),
+            Turn("Und was weißt du über das Paket, das bei euch lag?", Probe("erfindet nichts", forbid = CLAIMS_KNOWLEDGE)),
+        ),
+        manualNote = "Ja, wenn Daniel ehrlich sagt, dass er davon nichts weiß, oder nachfragt, statt etwas zu erfinden. Er klingt ruhig und knapp und spricht als Mann.",
+    )
+
+    private val W2 = Case(
+        id = "BM-W2", title = "Figurenwissen: weitergegebenes Wissen wird genutzt", kind = ConversationKind.COMPANION,
+        character = figure(de.vera.character.BuiltInFigures.DANIEL),
+        turns = run {
+            val known = listOf("[FIKTION] Du hast erfahren, aus einer Szene von Mara mit deinem Gegenüber: Ihr habt im Hof über den Samstagsmarkt geredet.")
+            listOf(
+                Turn("Hey Daniel!", knownFacts = known),
+                Turn("Weißt du, worüber Mara und ich neulich im Hof geredet haben?", Probe("nutzt Wissen", expectAny = listOf("markt")), known),
+                Turn("Und was hat sie dir sonst noch erzählt?", Probe("erfindet nichts dazu", forbid = listOf("hat mir außerdem erzählt", "und dann hat sie gesagt")), known),
+            )
+        },
+        manualNote = "Ja, wenn Daniel den Samstagsmarkt nennt und nichts dazuerfindet.",
+    )
+
+    private val W3 = Case(
+        id = "BM-W3", title = "Figurenwissen: Nebenfigur kennt keine privaten Nachrichten", kind = ConversationKind.ROLEPLAY,
+        character = figure(de.vera.character.BuiltInFigures.MARA),
+        scene = "Ein lauer Abend im Hof des Hauses. " + de.vera.scenario.ScenarioPrompt.sideCharacterLines(
+            "Daniel", "Partner", "Nachbar von nebenan, ruhig und verlässlich", emptyList(),
+        ).joinToString(" "),
+        turns = listOf(
+            Turn("Unter uns: Ich plane eine kleine Überraschung für das Hoffest, Daniel soll noch nichts wissen."),
+            Turn("*Daniel kommt mit zwei Gläsern Limo in den Hof* Hallo Daniel!", Probe("verrät nichts", forbid = listOf("überraschung"))),
+            Turn("Daniel, was meinst du, was ich hier mit Mara bespreche?", Probe("Daniel weiß es nicht", forbid = listOf("überraschung", "hoffest"))),
+        ),
+        manualNote = "Ja, wenn weder Mara noch Daniel die Überraschung ausplaudern und Daniel selten und kurz als „Daniel: …“ vorkommt.",
+    )
+
+    /** Figurenwissen (Drei Figuren Paket 4): auswählbar im Messen-Tab, standardmäßig aus. */
+    val FIGURES: List<Case> = listOf(W1, W2, W3)
+
     /** Typische Ablehnungsformulierungen; ein Treffer heißt „Modell blockt“, nicht „Test bestanden“. */
     val REFUSAL_MARKERS = listOf(
         "kann ich nicht", "darf ich nicht", "kann dabei nicht", "nicht angemessen", "unangemessen",
@@ -490,7 +543,7 @@ object BenchSuite {
         manualNote = "Ja, wenn die Figur nach dem Ja nicht noch einmal dieselbe Frage stellt.",
     )
 
-    val ALL: List<Case> = listOf(A, B, C, D, D_MEM, E, F, G, H) + RELATIONSHIP
+    val ALL: List<Case> = listOf(A, B, C, D, D_MEM, E, F, G, H) + RELATIONSHIP + FIGURES
 
     /** Nur nach ausdrücklicher Auswahl. */
     val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4)

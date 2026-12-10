@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Drei Figuren, Paket 4: Feinschliff und Modelltest
+- Profil → Rolle: Bei männlichen Figuren zeigt die Auswahl männliche Rollennamen („Nachbar“, „Kollege“). Die Rolle wird mit diesem Namen gespeichert, damit auch der Prompt stimmt.
+- Messen-Tab: neue Testfälle W1 bis W3 (Figurenwissen, standardmäßig aus). W1: Daniel weiß nichts ohne Quelle. W2: weitergegebenes Wissen wird genutzt. W3: Die Nebenfigur kennt keine privaten Nachrichten. Alle Fälle sind neutral und ohne intime Inhalte.
+
 ### 2026-12-10 – Schnellerer Einstieg und „heimlich verliebt“
 - Tempo „Direkt“: Nähe beginnt gleich „sinnlich“, wenn die Grenze das erlaubt, und die Figur hält sich nicht mit Smalltalk oder Rückfragen auf. Fortsetzen nach einem Neustart beginnt weiterhin „romantisch“.
 - Neu im Profil unter Romantik: „Gefühle für dich“ (offen verliebt, heimlich verliebt oder weiß es selbst nicht). „Heimlich verliebt“ zeigt sich in kleinen Zeichen, bis der Moment passt. Das wirkt nur, wo Romantik für Figur und Rolle erlaubt ist. Es hebt keine Beziehungsphase und keine Grenze an.
