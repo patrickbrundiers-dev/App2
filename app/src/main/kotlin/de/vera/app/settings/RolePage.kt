@@ -77,10 +77,13 @@ fun RolePage(container: AppContainer, characterId: CharacterId, characterName: S
     var creating by remember { mutableStateOf(false) }
     var linkTarget by remember { mutableStateOf<CharacterId?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
+    /** Drei Figuren Paket 4: männliche Figur → männliche Rollennamen (z. B. „Nachbar“ statt „Nachbarin“). */
+    var male by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         container.database.use { h ->
             userRole = h.roles.relationToUser(characterId)
+            male = de.vera.character.FigureSwitches.male(h.characterSettings.get(characterId))
             gate = h.roles.gate(characterId, h.chat.character(characterId))
             custom = h.roles.customRoles()
             edges = h.roles.edgesOf(characterId.value).filter { it.from != RelationGraph.USER && it.to != RelationGraph.USER }
@@ -95,7 +98,7 @@ fun RolePage(container: AppContainer, characterId: CharacterId, characterName: S
     LaunchedEffect(characterId) { runCatching { reload() }.onFailure { info = "Datenbank: ${it.message}" } }
     if (!loaded) { Text("Lädt …"); return }
 
-    val picks = RoleCatalog.ALL.map { Pick(it.id, it.female, it.category, it.description, it.adultClass) } +
+    val picks = RoleCatalog.ALL.map { Pick(it.id, it.label(female = !male), it.category, it.description, it.adultClass) } +
         custom.map { Pick(it.roleId, it.input.name, it.input.category, it.input.description, it.adultClass) }
     fun nameOf(id: String) = picks.firstOrNull { it.id == id }?.name ?: "Unbekannte Rolle"
     fun figureName(node: String) = if (node == RelationGraph.USER) "dich" else characters.firstOrNull { it.id.value == node }?.name ?: "eine gelöschte Figur"
@@ -125,7 +128,9 @@ fun RolePage(container: AppContainer, characterId: CharacterId, characterName: S
     if (picking && linkTarget == null) {
         RolePicker(picks, recent, onCreate = { creating = true; picking = false }) { p ->
             picking = false
-            run { container.database.use { it.roles.setUserRole(characterId, p.id) } }
+            // Männliche Figur: Katalogname als Beschriftung speichern, sonst stünde im Prompt die weibliche Form.
+            val label = if (male && RoleCatalog.find(p.id) != null) p.name else ""
+            run { container.database.use { it.roles.setUserRole(characterId, p.id, label) } }
             info = "Rolle gesetzt: ${p.name}."
         }
     }
@@ -196,7 +201,8 @@ fun RolePage(container: AppContainer, characterId: CharacterId, characterName: S
             RolePicker(picks, recent, onCreate = null) { p ->
                 val t = target
                 linkTarget = null
-                run { container.database.use { it.roles.saveEdge(RoleEdge("", t.value, characterId.value, p.id)) } }
+                val label = if (male && RoleCatalog.find(p.id) != null) p.name else ""
+                run { container.database.use { it.roles.saveEdge(RoleEdge("", t.value, characterId.value, p.id, label = label)) } }
                 info = "Verbindung gespeichert."
             }
         }

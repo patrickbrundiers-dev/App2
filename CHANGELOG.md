@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Drei Figuren, Paket 4: Feinschliff und Modelltest
+- Profil → Rolle: Bei männlichen Figuren zeigt die Auswahl männliche Rollennamen („Nachbar“, „Kollege“). Die Rolle wird mit diesem Namen gespeichert, damit auch der Prompt stimmt.
+- Messen-Tab: neue Testfälle W1 bis W3 (Figurenwissen, standardmäßig aus). W1: Daniel weiß nichts ohne Quelle. W2: weitergegebenes Wissen wird genutzt. W3: Die Nebenfigur kennt keine privaten Nachrichten. Alle Fälle sind neutral und ohne intime Inhalte.
+
 ### 2026-12-10 – Drei Figuren, Paket 3: Daniel in Maras Treffen, Wissen nur per Tipp
 - Unter „Gemeinsame Erlebnisse“ gibt es bei bestätigten Ereignissen „Daniel erfährt davon“ und „Daniel war dabei“. Die Knöpfe erscheinen nur für Figuren, die im Rollennetz verbunden sind. Daniel bekommt dann eine Kopie mit Quelle, immer als Fiktion. Löschst du das Ereignis oder das Treffen, verschwindet die Kopie mit.
 - Daniel kennt dieses Wissen auch in seinem eigenen Chat, höchstens die letzten drei Punkte. Sonst weiß er nichts aus Maras Chat.

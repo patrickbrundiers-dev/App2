@@ -42,7 +42,7 @@ data class ResourcesUiState(
     val lastReport: File? = null,
     val message: String? = null,
     // Beziehungstests (BM-R-*) nur nach Auswahl, damit der gewohnte Volllauf gleich lang bleibt.
-    val selectedCases: Set<String> = (BenchSuite.ALL - BenchSuite.RELATIONSHIP.toSet()).map { it.id }.toSet(),
+    val selectedCases: Set<String> = (BenchSuite.ALL - BenchSuite.RELATIONSHIP.toSet() - BenchSuite.FIGURES.toSet()).map { it.id }.toSet(),
     val includeIntimateOptIn: Boolean = false,
     val repetitions: Int = 3,
     // Konsistenz-Benchmark (Charakter-System 5.0): nur Livia und die neutrale Testfigur.
