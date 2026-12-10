@@ -58,6 +58,7 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Beobachtet:** Seit ADR-042 ist `relationship_state` nur Anzeige-Projektion. Die alte Klasse wird weiter gepflegt (PR #39 hat sie noch geändert).
 - **Lösung:** Anzeige direkt aus dem Domain-Modell; alte Tabelle in einer späteren Migration nur noch lesen, dann entfernen (mit Migrations- und Rückfallplan).
 - **Tests:** Anzeige-Test gegen Domain-Modell; Migrationstest. **Abhängigkeiten:** WP3. **Aufwand:** M.
+- **Teilweise erledigt 2026-12-10 (ADR-049):** Die App liest die Tabelle nicht mehr. Entfernen folgt mit Migration in WP7.
 
 ### T05 · Drei Szenenbegriffe ohne gemeinsame Beschreibung (P3)
 - **Stelle:** `scenarios` (Treffen, `de.vera.scenario`), `adult_scenes` (`AdultSession`), `conversations.scene` (Rollenspiel-Text).

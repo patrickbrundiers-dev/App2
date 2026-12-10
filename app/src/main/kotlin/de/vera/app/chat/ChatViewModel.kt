@@ -36,7 +36,6 @@ import de.vera.relationship.consent.SceneEnvelope
 import de.vera.memory.AdultSession
 import de.vera.relationship.consent.SceneParticipants
 import de.vera.relationship.consent.UserAction
-import de.vera.relationship.state.RelationshipRules
 import de.vera.relationship.state.RelationshipState
 import java.time.LocalDate
 import kotlinx.coroutines.Job
@@ -1057,7 +1056,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         escalated = modeBefore.isEscalated || mode.isEscalated, switches = switches, diary = h.diary,
                     )
                     // Beziehungssystem 2.0 (ADR-042): Ereignisse aus der Nachricht erkennen, prüfen, speichern, Kontext bauen.
-                    val lastDay = h.relationship.get(characterId).lastDay
+                    // Audit T04 (ADR-049): letzter Gesprächstag aus dem Beziehungsmodell, nicht mehr aus der Anzeige-Tabelle.
+                    val lastDay = h.relationship.engine.store.load(characterId).lastDay
                     val bond = h.relationship.engine.onUserMessage(
                         characterId, conversationId, userMsgId, trimmed,
                         // Rollensystem 3.1: Familien- und Schulrollen nie Romantik, auch nicht im Beziehungsrahmen.
