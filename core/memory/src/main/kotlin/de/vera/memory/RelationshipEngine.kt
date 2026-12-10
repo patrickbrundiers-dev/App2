@@ -13,6 +13,9 @@ import de.vera.relationship.domain.StageMapping
 import de.vera.relationship.domain.StateUpdater
 import de.vera.relationship.domain.TurnContext
 import de.vera.relationship.domain.Dimensions
+import de.vera.relationship.domain.Dimension
+import de.vera.relationship.domain.DimensionValue
+import de.vera.relationship.domain.Confidence
 import de.vera.relationship.state.RelationshipState
 import de.vera.relationship.state.Stage
 import java.time.LocalDate
@@ -60,7 +63,9 @@ class RelationshipEngine(
         val gap = gapDays(loaded.lastDay, today)
         val m0 = StateUpdater.onDay(loaded, today)
         val ctx = TurnContext(characterId.value, messageId, text, clock(), conversationId, sceneId, null, intimateScene)
-        val r = StateUpdater.turn(m0, RuleDetector.detect(text, personalNoted), ctx)
+        // Flirt zählt nur bei erlaubter Romantik (Rolle, Figur, global); sonst wird er gar nicht erst vorgeschlagen.
+        val proposals = RuleDetector.detect(text, personalNoted).filter { romanceAllowed || it.type != EventType.FLIRT }
+        val r = StateUpdater.turn(m0, proposals, ctx)
         val m = StateUpdater.maybeProposeKind(r.model, romanceAllowed, today)
         store.saveTurn(m, r.accepted)
         finish(characterId, m, romanceAllowed, today, gap, save = true, userText = text)
@@ -134,7 +139,9 @@ class RelationshipEngine(
                     kind = effectiveKind,
                     phase = phase,
                     phaseSinceDay = stage.days,
-                    dims = Dimensions.fromLegacy(stage.familiarity, stage.trust, stage.affection, phase),
+                    dims = Dimensions.fromLegacy(stage.familiarity, stage.trust, stage.affection, phase).let { d ->
+                        d.copy(values = d.values + (Dimension.ATTRACTION to DimensionValue(Dimensions.clamp(Dimension.attractionStart(effectiveKind)), Confidence.MEDIUM)))
+                    },
                     conversationDays = stage.days,
                 ),
             )

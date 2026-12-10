@@ -78,7 +78,7 @@ object EmotionRules {
             )
             EventType.SOLUTION_FOUND -> if (resolvedConflict) listOf(em(EmotionType.RELIEF, 2, h(24))) else emptyList()
             EventType.DISAGREEMENT_RESPECTFUL -> listOf(em(EmotionType.PRIDE, 1, h(6)), em(EmotionType.CURIOSITY, 1, h(6)))
-            EventType.INSIDE_JOKE -> listOf(em(EmotionType.JOY, 1, h(6)))
+            EventType.INSIDE_JOKE, EventType.FLIRT -> listOf(em(EmotionType.JOY, 1, h(6)))
             EventType.PROMISE_MADE, EventType.RITUAL_CANDIDATE, EventType.MILESTONE -> emptyList()
         }
     }

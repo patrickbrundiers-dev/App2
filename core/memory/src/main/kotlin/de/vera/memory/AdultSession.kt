@@ -46,7 +46,11 @@ class AdultSession(
 
     private val budget = InitiativeBudget(
         settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF,
-        if (tempo == Tempo.DIRECT) InitiativeBudget.MIN_MESSAGES_DIRECT else InitiativeBudget.MIN_MESSAGES,
+        when (tempo) {
+            Tempo.SLOW -> InitiativeBudget.MIN_MESSAGES
+            Tempo.BALANCED -> InitiativeBudget.MIN_MESSAGES_BALANCED
+            Tempo.DIRECT -> InitiativeBudget.MIN_MESSAGES_DIRECT
+        },
     )
     private var suggestionOpenFor = -1
 

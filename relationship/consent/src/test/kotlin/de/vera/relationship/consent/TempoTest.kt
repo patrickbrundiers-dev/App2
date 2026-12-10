@@ -82,6 +82,26 @@ class TempoTest {
     }
 
     @Test
+    fun noArtificialWaitButDeclineAndRepeatStillBlock() {
+        // Erwachsenenmodus 2.0 M4: ausgewogen/Direkt ab der ersten Antwort, häufiger; Nein und Stopp beenden es.
+        val often = InitiativeBudget(InitiativeLevel.OFTEN, InitiativeBudget.MIN_MESSAGES_BALANCED)
+        assertTrue(often.mayInitiateNow())
+        often.onSuggestion()
+        assertFalse(often.mayInitiateNow(), "nie zwei hintereinander")
+        often.onPlainAnswer(); repeat(InitiativeBudget.OFTEN_EVERY) { often.onMessage() }
+        assertTrue(often.mayInitiateNow())
+        often.onDeclined()
+        repeat(50) { often.onMessage() }
+        assertFalse(often.mayInitiateNow())
+        val some = InitiativeBudget(InitiativeLevel.SOMETIMES, InitiativeBudget.MIN_MESSAGES_BALANCED)
+        some.onSuggestion(); some.onPlainAnswer(); repeat(InitiativeBudget.SOMETIMES_EVERY - 1) { some.onMessage() }
+        assertFalse(some.mayInitiateNow())
+        some.onMessage(); assertTrue(some.mayInitiateNow())
+        val slow = InitiativeBudget(InitiativeLevel.OFTEN, InitiativeBudget.MIN_MESSAGES)
+        assertFalse(slow.mayInitiateNow(), "langsam wartet weiter")
+    }
+
+    @Test
     fun promptHasNoRepeatRuleAndStaysInBudget() {
         val lines = AdultContextBuilder.build(
             AdultContextBuilder.Input(

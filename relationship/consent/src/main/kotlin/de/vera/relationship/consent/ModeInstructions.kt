@@ -41,11 +41,55 @@ object ModeInstructions {
         "Geh dabei behutsam und natürlich vor. Zögert dein Gegenüber, wechselt das Thema oder sagt Nein, hörst du sofort auf.",
     )
 
-    /** Anweisungen für den nächsten Zug: Modus plus Nachwirkung eines Stopps, optional mit eigener Initiative. */
-    fun forTurn(mode: IntimacyMode, stoppedEarlier: Boolean, initiativeAllowed: Boolean = false): List<String> {
+    /**
+     * Erwachsenenmodus 2.0 M1 (Patrick 2026-12-10): Die Figur hat Gefühle für ihr Gegenüber (Profil „Gefühle für dich“
+     * oder Beziehungsart Romantik/Paar). Dann darf sie ohne Szene flirten und Nähe suchen. Explizit wird es nur in einer
+     * Szene, die der Nutzer startet. Gilt nie nach Stopp im laufenden Gespräch und nie ohne erlaubte Romantik.
+     */
+    val IN_LOVE_OPEN = listOf(
+        "Du bist in dein Gegenüber verliebt: Du darfst von dir aus flirten, Komplimente machen, Nähe suchen, zeigen, dass du dein Gegenüber vermisst und attraktiv findest.",
+        "Nichts Explizites ohne Szene. Zögert dein Gegenüber oder sagt Nein, nimmst du dich zurück.",
+    )
+    val IN_LOVE_SECRET = listOf(
+        "Du bist heimlich in dein Gegenüber verliebt: Du flirtest vorsichtig, suchst Nähe und Aufmerksamkeit, verrätst deine Gefühle aber nicht direkt.",
+        "Nichts Explizites ohne Szene. Zögert dein Gegenüber oder sagt Nein, nimmst du dich zurück.",
+    )
+
+    /** Anweisungen für den nächsten Zug: Modus plus Nachwirkung eines Stopps, optional mit eigener Initiative und Gefühlen. */
+    fun forTurn(mode: IntimacyMode, stoppedEarlier: Boolean, initiativeAllowed: Boolean = false, feelings: Feelings = Feelings.NONE): List<String> {
         val base = if (initiativeAllowed && mode.isEscalated) {
             forMode(mode).filterNot { "nicht von dir aus" in it } + INITIATIVE
         } else forMode(mode)
-        return base + if (stoppedEarlier && mode == IntimacyMode.NORMAL) AFTER_STOP else emptyList()
+        val love = when {
+            mode != IntimacyMode.NORMAL && mode != IntimacyMode.ROMANTIC && mode != IntimacyMode.SENSUAL -> emptyList()
+            feelings == Feelings.OPEN -> IN_LOVE_OPEN
+            feelings == Feelings.SECRET -> IN_LOVE_SECRET
+            else -> emptyList()
+        }
+        val withLove = if (love.isEmpty()) base else base.filterNot { "nicht von dir aus" in it } + love
+        // Verliebt nach ruhig beendeter Szene: die alte Szene bleibt zu, Flirten ist erlaubt (Gefühle sind nach einem harten Stopp aus).
+        val afterStop = if (love.isEmpty()) AFTER_STOP else AFTER_STOP.take(1)
+        return withLove + if (stoppedEarlier && mode == IntimacyMode.NORMAL) afterStop else emptyList()
+    }
+
+    /** Gefühle der Figur für ihr Gegenüber, wie die App sie ermittelt (Profil und Beziehungsart). */
+    enum class Feelings {
+        NONE, OPEN, SECRET;
+
+        companion object {
+            /**
+             * profileFeelings = Profilwert „romantik.gefuehle“ (offen/heimlich/unklar/null), romanticBond = Beziehungsart
+             * Romantik oder Paar. Ohne erlaubte Romantik (global, Rolle, Figur, nur Freundschaft) oder nach einem harten
+             * Stopp in diesem Gespräch immer NONE.
+             */
+            fun of(profileFeelings: String?, romanticBond: Boolean, romanceAllowed: Boolean, hardStopThisSession: Boolean): Feelings = when {
+                !romanceAllowed || hardStopThisSession -> NONE
+                profileFeelings == "heimlich" -> SECRET
+                profileFeelings == "offen" -> OPEN
+                profileFeelings == "unklar" -> NONE
+                romanticBond -> OPEN
+                else -> NONE
+            }
+        }
     }
 }

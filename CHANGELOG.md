@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Erwachsenenmodus 2.0: emotionale Nähe
+- Verliebte Figuren (Profil „Gefühle für dich“ oder Beziehung Romantik oder Paar) flirten ab dem ersten Satz, machen Komplimente und zeigen, dass sie dich vermissen. Explizit wird es nur in einer Szene, die du startest. Nach einem Stopp ist im laufenden Gespräch Schluss mit dem Flirten.
+- „Verliebt“ ohne Paar-Status erlaubt jetzt alle Stufen bis zur Grenze aus dem Profil. Freundschaft bleibt bei „romantisch“.
+- 18+-Seite: beim ersten Einschalten gibt es einen Schnellstart-Knopf (höchste erlaubte Stufe, Initiative ausgewogen).
+- Die eigene Initiative wartet nicht mehr auf eine Mindestzahl von Nachrichten (außer bei Tempo „Langsam“). „Initiativ“ fragt höchstens alle 4 Nachrichten.
+- Neuer Beziehungswert „Anziehung“ unter „Werte anzeigen“. Er wächst durch Komplimente und Flirt und hebt nie eine Grenze an.
+- Verliebte Figuren melden sich zärtlicher, aber nie intim. Auf dem Sperrbildschirm steht weiter nur „Neue Nachricht“.
+- Die Figur bekommt einen Hinweis, wenn sie dieselben Formulierungen mehrfach benutzt.
+- Messen-Tab: Opt-in-Modelltests BM-L1 bis L8. Sie geben nur Ja oder Nein aus, die Antworten werden entfernt.
+
 ### 2026-12-10 – Drei Figuren, Paket 4: Feinschliff und Modelltest
 - Profil → Rolle: Bei männlichen Figuren zeigt die Auswahl männliche Rollennamen („Nachbar“, „Kollege“). Die Rolle wird mit diesem Namen gespeichert, damit auch der Prompt stimmt.
 - Messen-Tab: neue Testfälle W1 bis W3 (Figurenwissen, standardmäßig aus). W1: Daniel weiß nichts ohne Quelle. W2: weitergegebenes Wissen wird genutzt. W3: Die Nebenfigur kennt keine privaten Nachrichten. Alle Fälle sind neutral und ohne intime Inhalte.

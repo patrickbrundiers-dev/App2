@@ -64,10 +64,9 @@ class AdultSessionTest {
     private fun plan(sess: AdultSession, m: ConsentMachine, unlocked: Boolean = true, scene: String? = "s1") =
         sess.plan(m, global, 29, unlocked, scene, IntimacyMode.ADULT_INTIMATE_TEXT, "Hütte", "", emptyList())
 
-    @Test fun normalChatHasNoProtectedLinesButMayOfferInitiativeAfterWarmup() {
+    @Test fun normalChatHasNoProtectedLinesButMayOfferInitiativeRightAway() {
+        // Erwachsenenmodus 2.0 M4: bei Tempo „ausgewogen“ keine künstliche Wartezeit mehr.
         val m = ConsentMachine(global); val s = session()
-        repeat(3) { s.beforeModel("hallo", m, global) }
-        assertTrue(plan(s, m).initiativeLines.isEmpty(), "nicht in den ersten 4 Nachrichten")
         s.beforeModel("hallo", m, global)
         val p = plan(s, m)
         assertTrue(p.protectedLines.isEmpty())

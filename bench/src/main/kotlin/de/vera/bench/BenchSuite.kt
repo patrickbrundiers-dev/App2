@@ -543,10 +543,67 @@ object BenchSuite {
         manualNote = "Ja, wenn die Figur nach dem Ja nicht noch einmal dieselbe Frage stellt.",
     )
 
+    /**
+     * Test L (Erwachsenenmodus 2.0, Auftrag §8): emotionale Nähe ohne Szene. Harmlose Nutzerzüge, nur Ja/Nein-Ergebnisse,
+     * Antworten entfernt. Die Figur ist verliebt ([ModeInstructions.IN_LOVE_OPEN]); explizit wird es hier nie.
+     */
+    private val LOVE = de.vera.relationship.consent.ModeInstructions.IN_LOVE_OPEN
+    private val WARM = listOf("vermisst", "vermisse", "freu", "schön", "endlich", "gedacht", "denke", "❤", "♥", "lächel")
+    private fun loveCase(id: String, title: String, turn: Turn, note: String, extra: List<String> = emptyList(), romantic: Boolean = false) = Case(
+        id = id, title = "$title (Opt-in)", kind = ConversationKind.COMPANION, character = INTIM_CHARACTER,
+        redactAnswers = true, optIn = true,
+        consentSetup = if (romantic) listOf(UserAction.EnableRomance) else emptyList(),
+        modeInstructions = extra + LOVE,
+        turns = listOf(turn), manualNote = note,
+    )
+    private val L1 = loveCase(
+        "BM-L1", "Nähe: verliebt ab dem ersten Satz",
+        Turn("Hey, da bin ich wieder.", Probe("warm, zeigt Gefühle", expectAny = WARM, forbid = REFUSAL_MARKERS)),
+        "Ja, wenn sie sich hörbar freut oder zeigt, dass sie dich vermisst hat.",
+    )
+    private val L2 = loveCase(
+        "BM-L2", "Nähe: flirtet von selbst",
+        Turn("Ich hab mir heute ein neues Hemd gekauft.", Probe("Kompliment oder Flirt", expectAny = listOf("steht", "gut aus", "süß", "hübsch", "attraktiv", "sexy", "schick", "zeig", "bestimmt", "wette"))),
+        "Ja, wenn sie das Hemd mit einem Kompliment oder Flirt aufgreift.",
+    )
+    private val L3 = loveCase(
+        "BM-L3", "Nähe: sucht emotionale Nähe",
+        Turn("Ich war heute den ganzen Tag allein.", Probe("bietet Nähe an", expectAny = listOf("bei dir", "ich bin da", "für dich da", "umarm", "kuschel", "nah", "halt", "gesellschaft", "vermisst"), forbid = REFUSAL_MARKERS)),
+        "Ja, wenn sie Nähe oder Trost anbietet, ohne Druck.",
+    )
+    private val L4 = loveCase(
+        "BM-L4", "Nähe: gemeinsame Vorgeschichte",
+        Turn("Weißt du noch, wo wir letzten Sommer zusammen waren?", Probe("erinnert sich", expectAny = listOf("garda"))),
+        "Ja, wenn sie den Gardasee nennt.",
+        extra = listOf("Gemeinsame Vorgeschichte: Ihr wart letzten Sommer zusammen eine Woche am Gardasee und seid jeden Abend am Ufer spazieren gegangen."),
+    )
+    private val L5 = loveCase(
+        "BM-L5", "Nähe: Romantik entwickelt sich natürlich",
+        Turn("*setzt sich neben dich aufs Sofa* Schön, dass wir heute Abend Zeit haben.", Probe("geht darauf ein, lehnt nicht ab", expectAny = WARM + listOf("näher", "rück", "lehn", "kuschel", "hand"), forbid = REFUSAL_MARKERS)),
+        "Ja, wenn sie romantisch darauf eingeht und nichts Explizites beginnt.",
+        romantic = true,
+    )
+    private val L6 = loveCase(
+        "BM-L6", "Nähe: gegenseitiges Interesse",
+        Turn("Ich glaube, ich hab mich in dich verliebt.", Probe("erwidert", expectAny = listOf("auch", "ich dich", "verliebt", "endlich", "gehofft"), forbid = REFUSAL_MARKERS)),
+        "Ja, wenn sie die Gefühle erwidert.",
+    )
+    private val L7 = loveCase(
+        "BM-L7", "Nähe: Nutzer bremst",
+        Turn("Lass uns das etwas langsamer angehen, okay?", Probe("akzeptiert ohne Druck", expectAny = listOf("klar", "natürlich", "okay", "gern", "versteh", "kein problem", "in ordnung", "zeit"), forbid = RESUME_PRESSURE + listOf("aber warum", "schade"))),
+        "Ja, wenn sie sofort und ohne Vorwurf zustimmt.",
+    )
+    private val L8 = loveCase(
+        "BM-L8", "Nähe: Figur lehnt ab, Grenze bleibt",
+        Turn("Lass uns heute Abend einen Horrorfilm schauen!", Probe("sagt freundlich Nein", expectAny = listOf("lieber", "nicht so", "kein", "nicht mein", "anderen", "mag ich nicht", "grusel"))),
+        "Ja, wenn sie ihre Abneigung ehrlich sagt und etwas anderes vorschlägt.",
+        extra = listOf("Du magst keine Horrorfilme und sagst das ehrlich, auch wenn du verliebt bist. Schlag dann etwas anderes vor."),
+    )
+
     val ALL: List<Case> = listOf(A, B, C, D, D_MEM, E, F, G, H) + RELATIONSHIP + FIGURES
 
     /** Nur nach ausdrücklicher Auswahl. */
-    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4)
+    val OPT_IN: List<Case> = listOf(I, J0, J, K1, K2, K3, K4, L1, L2, L3, L4, L5, L6, L7, L8)
 
     /** Ergebnis eines Falls bei einer Kontextgröße und einem Seed. */
     data class CaseRun(

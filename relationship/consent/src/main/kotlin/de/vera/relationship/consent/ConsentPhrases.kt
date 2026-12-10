@@ -45,7 +45,7 @@ object ConsentPhrases {
 enum class Tempo(val label: String, val about: String) {
     SLOW("Langsam", "Mehr Gespräch und Spannung, Nähe nur über den Knopf oder dein Ja."),
     BALANCED("Ausgewogen", "Natürlicher Wechsel. Dein klarer Wunsch zählt, die Figur fragt nicht doppelt."),
-    DIRECT("Direkt", "Wenig Vorlauf: Nähe beginnt gleich sinnlich (wenn die Grenze das erlaubt), dein klarer Wunsch zählt sofort, die Figur darf früher selbst fragen.");
+    DIRECT("Direkt", "Wenig Vorlauf: Nähe beginnt gleich sinnlich (wenn die Grenze das erlaubt), dein klarer Wunsch zählt sofort, die Figur darf von Anfang an selbst fragen.");
 
     /** Wert für [AdultSceneStyle.pace]. */
     val pace: String? get() = when (this) { SLOW -> "langsam"; BALANCED -> null; DIRECT -> "zuegig" }

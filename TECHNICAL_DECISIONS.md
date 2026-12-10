@@ -296,6 +296,18 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 
 **Nachtrag Fortsetzen (Paket 3):** Zustimmung wird weiterhin nie gespeichert. Beim Laden werden offene `adult_scenes` geschlossen. Die jüngste nicht beendete Szene des Gesprächs (höchstens 24 h alt) wird nur als `ResumableScene` (Kennung, alte Grenze, Ort) angeboten. `resumeScene()` läuft durch `startScene` mit allen Prüfungen, beginnt auf ROMANTIC, und die Grenze ist höchstens die alte. `AdultStore.reopenScene` öffnet nur ENDED-Zeilen. „Beenden“ schließt die DB-Zeile jetzt sofort, damit ein Neustart sie nicht anbietet. Eine Nutzernachricht ohne Tipp verwirft das Angebot.
 
+**Nachtrag Erwachsenenmodus 2.0 (2026-12-10, Patrick: „Alle Module“):** Konzept in `docs/ERWACHSENENMODUS_2_NAEHE_KONZEPT.md`.
+- Bei Gefühlen der Figur (`romantik.gefuehle` offen oder heimlich, oder Beziehungsart Romantik oder Paar) bekommt sie im normalen, romantischen und sinnlichen Modus `ModeInstructions.IN_LOVE_*`. Sie darf dann flirten und Nähe suchen, „nicht von dir aus“ fällt weg, und explizit wird es nur in einer Szene.
+- Ermittelt wird das über `ModeInstructions.Feelings.of`. Ohne erlaubte Romantik (global, Rolle, Figur, nur Freundschaft) ist das Ergebnis immer NONE. Dasselbe gilt nach einem harten Stopp im laufenden Gespräch (`hardStopThisSession`; anders als `stoppedEarlier` wird es beim Laden nicht gesetzt).
+- Die Beziehungsart ROMANCE bietet jetzt wie COUPLE bis ADULT_INTIMATE_TEXT an (Änderung von W2). Die Stufen IN_LOVE und DATING enden ebenfalls dort. FRIENDSHIP bleibt unverändert.
+- Neu ist die Dimension ATTRACTION. Sie wird in den vorhandenen Zeilen von `relationship_dimensions` gespeichert, ein neues Schema gibt es nicht. Sie wächst nur über das Ereignis FLIRT (`RuleDetector`, ohne Zitat in der Timeline) und nur bei erlaubter Romantik. Sie ist kein Phasenkriterium und hebt keine Grenze an.
+- Die Initiative startet bei Ausgewogen und Direkt ohne Mindestzahl an Nachrichten. Danach kommt sie bei „ausgewogen“ alle 12, bei „initiativ“ alle 4 Nachrichten. Nein und Stopp sperren sie weiterhin für das ganze Gespräch.
+- Weitere Bausteine:
+  - Schnellstart `AdultCharacterSettings.quickStart(globalMax)`
+  - verliebte Benachrichtigungen `RomanticNotifications`, mit `tame` gegen intime Wörter und zusätzlich zum `NotificationGuard`
+  - `RepeatGuard` erkennt Wortgruppen aus 4 Wörtern, die in 3 der letzten 20 Antworten vorkommen. Gezählt werden nur Antworten aus demselben Bereich (Szene oder normal).
+- Nicht verändert wurden AgeGuard, Rollen- und Familiensperre, Fingerabdruck, Profil-Grenze, Stopp, Nein und „langsamer“ sowie die Zustimmung je Szene.
+
 ## ADR-041 – Beziehungssystem 2.0: Speicher (Phase 3, Schema v8)
 - **Freigabe:** Patrick 2026-12-09 17:00 „Freigabe für alle Empfehlungen umsetzen“. Schema-Nummern sind mit den anderen Threads abgestimmt: v7 Charaktereditor, v8 Beziehung, v9 ff. Erwachsenenbereich.
 - **Schema v8:** acht Tabellen aus dem Bericht Phase 1 §6: `relationship_profiles`, `relationship_dimensions`, `relationship_events`, `emotional_states`, `relationship_conflicts`, `relationship_rituals`, `relationship_threads`, `relationship_preferences`. Alle hängen an `character_id` (ON DELETE CASCADE) und `branch_id` ('' = Hauptgeschichte). Die Datenbank prüft selbst Werte in 5er-Schritten, gültige Status und Längen. Die Timeline ist `relationship_events` mit Wichtigkeit ≥ 2 und Status ACCEPTED, keine Kopie.

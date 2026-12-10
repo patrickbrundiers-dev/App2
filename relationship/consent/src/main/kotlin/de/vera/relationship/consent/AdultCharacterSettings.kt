@@ -96,3 +96,16 @@ data class AdultItem(
 
     fun searchTerms(): List<String> = TextMatch.splitTerms(terms).ifEmpty { listOf(label) }
 }
+
+/**
+ * Erwachsenenmodus 2.0 M3: Schnellstart beim ersten Einschalten. Übernimmt die höchste Stufe, die die globalen
+ * Nähe-Einstellungen erlauben, ausgewogene Initiative mit allen Arten und Tempo „ausgewogen“. Grenzen, Vorlieben,
+ * Lernen und Gedächtnis bleiben unverändert. Zustimmung ist das nicht: jede Szene startet weiter nur per Tipp oder klarem Ja.
+ */
+fun AdultCharacterSettings.quickStart(globalMax: IntimacyMode): AdultCharacterSettings = copy(
+    enabled = true,
+    maxMode = if (globalMax.rank >= IntimacyMode.ROMANTIC.rank) globalMax else IntimacyMode.ROMANTIC,
+    initiative = InitiativeLevel.SOMETIMES,
+    initiativeKinds = InitiativeKind.entries.toSet(),
+    sceneStyle = sceneStyle.copy(pace = null),
+)

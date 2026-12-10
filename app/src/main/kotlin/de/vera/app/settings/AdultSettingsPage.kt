@@ -35,6 +35,7 @@ import de.vera.core.model.CharacterId
 import de.vera.memory.AdultStore
 import de.vera.relationship.consent.AdultCatalog
 import de.vera.relationship.consent.AdultCharacterSettings
+import de.vera.relationship.consent.quickStart
 import de.vera.relationship.consent.AdultExpressionCompiler
 import de.vera.relationship.consent.AdultItem
 import de.vera.relationship.consent.AdultItemKind
@@ -141,6 +142,21 @@ fun AdultSettingsPage(container: AppContainer, characterId: CharacterId, charact
     Text("✓ Rolle und Alter geprüft", style = MaterialTheme.typography.labelMedium)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Tab.entries.filter { s.enabled || saved.enabled || it == Tab.OVERVIEW }.forEach { t -> FilterChip(tab == t, { tab = t }, label = { Text(t.label) }) }
+    }
+    if (s.enabled && !saved.enabled && tab == Tab.OVERVIEW) {
+        // Erwachsenenmodus 2.0 M3: beim ersten Einschalten mit einem Tipp startklar.
+        androidx.compose.material3.Button(
+            onClick = {
+                val q = s.quickStart(globalMax)
+                scope.launch {
+                    runCatching { container.database.use { it.adult.saveSettings(characterId, q) } }
+                        .onSuccess { s = q; saved = q; info = "Schnellstart gespeichert: höchstens „${ModelMarkers.nameOf(q.maxMode)}“, Initiative ausgewogen. Jede Szene beginnt weiter nur mit deinem Tipp oder klaren Ja."; changed() }
+                        .onFailure { info = "Speichern fehlgeschlagen: ${it.message}" }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Schnellstart: übliche Einstellungen übernehmen") }
+        Text("Oder unten selbst einstellen. Grenzen und Vorlieben legst du danach in den Tabs fest.", style = MaterialTheme.typography.labelSmall)
     }
     if (s.enabled && tab == Tab.OVERVIEW) {
         Section("Höchste Stufe")
