@@ -96,6 +96,8 @@ class AppContainer(context: Context) {
     val lastPromptParts = kotlinx.coroutines.flow.MutableStateFlow<PromptParts?>(null)
     /** Chatverlauf 2.0 (ADR-048, A1): (fortgesetzt, alle) Antworten seit App-Start. Fortgesetzt = Verlauf nicht neu eingelesen. */
     val engineReuse = kotlinx.coroutines.flow.MutableStateFlow(0 to 0)
+    /** Conversation Integrity P6: letzte 50 Chat-Züge ohne Texte (nur IDs, Zahlen, Prüfsummen), Export im Messen-Tab. */
+    val turnDiagnostics = de.vera.conversation.TurnDiagnostics()
 
     /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
     @Volatile var lastLoadInfo: Map<String, String> = emptyMap()

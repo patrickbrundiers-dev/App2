@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -134,6 +135,18 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
                         "Gespräch fortgesetzt: $reused von $total Antworten seit App-Start (sonst wurde der Verlauf neu eingelesen)",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Conversation Integrity P6: Protokoll der letzten Züge, ohne Chattexte.
+                    val turns = container.turnDiagnostics.list()
+                    if (turns.isNotEmpty()) {
+                        val repeats = turns.count { it.attempts > 1 }
+                        Text(
+                            "Diagnose: ${turns.size} Züge seit App-Start" + if (repeats > 0) " · $repeats Wiederholung(en) neu erzeugt" else "",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = {
+                            de.vera.app.bench.Exporter.share(context, de.vera.app.bench.Exporter.write(context, "vera-diagnose", container.turnDiagnostics.toJson()))
+                        }) { Text("Diagnose teilen (JSON, ohne Chattexte)") }
+                    }
                 }
             }
         }

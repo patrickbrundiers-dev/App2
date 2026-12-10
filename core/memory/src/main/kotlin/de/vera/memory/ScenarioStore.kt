@@ -223,6 +223,7 @@ class ScenarioStore(
             RelationshipStore(db, clock).rebuild(character)
         }
         val msgs = db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", s.conversationId)
+        db.execute("UPDATE style_feedback SET excerpt = NULL WHERE message_id IN (SELECT message_id FROM messages WHERE conversation_id = ?)", s.conversationId)
         db.execute("DELETE FROM messages WHERE conversation_id = ?", s.conversationId)
         db.execute("DELETE FROM scenarios WHERE scenario_id = ?", id)
         db.execute("DELETE FROM conversations WHERE conversation_id = ?", s.conversationId)

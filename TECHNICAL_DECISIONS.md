@@ -431,3 +431,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Offene Fäden: `EventDetector.fromCharacter` erkennt kurzfristige Ankündigungen („bin gleich bei dir und hol ihn ab“). Sie werden mit der Frage davor als `PROMISE_CHARACTER` angelegt, mit `participants = 'kurzfristig'`, immer offen. Nach 12 Stunden verfallen sie, und eine Benachrichtigung lösen sie nie aus. Keine Schemaänderung.
   - Floskeln „oh, echt?“, „mega lieb“, „wie süß!“ zählen im `StyleController` mit.
 - **Bewusst nicht:** keine Nachbearbeitung gestreamter Antworten, kein zweiter Modellaufruf. Gemessen wird im Messen-Tab (Skript `NC`, Mara und Lena, Proben `Brief`, `Roomy`, `ThreadOpen`).
+
+
+## ADR-052 – Conversation Integrity: keine alten Antworten im Prompt, Doppelt-Prüfung, Diagnose (2026-12-10)
+Anlass: dieselbe Lena-Antwort an zwei Stellen. Audit `docs/CONVERSATION_INTEGRITY_PHASE1.md`: Die App kopiert keine
+gespeicherte Antwort; aber `StyleRepository.hints` legte die zuletzt gelobte Antwort wörtlich in jeden Systemprompt (K1),
+der Chat-Seed war fest 0 (K2), eine Doppelt-Prüfung fehlte (K3).
+Entscheidung (Patrick, Karte 21:10 UTC, P1–P6): 👍 nur als Merkmale (`StyleRepository.traits`), Text verfällt mit Antwort
+und Gespräch; `RepeatCheck` (Dreiwortfolgen, ≥ 0,8, ab 8 Wörtern) erzeugt im normalen Chat einmal neu (anderer Seed,
+Hinweis im Zugkontext); `ChatSeed` je Gespräch und Tag (Fortsetzung bleibt möglich, Messläufe unverändert);
+Benachrichtigungstext nur beim Öffnen über die Benachrichtigung; LiteRT merkt den Verlauf nur am eigenen Gespräch;
+`TurnDiagnostics` (Ringpuffer 50, keine Texte, Export im Messen-Tab). Keine Migration. `reply_to` (P7) bewusst offen.

@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as VeraApplication).container
         val crash = de.vera.app.crash.CrashLog.read(this)
+        noteNotification(intent)
         setContent {
             VeraTheme {
                 var report by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(crash) }
@@ -65,6 +66,18 @@ class MainActivity : ComponentActivity() {
                 else VeraRoot(container)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        noteNotification(intent)
+    }
+
+    /** Conversation Integrity P4: Öffnen über die Benachrichtigung merken (einmalig, nicht erneut nach Drehen). */
+    private fun noteNotification(intent: android.content.Intent?) {
+        if (intent?.getBooleanExtra(de.vera.app.notify.Proactive.EXTRA_FROM_NOTIFICATION, false) != true) return
+        intent.removeExtra(de.vera.app.notify.Proactive.EXTRA_FROM_NOTIFICATION)
+        (application as VeraApplication).container.proactive.fromNotification.value = true
     }
 }
 
@@ -119,7 +132,6 @@ private fun VeraRoot(container: AppContainer) {
                         container.adultLock.lock()
                         activity?.let { a -> container.adultLock.authenticate(a) { } }
                     }
-                    chatVm.takeProactive()
                     container.proactive.schedule()
                 }
                 else -> Unit
@@ -131,6 +143,15 @@ private fun VeraRoot(container: AppContainer) {
     val activeId by container.characters.activeId.collectAsState()
     val nav = rememberNavigator(startChat = activeId)
     val chatState by chatVm.state.collectAsState()
+    // Conversation Integrity P4 (Befund K4): Die Meldung kommt nur in den Chat, wenn du über die Benachrichtigung öffnest,
+    // und erst, wenn das Gespräch geladen ist (vorher bei jedem App-Start, an beliebiger Stelle).
+    val fromNotification by container.proactive.fromNotification.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(fromNotification, chatState.conversationId, chatState.loading) {
+        if (fromNotification && chatState.conversationId != null && !chatState.loading) {
+            chatVm.takeProactive()
+            container.proactive.fromNotification.value = false
+        }
+    }
     val navPrefs by container.navPrefs.state.collectAsState()
     val directory by container.directory.data.collectAsState()
     val characterList by container.characters.list.collectAsState()

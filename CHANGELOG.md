@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Keine wiederholten Antworten mehr (ADR-052)
+- Ein 👍 bringt der Figur jetzt nur noch bei, *wie* dir eine Antwort gefallen hat (Länge, Emojis, Frage am Ende). Der Text selbst steht nicht mehr in jeder Anfrage, so kann die Figur ihn nicht mehr wortgleich an einer unpassenden Stelle wiederholen (Lena-Fall).
+- Löschst du eine Antwort oder startest ein neues Gespräch, verfällt auch ihr Text als Stilbeispiel.
+- Ist eine Antwort fast gleich einer früheren, erzeugt die App sie einmal neu, bevor sie gespeichert wird.
+- Die Figur antwortet nicht mehr bei jeder gleichen Lage exakt gleich (Zufall je Gespräch und Tag statt immer gleich).
+- Die Morgen- oder Abendnachricht kommt nur noch in den Chat, wenn du über die Benachrichtigung öffnest, und nie, wenn sie nur eine frühere Antwort wiederholt.
+- Messen-Tab: „Diagnose teilen“ exportiert die letzten 50 Chat-Züge ohne Chattexte (nur IDs, Zahlen, Prüfsummen).
+
 ### 2026-12-10 – Natural Chat: Antworten passend zur Situation (ADR-051)
 - Kleine Absprachen bekommen kurze Antworten: Auf „Ja komm rüber, kannst du dir holen“ nimmt die Figur das Angebot direkt an, statt von Nebensächlichkeiten zu erzählen. Kurze Bestätigungen („Okay, machen wir so“, „Bin gleich da“) bleiben kurz.
 - Ernstes bekommt Raum, und wer ausdrücklich eine ausführliche Erklärung möchte, bekommt sie.
