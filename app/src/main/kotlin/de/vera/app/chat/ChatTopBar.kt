@@ -51,6 +51,10 @@ fun ChatTopBar(
     onClear: () -> Unit,
     onCharacterSettings: () -> Unit,
     onMemory: () -> Unit,
+    /** Szenario 1.0 Paket 4: Gerade läuft ein erfundenes Treffen (dann keine Gesprächsart, kein „Neues Gespräch“). */
+    inMeetup: Boolean = false,
+    onStartMeetup: () -> Unit = {},
+    onMeetups: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -65,7 +69,7 @@ fun ChatTopBar(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(status, if (kind == ConversationKind.ROLEPLAY) "Rollenspiel" else null).joinToString(" · ")
+                    val sub = listOfNotNull(status, if (inMeetup) "Erfundenes Treffen" else if (kind == ConversationKind.ROLEPLAY) "Rollenspiel" else null).joinToString(" · ")
                     if (sub.isNotEmpty()) {
                         Text(
                             sub,
@@ -82,12 +86,16 @@ fun ChatTopBar(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Profil ansehen") }, onClick = { menu = false; onProfile() })
                     HorizontalDivider()
-                    Text("Gesprächsart", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    KIND_LABELS.forEach { (k, label) ->
-                        DropdownMenuItem(text = { Text((if (k == kind) "✓ " else "    ") + label) }, onClick = { menu = false; onKind(k) })
+                    if (!inMeetup) {
+                        Text("Gesprächsart", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                        KIND_LABELS.forEach { (k, label) ->
+                            DropdownMenuItem(text = { Text((if (k == kind) "✓ " else "    ") + label) }, onClick = { menu = false; onKind(k) })
+                        }
+                        DropdownMenuItem(text = { Text("Gemeinsames Erlebnis starten …") }, onClick = { menu = false; onStartMeetup() })
+                        HorizontalDivider()
                     }
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text("Neues Gespräch …") }, enabled = canClear, onClick = { menu = false; confirmClear = true })
+                    DropdownMenuItem(text = { Text("Gemeinsame Erlebnisse") }, onClick = { menu = false; onMeetups() })
+                    if (!inMeetup) DropdownMenuItem(text = { Text("Neues Gespräch …") }, enabled = canClear, onClick = { menu = false; confirmClear = true })
                     DropdownMenuItem(text = { Text("Einstellungen von $name") }, onClick = { menu = false; onCharacterSettings() })
                     DropdownMenuItem(text = { Text("Gedächtnis") }, onClick = { menu = false; onMemory() })
                 }

@@ -102,6 +102,29 @@ data class ChatUiState(
     val resumable: ResumableScene? = null,
     /** Beendete Szene, zu der „merken / löschen“ gefragt wird. */
     val sceneEnded: String? = null,
+    /** Szenario 1.0 Paket 4: laufendes erfundenes Treffen in diesem Gespräch (Szenenleiste), sonst null. */
+    val meetup: MeetupUi? = null,
+    /** Pausiertes Treffen dieser Figur, als Karte im Hauptchat (wegwischbar). */
+    val pausedMeetup: MeetupUi? = null,
+    /** Übersicht „Gemeinsame Erlebnisse“ (offen, wenn nicht null). */
+    val meetups: List<MeetupItem>? = null,
+)
+
+/** Kurzform eines Treffens für Leiste und Karte. */
+data class MeetupUi(val id: String, val title: String, val typeLabel: String, val phaseLabel: String, val location: String)
+
+/** Eintrag der Übersicht „Gemeinsame Erlebnisse“. */
+data class MeetupItem(
+    val id: String,
+    val title: String,
+    val typeLabel: String,
+    val status: de.vera.scenario.ScenarioStatus,
+    val phaseLabel: String,
+    val location: String,
+    val situation: String,
+    val summary: String,
+    val events: List<de.vera.memory.ScenarioStore.Event>,
+    val updatedAt: Long,
 )
 
 /**
@@ -128,6 +151,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Erwachsenenbereich der aktiven Figur für dieses Gespräch (ADR-040). Ersetzt das automatische Hochstufen aus ADR-031. */
     private var adult: AdultSession? = null
+
+    /** Szenario 1.0 Paket 4: das Treffen, dessen Gespräch gerade offen ist (null = Hauptchat). */
+    @Volatile private var meetupScenario: de.vera.scenario.Scenario? = null
+    /** Treffen-Nachrichten seit dem letzten Snapshot. */
+    private var meetupSinceSnapshot = 0
 
     /** Charakter-Zentrale 3.0: Romantik je Figur. Global erlaubt bleibt Voraussetzung; aus = auch kein Intimmodus. */
     @Volatile private var figureRomance = true
@@ -229,7 +257,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private suspend fun load(id: CharacterId) {
+    private suspend fun load(id: CharacterId, scenarioId: String? = null) {
+        // Szenario 1.0 Paket 4: Wer ein laufendes Treffen verlässt (Figurwechsel, Zurück zum Chat), pausiert es.
+        meetupScenario?.takeIf { it.id != scenarioId }?.let { left ->
+            runCatching { database.use { h -> h.scenarios.get(left.id)?.takeIf { it.status == de.vera.scenario.ScenarioStatus.ACTIVE }?.let { h.scenarios.setStatus(it.id, de.vera.scenario.ScenarioStatus.PAUSED) } } }
+            queueMeetupSnapshot(left, final = false)
+        }
+        meetupScenario = null
+        meetupSinceSnapshot = 0
         figureId = id
         stop()
         cancelOpening()
@@ -241,9 +276,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         sceneStateAt = 0
             var relationship = RelationshipState()
             var resumeCandidate: ResumableScene? = null
+            var paused: de.vera.scenario.Scenario? = null
             val (conv, msgs, ratings) = database.use { h ->
                 applyFigureSwitches(h.characterSettings.get(id))
-                val c = h.chat.currentConversation(id)
+                val scenario = scenarioId?.let { h.scenarios.get(it) }?.takeIf { it.characterId == id.value && it.status == de.vera.scenario.ScenarioStatus.ACTIVE }
+                meetupScenario = scenario
+                paused = if (scenario == null) h.scenarios.list(id).firstOrNull { it.status == de.vera.scenario.ScenarioStatus.PAUSED } else null
+                val c = scenario?.let { h.chat.conversation(it.conversationId) } ?: h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
                 relationship = turn.display
@@ -285,9 +324,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 droppedFromContext = windowStart,
                 loading = false,
                 resumable = resumeCandidate?.takeIf { adult?.enabled == true },
+                meetup = meetupScenario?.toUi(),
+                pausedMeetup = paused?.toUi(),
             )
             refreshAdultState()
-            runCatching { ensureOpening() }
+            // Der Chat-Einstieg gehört zum Hauptchat, nie zu einem Treffen.
+            if (meetupScenario == null) runCatching { ensureOpening() }
         } catch (t: Throwable) {
             _state.update { it.copy(loading = false, dbError = "Datenbank: ${t.message ?: t.javaClass.simpleName}") }
         }
@@ -295,6 +337,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setKind(kind: ConversationKind) {
         if (kind == _state.value.kind) return
+        // Ein Treffen ist immer eine gemeinsame Geschichte; die Art wechselt man über Pause oder Beenden.
+        if (meetupScenario != null) return
         // Szenario 1.0 (Fix R3): Ein Moduswechsel beendet eine laufende Nähe-Szene zuerst, ohne Merken-Frage und ohne
         // Nachklang (abgestimmt mit dem Erwachsenenbereich: stopScene, nicht endScene). Keine Zustimmung geht mit.
         if (consent.envelope != null) stopScene()
@@ -386,6 +430,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (ceiling.isAdult && !container.adultLock.isOpen()) { _state.update { it.copy(notice = "Der 18+-Bereich ist gesperrt. Bitte zuerst mit Fingerabdruck entsperren.") }; return false }
         val cap = IntimacyMode.min(ceiling, s.offerCeiling)
         if (cap.rank < IntimacyMode.ROMANTIC.rank) { _state.update { it.copy(notice = "Eine Szene ist gerade nicht möglich (Einstellungen oder Beziehung).") }; return false }
+        // Szenario 1.0 Paket 4: Im Treffen gelten auch Titel, Ausgangslage und Stand des Treffens (Alter, Familie).
+        meetupScenario?.let { m ->
+            if (de.vera.scenario.ScenarioGuards.blocksNearness(m)) {
+                _state.update { it.copy(notice = "In diesem Treffen gibt es keine Nähe-Szene: Im Treffen steht ein Hinweis auf Alter oder Familie.") }
+                return false
+            }
+        }
         if (AgeGuard.checkText(setting + " " + s.scene) is AgeGuard.Result.Hit) {
             _state.update { it.copy(notice = "Die Szene startet nicht: Im Szenentext steht ein Hinweis auf eine nicht volljährige Figur.") }
             return false
@@ -624,6 +675,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clear() {
+        if (meetupScenario != null) return
         stop()
         cancelOpening()
         val conv = _state.value.conversationId ?: return
@@ -717,6 +769,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val s = _state.value
         val characterId = s.characterId ?: return
         val conv = s.conversationId ?: return
+        // Eine Benachrichtigung gehört in den Hauptchat, nie in ein erfundenes Treffen (sie bleibt bis dahin vorgemerkt).
+        if (meetupScenario != null) return
         val (charId, text) = container.proactive.takePending() ?: return
         if (charId != null && charId != characterId.value) return
         val id = UUID.randomUUID().toString()
@@ -937,6 +991,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         // Szenario 1.0 Paket 3: höchstens eine ausgewogene Eigeninitiative im Handy-Chat (nie Nähe, nie Szene).
         var balanced: de.vera.relationship.domain.BalancedInitiative.Initiative? = null
         var initiativeLines: List<String> = emptyList()
+        // Szenario 1.0 Paket 4: Block des laufenden Treffens (System) und seine Ereignisse (Zug).
+        val meetupAtSend = meetupScenario
+        var scenarioLines: List<String> = emptyList()
+        var scenarioTurnLines: List<String> = emptyList()
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -1040,6 +1098,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     Triple(notes, MemoryPrompt.lines(retrieved.map { it.item }), hints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
                         relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
+                        meetupAtSend?.let { m ->
+                            runCatching {
+                                val fresh = h.scenarios.get(m.id) ?: m
+                                meetupScenario = fresh
+                                scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(fresh, de.vera.scenario.ScenarioGuards.blocksNearness(fresh))
+                                scenarioTurnLines = de.vera.scenario.ScenarioPrompt.eventLines(h.scenarios.events(m.id).map { e -> e.content to e.confirmed })
+                            }
+                        }
                     }
                 }
                 if (memory.first.isNotEmpty()) updateMessage(userMsgId) { it.copy(memoryNote = memory.first.joinToString("\n")) }
@@ -1058,7 +1124,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         userMessage = trimmed,
                         knownFacts = memory.second,
                         modeInstructions = relationshipLines + moodLines + modeInstructions,
-                        turnLines = diaryLines + initiativeLines,
+                        turnLines = diaryLines + initiativeLines + scenarioTurnLines,
+                        scenarioLines = scenarioLines,
                         styleHints = memory.third,
                         characterLines = profile?.lines.orEmpty(),
                         characterStyle = profile?.style.toPromptStyle(),
@@ -1150,10 +1217,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     container.appScope.launch {
                         database.use { h ->
                             h.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, answer.intimacy.name, sc)
+                            meetupAtSend?.let { m -> runCatching { h.scenarios.touch(m.id, answerId) } }
                             if (sc != null && consent.envelope?.sceneId == sc) runCatching { h.adult.updateScene(sc, "ACTIVE", answer.intimacy) }
                         }
                     }
                     if (sc != null) updateSceneState()
+                    // Szenario 1.0 Paket 4: alle 8 Treffen-Nachrichten den Stand festhalten (im Hintergrund, bricht beim Schreiben ab).
+                    if (meetupAtSend != null && meetupScenario?.id == meetupAtSend.id) {
+                        meetupSinceSnapshot += 2
+                        if (meetupSinceSnapshot >= MEETUP_SNAPSHOT_EVERY) {
+                            meetupSinceSnapshot = 0
+                            queueMeetupSnapshot(meetupAtSend, final = false)
+                        }
+                    }
                 }
             }
         }
@@ -1179,6 +1255,221 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private var openingJob: Job? = null
     @Volatile private var openingRequestId: String? = null
+    // ------------------------------------------------------------------ Szenario 1.0 Paket 4: Treffen
+
+    private fun de.vera.scenario.Scenario.toUi() = MeetupUi(id, title, type.label, phase.label, snapshot.location)
+
+    /** Prüft einen Übergang im Code (ScenarioTransitions); null = erlaubt, sonst der Grund. */
+    private fun scenarioCheck(h: de.vera.app.data.VeraDatabase.Handle, characterId: CharacterId, scenario: de.vera.scenario.Scenario?, action: de.vera.scenario.ScenarioAction): de.vera.scenario.Transition {
+        val active = h.scenarios.active(characterId)
+        return de.vera.scenario.ScenarioTransitions.apply(
+            de.vera.scenario.TransitionInput(characterId.value, scenario, otherActive = active != null && active.id != scenario?.id, adultSceneActive = consent.envelope != null),
+            action,
+        )
+    }
+
+    /** Neues erfundenes Treffen mit eigenem Gespräch starten (Startdialog). */
+    fun startMeetup(type: de.vera.scenario.ScenarioType, title: String, setting: String, tone: String) {
+        val characterId = _state.value.characterId ?: return
+        if (_state.value.generating) return
+        viewModelScope.launch {
+            val result = runCatching {
+                database.use { h ->
+                    when (val t = scenarioCheck(h, characterId, null, de.vera.scenario.ScenarioAction.Start(type, title.trim(), setting.trim(), tone.trim()))) {
+                        is de.vera.scenario.Transition.Rejected -> t.reason
+                        is de.vera.scenario.Transition.Accepted -> h.scenarios.create(characterId, type, title.trim(), setting.trim(), tone.trim()).id
+                    }
+                }
+            }.getOrElse { e -> "Das Treffen konnte nicht starten: ${e.message ?: e.javaClass.simpleName}" }
+            if (!result.startsWith("scn-")) { _state.update { it.copy(notice = result) }; return@launch }
+            // Kein Nähe-Rahmen geht in ein Treffen mit (Stopp, ohne Nachfrage; Konzept §3.3).
+            if (consent.envelope != null) stopScene()
+            meetupScenario = null
+            load(characterId, result)
+            _state.update { it.copy(notice = de.vera.scenario.ScenarioPrompt.FICTION_NOTICE + " Schreib einfach los.") }
+        }
+    }
+
+    /** Laufendes Treffen pausieren und zurück in den Hauptchat. */
+    fun pauseMeetup() = leaveMeetup(de.vera.scenario.ScenarioAction.Pause)
+
+    /** Laufendes Treffen beenden (mit Rückblick) und zurück in den Hauptchat. */
+    fun endMeetup() = leaveMeetup(de.vera.scenario.ScenarioAction.End)
+
+    private fun leaveMeetup(action: de.vera.scenario.ScenarioAction) {
+        val m = meetupScenario ?: return
+        val characterId = _state.value.characterId ?: return
+        stop()
+        if (consent.envelope != null) stopScene()
+        viewModelScope.launch {
+            applyStatus(characterId, m.id, action)
+            meetupScenario = null
+            load(characterId)
+        }
+    }
+
+    /** Pausiertes Treffen fortsetzen (Karte im Hauptchat oder Übersicht). Startet nie eine Nähe-Szene. */
+    fun resumeMeetup(id: String) {
+        val characterId = _state.value.characterId ?: return
+        if (_state.value.generating) return
+        viewModelScope.launch {
+            val error = runCatching {
+                database.use { h ->
+                    val s = h.scenarios.get(id) ?: return@use "Das Treffen gibt es nicht mehr."
+                    when (val t = scenarioCheck(h, characterId, s, de.vera.scenario.ScenarioAction.Resume)) {
+                        is de.vera.scenario.Transition.Rejected -> t.reason
+                        is de.vera.scenario.Transition.Accepted -> { if (s.status != de.vera.scenario.ScenarioStatus.ACTIVE) h.scenarios.setStatus(id, de.vera.scenario.ScenarioStatus.ACTIVE); null }
+                    }
+                }
+            }.getOrElse { e -> e.message ?: "Fehler" }
+            if (error != null) { _state.update { it.copy(notice = error) }; return@launch }
+            if (consent.envelope != null) stopScene()
+            _state.update { it.copy(meetups = null) }
+            load(characterId, id)
+        }
+    }
+
+    /** Status aus Übersicht oder Karte ändern (Beenden, Archivieren, Wieder öffnen). Nur erlaubte Übergänge. */
+    fun changeMeetup(id: String, action: de.vera.scenario.ScenarioAction) {
+        val characterId = _state.value.characterId ?: return
+        if (meetupScenario?.id == id) { leaveMeetup(action); return }
+        viewModelScope.launch {
+            applyStatus(characterId, id, action)
+            refreshPausedMeetup(characterId)
+            if (_state.value.meetups != null) openMeetups()
+        }
+    }
+
+    /** Übergang prüfen und schreiben. Beim Beenden: Stand und Rückblick im Hintergrund, Eintrag als erfundene Geschichte. */
+    private suspend fun applyStatus(characterId: CharacterId, id: String, action: de.vera.scenario.ScenarioAction) {
+        val romance = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false
+        val (scenario, error) = runCatching<Pair<de.vera.scenario.Scenario?, String?>> {
+            database.use { h ->
+                val s = h.scenarios.get(id) ?: return@use null to "Das Treffen gibt es nicht mehr."
+                when (val t = scenarioCheck(h, characterId, s, action)) {
+                    is de.vera.scenario.Transition.Rejected -> s to t.reason
+                    is de.vera.scenario.Transition.Accepted -> {
+                        val updated = h.scenarios.setStatus(id, t.status)
+                        // Fiktion bleibt Fiktion (Fix R1): nie „wirklich gemeinsam“, sondern „gemeinsame Geschichte“.
+                        if (action == de.vera.scenario.ScenarioAction.End && h.chat.messages(s.conversationId).count { it.intimacy == "NORMAL" } >= MEETUP_MIN_FOR_STORY) {
+                            val r = h.relationship.engine.sharedExperience(characterId, "Erfundenes Treffen: ${s.title}", romance, fiction = true, sceneId = s.id).display
+                            _state.update { it.copy(relationship = r) }
+                        }
+                        updated to null
+                    }
+                }
+            }
+        }.getOrElse { e -> null to (e.message ?: "Fehler") }
+        if (error != null) _state.update { it.copy(notice = error) }
+        if (scenario != null && error == null && (action == de.vera.scenario.ScenarioAction.Pause || action == de.vera.scenario.ScenarioAction.End)) {
+            queueMeetupSnapshot(scenario, final = action == de.vera.scenario.ScenarioAction.End)
+        }
+    }
+
+    /** Treffen mit allem, was daran hängt, löschen (Ereignisse, Nachrichten, Nähe-Szenen, Beziehungseinträge). */
+    fun deleteMeetup(id: String) {
+        val characterId = _state.value.characterId ?: return
+        if (meetupScenario?.id == id) return
+        viewModelScope.launch {
+            runCatching { database.use { h -> if (h.scenarios.get(id)?.characterId == characterId.value) h.scenarios.delete(id) } }
+                .onFailure { e -> _state.update { it.copy(notice = "Löschen ging nicht: ${e.message}") } }
+            refreshPausedMeetup(characterId)
+            refreshRelationship()
+            openMeetups()
+        }
+    }
+
+    fun confirmMeetupEvent(memoryId: String) = meetupEventAction { it.confirmEvent(memoryId) }
+    fun deleteMeetupEvent(memoryId: String) = meetupEventAction { it.deleteEvent(memoryId) }
+
+    private fun meetupEventAction(action: (de.vera.memory.ScenarioStore) -> Unit) {
+        viewModelScope.launch {
+            runCatching { database.use { h -> action(h.scenarios) } }
+            openMeetups()
+        }
+    }
+
+    /** Übersicht „Gemeinsame Erlebnisse“ dieser Figur öffnen oder auffrischen. */
+    fun openMeetups() {
+        val characterId = _state.value.characterId ?: return
+        viewModelScope.launch {
+            val items = runCatching {
+                database.use { h ->
+                    h.scenarios.list(characterId).map { s ->
+                        MeetupItem(s.id, s.title, s.type.label, s.status, s.phase.label, s.snapshot.location, s.snapshot.situation, s.summary, h.scenarios.events(s.id), s.updatedAt)
+                    }
+                }
+            }.getOrDefault(emptyList())
+            _state.update { it.copy(meetups = items) }
+        }
+    }
+
+    fun closeMeetups() = _state.update { it.copy(meetups = null) }
+
+    fun dismissPausedMeetup() = _state.update { it.copy(pausedMeetup = null) }
+
+    private suspend fun refreshPausedMeetup(characterId: CharacterId) {
+        if (meetupScenario != null) return
+        val p = runCatching { database.use { h -> h.scenarios.list(characterId).firstOrNull { it.status == de.vera.scenario.ScenarioStatus.PAUSED } } }.getOrNull()
+        _state.update { it.copy(pausedMeetup = p?.toUi()) }
+    }
+
+    /**
+     * Stand des Treffens festhalten (Konzept §4.2): Das Modell liefert Ort, Situation, Phase, Offen und bis zu zwei Ereignisse.
+     * Eingabe nur Nachrichten ohne Nähe-Stufe, also nie 18+-Inhalt. Strenges Parsen; bei Fehlern bleibt der alte Stand.
+     * [final] = beim Beenden zusätzlich ein kurzer Rückblick. Läuft im Hintergrund wie das Tagebuch und bricht ab,
+     * sobald du schreibst.
+     */
+    private fun queueMeetupSnapshot(m: de.vera.scenario.Scenario, final: Boolean) {
+        if (!engineReady()) return
+        if (!final && diaryJob?.isActive == true) return
+        val character = container.characters.list.value.firstOrNull { it.id.value == m.characterId }
+        val previous = diaryJob
+        diaryJob = container.appScope.launch {
+            previous?.join()
+            runCatching {
+                val msgs = database.use { it.chat.messages(m.conversationId) }
+                    .filter { it.intimacy == IntimacyMode.NORMAL.name && it.text.isNotBlank() }
+                if (msgs.size < MEETUP_SNAPSHOT_MIN) return@runCatching
+                val history = msgs.takeLast(30).map { ChatMessage(if (it.role == "USER") ChatRole.USER else ChatRole.VERA, it.text) }
+                val lastId = msgs.last().messageId
+                val raw = backgroundAnswer(character, history, de.vera.scenario.ScenarioPrompt.snapshotInstruction(m.type))
+                de.vera.scenario.SnapshotParser.parse(raw, m.type.phases)?.let { p ->
+                    database.use { h ->
+                        if (h.scenarios.saveSnapshot(m.id, p.snapshot, lastId)) {
+                            p.events.forEach { e -> h.scenarios.addEvent(m.id, e, confirmed = false, sourceMessageId = lastId) }
+                        }
+                    }
+                    if (meetupScenario?.id == m.id) _state.update { st -> st.copy(meetup = st.meetup?.let { mu -> mu.copy(location = p.snapshot.location.ifBlank { mu.location }, phaseLabel = p.snapshot.phase?.label ?: mu.phaseLabel) }) }
+                }
+                if (final) {
+                    val summary = backgroundAnswer(character, history, MEETUP_SUMMARY_INSTRUCTION).lines().joinToString(" ").trim()
+                    if (summary.length >= 20) database.use { it.scenarios.setSummary(m.id, summary, lastId) }
+                }
+            }
+            diaryRequestId = null
+        }
+    }
+
+    /** Eine Hintergrundanfrage an das Modell (ohne Systemanweisungen des Chats), Ergebnis ohne Marker und Gedanken. */
+    private suspend fun backgroundAnswer(character: de.vera.memory.CharacterRecord?, history: List<ChatMessage>, instruction: String): String {
+        val requestId = "meetup-" + UUID.randomUUID()
+        diaryRequestId = requestId
+        val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+        val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
+            PromptInput(requestId = requestId, character = brief(character), kind = ConversationKind.NORMAL, history = history, userMessage = instruction),
+        )
+        val out = StringBuilder()
+        container.activeEngine.generate(built.request).collect { e ->
+            when (e) {
+                is GenerationEvent.Token -> out.append(e.text)
+                is GenerationEvent.Error -> error(e.error.message ?: "Fehler")
+                else -> Unit
+            }
+        }
+        return ModelMarkers.parse(HumanStyle.polish(out.toString())).text.replace(Regex("""\(\([^)]*\)\)"""), " ").trim()
+    }
+
     // ------------------------------------------------------------------ Szenario 1.0 Paket 3: Eigeninitiative
 
     private val initiativePrefs by lazy { container.appContext.getSharedPreferences("vera_initiative", android.content.Context.MODE_PRIVATE) }
@@ -1371,6 +1662,14 @@ private const val SCENE_SUMMARY_INSTRUCTION =
 
 private const val SCENE_STATE_MIN = 16
 private const val SCENE_STATE_EVERY = 10
+/** Szenario 1.0 Paket 4: Stand des Treffens alle 8 Nachrichten (Konzept §4.2). */
+private const val MEETUP_SNAPSHOT_EVERY = 8
+private const val MEETUP_SNAPSHOT_MIN = 4
+/** Ab so vielen Nachrichten zählt ein beendetes Treffen als „gemeinsame Geschichte“ in der Beziehung. */
+private const val MEETUP_MIN_FOR_STORY = 6
+private const val MEETUP_SUMMARY_INSTRUCTION =
+    "Fasse eure erfundene gemeinsame Szene in zwei kurzen Sätzen zusammen: wo ihr wart und was Schönes oder Wichtiges passiert ist. " +
+        "Nur was wirklich in der Szene vorkam, nichts erfinden, keine Körperbeschreibungen, keine Gedanken, keine Markierungen."
 
 /** Auftrag für den Szenenstand: kurz, sachlich, ohne explizite Einzelheiten. */
 private const val SCENE_STATE_INSTRUCTION =

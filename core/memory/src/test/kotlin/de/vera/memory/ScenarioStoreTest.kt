@@ -66,6 +66,16 @@ class ScenarioStoreTest {
         assertTrue(e.chat.chatSummaries().none { it.conversationId == s.conversationId })
     }
 
+    @Test fun meetupConversationCanBeOpenedButIsNeverTheMainChat() {
+        val e = setup()
+        val main = e.chat.currentConversation(a)
+        val s = e.store.create(a, ScenarioType.WALK, "Spaziergang")
+        val conv = assertNotNull(e.chat.conversation(s.conversationId))
+        assertEquals("ROLEPLAY", conv.kind)
+        assertEquals(main.conversationId, e.chat.currentConversation(a).conversationId)
+        assertNull(e.chat.conversation("fehlt"))
+    }
+
     @Test fun statusChangesAndTimestamps() {
         val e = setup()
         val s = e.store.create(a, ScenarioType.CAFE, "Café")

@@ -135,6 +135,7 @@ fun ChatScreen(
     }
 
     val empty = state.messages.isEmpty()
+    var startMeetup by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         val expression = remember(state.messages.lastOrNull()?.streaming, state.messages.size, state.mood) { vm.currentExpression() }
@@ -164,8 +165,16 @@ fun ChatScreen(
             onClear = { vm.clear(); container.directory.refreshAsync() },
             onCharacterSettings = { state.characterId?.let(onOpenCharacterSettings) },
             onMemory = onOpenMemory,
+            inMeetup = state.meetup != null,
+            onStartMeetup = { startMeetup = true },
+            onMeetups = vm::openMeetups,
         )
-        if (state.kind == ConversationKind.ROLEPLAY) {
+        // Szenario 1.0 Paket 4: im Treffen ersetzt die Szenenleiste das Szenenfeld; im Hauptchat die Karte fürs pausierte Treffen.
+        state.meetup?.let { m -> MeetupBar(m, enabled = !state.generating, onPause = vm::pauseMeetup, onEnd = vm::endMeetup) }
+        if (state.meetup == null) state.pausedMeetup?.let { m ->
+            PausedMeetupCard(m, onResume = { vm.resumeMeetup(m.id) }, onEnd = { vm.changeMeetup(m.id, de.vera.scenario.ScenarioAction.End) }, onDismiss = vm::dismissPausedMeetup)
+        }
+        if (state.kind == ConversationKind.ROLEPLAY && state.meetup == null) {
             OutlinedTextField(
                 value = state.scene,
                 onValueChange = vm::setScene,
@@ -266,6 +275,16 @@ fun ChatScreen(
                 ) { Text("Senden") }
             }
         }
+    }
+    if (startMeetup) {
+        MeetupStartDialog(state.characterName, onStart = { type, title, setting, tone -> startMeetup = false; vm.startMeetup(type, title, setting, tone) }, onDismiss = { startMeetup = false })
+    }
+    state.meetups?.let { items ->
+        MeetupListDialog(
+            state.characterName, items, state.meetup?.id,
+            onResume = vm::resumeMeetup, onAction = vm::changeMeetup, onDelete = vm::deleteMeetup,
+            onConfirmEvent = vm::confirmMeetupEvent, onDeleteEvent = vm::deleteMeetupEvent, onDismiss = vm::closeMeetups,
+        )
     }
 }
 
