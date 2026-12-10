@@ -83,4 +83,16 @@ class TurnGateTest {
         assertIs<TurnGate.Result.Rejected>(check("ein Gewitter", m, a = null))
         assertIs<TurnGate.Result.Proceed>(check("Schön hier", m, a = null))
     }
+
+    @Test fun sceneOnlyLimitReachesProtectedBlockAndEndsWithScene() {
+        // Intimes Erleben L7: neutraler Testsatz.
+        val m = inScene(); val a = session()
+        assertIs<TurnGate.Result.Proceed>(check("Heute bitte keine Kerzen", m, a))
+        assertEquals(setOf("Kerzen"), m.envelope!!.sceneLimits)
+        val plan = a.plan(m, global, 29, true, "s1", IntimacyMode.ADULT_INTIMATE_TEXT, "Hütte", "", emptyList())
+        assertTrue(plan.protectedLines.any { "Nur für diese Szene" in it && "Kerzen" in it })
+        m.onUserAction(UserAction.BackToNormal)
+        assertNull(m.envelope)
+        assertTrue(a.settings?.expressionKeys.orEmpty().none { "Kerzen" in it }, "nichts dauerhaft gespeichert")
+    }
 }

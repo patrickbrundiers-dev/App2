@@ -150,7 +150,10 @@ class AdultSession(
                     if (settings?.sceneStyle?.continuity == false) emptyList() else memories,
                     initiativeAllowed = false, style = settings?.sceneStyle ?: de.vera.relationship.consent.AdultSceneStyle(),
                 ),
-            ) + turnNotes + listOfNotNull(ModelMarkers.PREFERENCE_INSTRUCTION.takeIf { cueQuote != null })
+            ) + turnNotes + listOfNotNull(ModelMarkers.PREFERENCE_INSTRUCTION.takeIf { cueQuote != null }) +
+                listOfNotNull(consent.envelope?.sceneLimits?.takeIf { it.isNotEmpty() }?.let { l ->
+                    "Nur für diese Szene hat dein Gegenüber ausgeschlossen: ${l.joinToString(", ")}. Biete das nicht an und greif es nicht auf."
+                })
         } else emptyList()
         // Vorschlag einer Szene nur im normalen Chat, wenn alles außer dem Rahmen erlaubt ist.
         val initiative = if (policy is AdultPolicy.Result.OnlyNormal && policy.reason == AdultPolicy.Reason.NO_SCENE && mayInitiate &&
