@@ -76,7 +76,8 @@ object ChatFlow {
             }
             val touched = ups.map { it.eventId }.toSet()
             // 2. Neue Punkte (ohne Doppelte: gleicher Typ, gleicher Tag, gemeinsames Schlüsselwort).
-            EventDetector.fromUser(i.text, i.now, i.zone).forEachIndexed { n, f ->
+            // Szenario 1.0: Ein Treffen-Wunsch („Morgen gehen wir ins Café“) ist ein erfundenes Erlebnis, kein echtes Vorhaben.
+            EventDetector.fromUser(i.text, i.now, i.zone).filterNot { de.vera.scenario.MeetupWish.matches(it.summary) }.forEachIndexed { n, f ->
                 val dup = open.any { o -> o.type == f.type && o.terms.any { it in f.terms } && sameDay(o.occursAt, f.occursAt, i.zone) }
                 if (!dup && events.insert(event(i, "${i.messageId}:${f.type.name}:$n", f, ChatEventStore.Origin.USER_STATED, 0.8))) {
                     notes += "Notiert: ${f.summary}"
