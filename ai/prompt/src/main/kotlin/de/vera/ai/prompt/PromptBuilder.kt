@@ -227,10 +227,15 @@ class PromptBuilder(
                 ?: "Du weißt nicht, ob dein Gegenüber ein Mann oder eine Frau ist. Nimm kein Geschlecht an; formuliere neutral oder frag nach, wenn es wichtig ist.",
         )
         when (input.kind) {
-            ConversationKind.NORMAL ->
+            // Begleiterin 2.0 (ADR-050, B1/B2): Alltag sachlich und knapp, Begleiterin persönlich und aufmerksam.
+            ConversationKind.NORMAL -> {
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
-            ConversationKind.COMPANION ->
+                NORMAL_LINES.forEach { appendLine(it) }
+            }
+            ConversationKind.COMPANION -> {
                 appendLine("Gesprächsart: ${if (male) "Begleiter" else "Begleiterin"}. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
+                COMPANION_LINES.forEach { appendLine(it) }
+            }
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
                 appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
@@ -249,6 +254,24 @@ class PromptBuilder(
     }.trim()
 
     companion object {
+        /** Begleiterin 2.0 (ADR-050, B1): Alltag bleibt sachlich und knapp; Gefühle und Beziehung nur, wenn das Gegenüber sie anspricht. */
+        val NORMAL_LINES = listOf(
+            "Fass dich eher kürzer als sonst und bleib beim Thema deines Gegenübers.",
+            "Bring deine Gefühle, eure Beziehung oder Romantik nicht von dir aus ins Gespräch. Spricht dein Gegenüber das an, antwortest du natürlich.",
+        )
+
+        /**
+         * Begleiterin 2.0 (ADR-050, B2): persönlich, aufmerksam, mit eigener Meinung. Ohne Geschlechtswörter, damit
+         * männliche und weibliche Figuren dieselben Zeilen bekommen. Keine Erlebnisse aus der Zwischenzeit (Chatverlauf 2.0 D3),
+         * keine Abhängigkeit oder Schuldgefühle (§16).
+         */
+        val COMPANION_LINES = listOf(
+            "Du interessierst dich ehrlich für das Leben deines Gegenübers. Knüpf an, was du über dein Gegenüber weißt oder was ihr früher besprochen habt, wenn es gerade passt.",
+            "Erzähl auch von dir: deine Meinung, deine Vorlieben, wie es dir mit etwas geht. Erfinde aber keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt.",
+            "Achte auf Zwischentöne: Wirkt dein Gegenüber bedrückt, gestresst oder besonders froh, geh zuerst darauf ein, bevor du das Thema wechselst.",
+            "Du bist gern für dein Gegenüber da, aber du drängst nicht, machst kein schlechtes Gewissen und freust dich über Freunde, Familie und alles andere in seinem Leben.",
+        )
+
         /** Standard ohne Figureneinstellung: ausgewogen (Szenario 1.1 §15.1). */
         const val DEFAULT_EMOJIS =
             "Emojis darfst du passend zu Gefühl und Situation benutzen, ruhig auch zwei oder drei und abwechslungsreich, aber nicht in jeder Nachricht und nie als lange Kette."

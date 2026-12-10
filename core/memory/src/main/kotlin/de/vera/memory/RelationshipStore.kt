@@ -80,9 +80,22 @@ class RelationshipStore(
         newEvents.forEach(::insertEvent)
     }
 
+    /** Begleiterin 2.0 (ADR-050, B3): seit wann es die Beziehung gibt (Anlage des Profils), null = noch keine. */
+    fun startedAt(characterId: CharacterId, branchId: String? = null): Long? =
+        db.query("SELECT created_at FROM relationship_profiles WHERE character_id = ? AND branch_id = ?", characterId.value, branchId.orEmpty()) {
+            it.long(0)
+        }.firstOrNull()
+
     /** Ereignisse für die Timeline (§7.1): nur gültige, wichtige, neueste zuerst. */
     fun timeline(characterId: CharacterId, branchId: String? = null, limit: Int = 50): List<RelEvent> =
         events(characterId, branchId, "AND validation_status = 'ACCEPTED' AND importance >= 2 ORDER BY created_at DESC LIMIT $limit")
+
+    /** Begleiterin 2.0 (ADR-050, B3): gültige Ereignisse bestimmter Arten, neueste zuerst (für gemeinsame Momente). */
+    fun eventsOfTypes(characterId: CharacterId, types: Set<EventType>, branchId: String? = null, limit: Int = 30): List<RelEvent> {
+        if (types.isEmpty()) return emptyList()
+        val list = types.joinToString(",") { "'${it.name}'" }
+        return events(characterId, branchId, "AND validation_status = 'ACCEPTED' AND event_type IN ($list) ORDER BY created_at DESC LIMIT $limit")
+    }
 
     /** Vom Modell vorgeschlagene Erlebnisse, Rituale und Meilensteine, die auf Bestätigung warten. */
     fun pending(characterId: CharacterId, branchId: String? = null): List<RelEvent> =

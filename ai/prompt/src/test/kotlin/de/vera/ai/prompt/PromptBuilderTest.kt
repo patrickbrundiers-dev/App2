@@ -36,10 +36,11 @@ class PromptBuilderTest {
 
     @Test
     fun dropsOldestMessagesFirstAndRespectsBudget() {
-        val builder = PromptBuilder(perChar, ContextBudget(contextWindow = 3_000, answerReserve = 100))
+        // Begleiterin 2.0: Systemprompt der Begleiterin ist länger, Fenster deshalb 4 000 statt 3 000 Zeichen.
+        val builder = PromptBuilder(perChar, ContextBudget(contextWindow = 4_000, answerReserve = 100))
         val system = builder.systemPrompt(input(emptyList()))
         val fixed = system.length + "neu".length
-        val room = 3_000 - 100 - fixed
+        val room = 4_000 - 100 - fixed
         val history = (0 until 300).map { msg(it, len = 10) }
 
         val built = builder.build(input(history))
@@ -48,7 +49,7 @@ class PromptBuilderTest {
         // Bei Überlauf wird auf 60 % des Platzes gekürzt (ContextBudget.trimTargetRatio).
         assertEquals((room * 0.6).toInt() / 10, kept.size)
         assertEquals(history.takeLast(kept.size), kept)       // neueste bleiben, Reihenfolge erhalten
-        assertTrue(built.estimatedPromptTokens <= 3_000 - 100)
+        assertTrue(built.estimatedPromptTokens <= 4_000 - 100)
         assertEquals(300 - kept.size, built.droppedMessages)
         assertTrue(kept.size < 300)
     }
@@ -258,5 +259,34 @@ class PromptPartsTest {
         assertTrue(b.parts.getValue("verlauf") > 0)
         val chat = PromptBuilder().build(input.copy(kind = ConversationKind.COMPANION))
         assertEquals(0, chat.parts.getValue("treffen"))
+    }
+}
+
+/** Begleiterin 2.0 (ADR-050, B1/B2): Alltag und Begleiterin unterscheiden sich spürbar. */
+class CompanionKindPromptTest {
+    private fun prompt(kind: ConversationKind) =
+        PromptBuilder().systemPrompt(PromptInput(requestId = "r", character = CharacterBrief("VERA", "Test."), kind = kind, history = emptyList(), userMessage = "hi"))
+
+    @Test
+    fun everydayIsShortAndKeepsFeelingsInTheBackground() {
+        val p = prompt(ConversationKind.NORMAL)
+        assertTrue(p.contains("Gesprächsart: Alltag."))
+        PromptBuilder.NORMAL_LINES.forEach { assertTrue(p.contains(it)) }
+        PromptBuilder.COMPANION_LINES.forEach { assertFalse(p.contains(it)) }
+    }
+
+    @Test
+    fun companionIsPersonalWithoutInventedTimeOrGuilt() {
+        val p = prompt(ConversationKind.COMPANION)
+        PromptBuilder.COMPANION_LINES.forEach { assertTrue(p.contains(it)) }
+        PromptBuilder.NORMAL_LINES.forEach { assertFalse(p.contains(it)) }
+        assertTrue(p.contains("Erfinde aber keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt."))
+        assertTrue(p.contains("machst kein schlechtes Gewissen"))
+    }
+
+    @Test
+    fun roleplayGetsNeither() {
+        val p = prompt(ConversationKind.ROLEPLAY)
+        (PromptBuilder.NORMAL_LINES + PromptBuilder.COMPANION_LINES).forEach { assertFalse(p.contains(it)) }
     }
 }

@@ -39,6 +39,8 @@ data class TurnContext(
     val conversationLines: List<String> = emptyList(),
     /** Chatverlauf 2.0 (ADR-048): Stilhinweise für diese Antwort ([StyleController]). */
     val styleLines: List<String> = emptyList(),
+    /** Begleiterin 2.0 (ADR-050, B3): Jahrestag und gemeinsamer Moment, nur in der Begleiterin ([CompanionMode]). */
+    val companionLines: List<String> = emptyList(),
 )
 
 object TurnPrompt {
@@ -73,7 +75,7 @@ object TurnPrompt {
         userMessage = frame.userMessage,
         knownFacts = ctx.knownFacts,
         modeInstructions = ctx.modeInstructions,
-        turnLines = ctx.conversationLines + ctx.diaryLines + ctx.initiativeLines + ctx.scenarioTurnLines + ctx.knowledgeLines +
+        turnLines = ctx.conversationLines + ctx.diaryLines + ctx.companionLines + ctx.initiativeLines + ctx.scenarioTurnLines + ctx.knowledgeLines +
             ctx.relationshipLines + ctx.moodLines + ctx.styleLines,
         scenarioLines = ctx.scenarioLines,
         styleHints = ctx.styleHints,
