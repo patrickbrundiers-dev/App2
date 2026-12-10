@@ -370,6 +370,21 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
 - **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.
 
+## ADR-048 – Chatverlauf & Chat-Ereignissystem 2.0: Zeitgefühl, Gesprächszustand, offene Punkte, Stilsteuerung
+
+- **Kontext:** Auftrag `docs/briefs/VERA_Chatverlauf_und_Chatereignissystem_2_0_Entwicklungsauftrag.md`, Audit `docs/CHATVERLAUF_2_PHASE_A.md`. Das Modell kannte weder Datum noch Pause, es gab keinen Gesprächszustand, Ereignisse nur für die Beziehung, und der Stil wurde nicht aus den eigenen Antworten nachgesteuert. Beziehung, Stimmung und Wiederholungshinweis änderten den Systemprompt fast bei jeder Nachricht. Patrick hat Phase B–D mit den Empfehlungen D1–D4 freigegeben (2026-12-10).
+- **Entscheidung:**
+  - Neue Bausteine in `:conversation`, alle regelbasiert, ohne zusätzlichen Modellaufruf: `TimeLens` (Zeitlage, Pausenklassen, Pausenmarkierungen im Verlauf, „gestern/morgen/am Montag/um 15 Uhr“ auflösen, Unklares bleibt `VAGUE`), `DialogueStateTracker` (Absicht, Thema, vorheriges Thema, offene Fragen, Bezugs-/Unklarheits-Hinweis), `ResumeComposer` (Wiederaufnahme unter zwei Tagen; ab zwei Tagen weiter `AbsencePolicy`), `EventDetector` (Termin, Vorhaben, Neuigkeit, Zusage der Figur; erledigt/abgesagt/verschoben), `ChatFlow` (ein Aufruf vor und nach der Antwort), `StyleController` (Frage am Ende, gleicher Anfang, Floskeln, Länge; bindet `RepeatGuard` ein).
+  - Schema v13: `conversation_state` (je Gespräch) und `chat_events` (offene Punkte mit Herkunft, Zeitbezug, Status, Verknüpfung, Bremse `last_mentioned_at`/`mention_count`). CHECK: Vermutung nie über 0,6; unklarer Zeitpunkt ohne Datum. Nur CREATE.
+  - Nur im Handy-Chat: nie im Rollenspiel, in einem Treffen oder in einer gesteigerten Szene. Punkte nur, wenn „Neues über dich merken“ an ist (D1: nur Regeln).
+  - Höchstens ein offener Punkt pro Antwort, nie zweimal binnen 24 Stunden, nicht wenn die Beziehung schon ein Versprechen aufgreift. Ein vergangener Punkt gilt nach einer Nachfrage als erledigt. Liegengebliebene Punkte werden still verworfen (2× erwähnt ohne Reaktion, 21 Tage nach dem Termin, 60 Tage ohne Datum).
+  - Prompt: Beziehung, Stimmung, Gesprächslage und Stil stehen im Zugkontext; im Systemprompt bleiben nur stabile Teile und der Modus. Zwei Stilregeln umformuliert (keine Pflicht, Gefühle zu benennen; nicht jede Antwort mit Frage). Keine Wörter der Antwort werden von der App ersetzt.
+  - „Offene Punkte“ auf der Profilseite, zugeklappt, mit „Erledigt“ und „Löschen“ (D2). `AbsencePolicy` lädt nicht mehr dazu ein, aus der Zwischenzeit zu erzählen (D3). Keine Modell-Zusammenfassung alter Verläufe (D4).
+  - Marktvergleich M2: Die vorbereitete Benachrichtigung greift einen fälligen offenen Punkt auf (`ChatFlow.notificationPick`), frühestens 6 h nach der letzten Nachricht, höchstens 1 pro Tag, danach gilt er als erledigt. Sonst wie bisher.
+  - Messen: Die Chatblase zeigt „fortgesetzt“ oder „neu eingelesen“, der Messen-Tab die Quote seit App-Start (`GenerationStats.conversationReused`).
+- **Bewusst nicht (noch):** Versprechen des Nutzers bleiben in `relationship_threads` (Beziehungslogik unverändert); die Zusammenführung mit `chat_events` folgt nach dem Gerätetest. LiteRT-LM liest den Zugkontext weiter am Systemprompt; ob er wie bei llama.cpp vor die letzte Nachricht wandert, entscheidet die Messung der Fortsetzungsquote.
+- **Folgen:** Mehr Zeilen im Zugkontext (Ziel ≤ 120 Token), dafür stabiler Systemprompt. Neue Gerätetests in `docs/CHATVERLAUF_2_GERAETETEST.md`.
+
 ## ADR-049 – Szenenarten, Vorrang und eine Gefühlszeile (WP3, Audit T03/T05)
 
 (ADR-048 gehört dem Chatverlauf/Ereignissystem, PR #43.)

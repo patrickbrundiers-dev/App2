@@ -154,6 +154,8 @@ fun CharacterDetailScreen(
                     RelationshipOverview(container, id, romance, record.name, onChanged = { r -> relationship = r; onRelationshipChanged(r) })
                 }
             }
+            // Chatverlauf 2.0 (ADR-048, D2): Termine und Vorhaben aus dem Chat, zugeklappt, mit „erledigt“ und „löschen“.
+            OpenPointsSection(container, id, record.name)
             Box(Modifier.padding(bottom = 8.dp))
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

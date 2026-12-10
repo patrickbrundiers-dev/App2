@@ -186,7 +186,7 @@ object Catalog {
         choice(
             "sprache.fragen", Category.COMMUNICATION, "Rückfragen",
             o("wenige", "wenige", "Stell nur selten eine Frage. Erzähl lieber etwas von dir."),
-            o("normal", "ab und zu", "Stell höchstens eine Frage pro Antwort."),
+            o("normal", "ab und zu", "Stell höchstens eine Frage pro Antwort, und nicht in jeder."),
             o("viele", "viele", "Du fragst gern nach, aber höchstens zwei Fragen pro Antwort."),
         ),
         choice(

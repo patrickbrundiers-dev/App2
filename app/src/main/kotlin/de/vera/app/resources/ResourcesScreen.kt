@@ -105,6 +105,12 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
                         "Summe ${lp.parts.values.sum()} von ${lp.window}" + if (lp.dropped > 0) " · ${lp.dropped} ältere Nachrichten gekürzt" else " · nichts gekürzt",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Chatverlauf 2.0 (ADR-048, A1): Fortsetzungsquote seit App-Start.
+                    val (reused, total) = container.engineReuse.collectAsState().value
+                    if (total > 0) Text(
+                        "Gespräch fortgesetzt: $reused von $total Antworten seit App-Start (sonst wurde der Verlauf neu eingelesen)",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

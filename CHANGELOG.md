@@ -7,6 +7,15 @@
 - Neue Tests: 100 Nachrichten über 10 Tage je Figur, ohne Modell. Geprüft wird: Die Beziehung fällt nicht zurück, wird nicht ohne deine Zustimmung zur Partnerschaft, Streit heilt in Schritten, der Stand übersteht einen Neustart, andere Figuren bleiben unberührt.
 - Die Regeln für Rollenspiel, Treffen und Nähe-Szenen und ihr Vorrang stehen jetzt in ADR-049.
 
+### 2026-12-10 – Chatverlauf & Ereignisse 2.0 (ADR-048)
+- VERA weiß jetzt, welcher Tag und welche Tageszeit ist und wie lange ihr nicht geschrieben habt. „Gestern“, „morgen“ oder „am Montag“ versteht sie anhand der echten Uhrzeit. Nach einer Pause begrüßt sie dich nicht jedes Mal neu.
+- Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.
+- Termine, Vorhaben und Neuigkeiten aus dem Chat („Ich hab morgen Zahnarzt“) notiert sie und fragt später einmal beiläufig nach. Abgesagt, verschoben oder erledigt erkennt sie auch. Zu sehen und zu löschen unter „Offene Punkte“ auf der Profilseite.
+- Natürlicherer Stil: Endeten die letzten Antworten mit einer Frage oder fingen gleich an, bekommt sie für die nächste Antwort einen Hinweis. Kurze Nachricht, kurze Antwort.
+- Benachrichtigung mit Bezug: Ist ein Termin aus dem Chat vorbei, fragt ihre Morgen- oder Abendnachricht danach („Wie war das Vorstellungsgespräch?“). Höchstens einmal am Tag, frühestens 6 Stunden nach deiner letzten Nachricht, nie Intimes oder Erfundenes aus Treffen.
+- Messen: Unter jeder Antwort steht, ob das Gespräch fortgesetzt oder neu eingelesen wurde.
+- Datenbank v13 (zwei neue Tabellen, alte Daten bleiben unverändert).
+
 ### 2026-12-10 – Gedächtnis 2.0, erster Schritt (WP1 G1 + G2)
 - VERA findet Erinnerungen jetzt auch bei anderen Wörtern: „Was arbeite ich?“ findet deinen Beruf, „Was esse ich am liebsten?“ dein Lieblingsessen, „Welche Musik höre ich gern?“ deine Lieblingsmusik. Ältere Erinnerungen werden beim nächsten App-Start automatisch ergänzt. Der angezeigte Text bleibt gleich.
 - „Vergiss das mit …“ löscht jetzt auch die passenden Sätze im Tagebuch der Figur. Unter deiner Nachricht steht dann „Aus dem Tagebuch entfernt: …“.
