@@ -39,6 +39,7 @@ class LlamaCppEngine : LlmEngine {
     @Volatile private var handle = 0L
     @Volatile private var currentRequest: String? = null
     @Volatile private var modelPath: String? = null
+    @Volatile private var modelLabel: String? = null
     var cpuVariant: String? = null
         private set
 
@@ -64,6 +65,7 @@ class LlamaCppEngine : LlmEngine {
         }
         handle = h
         modelPath = config.modelPath
+        modelLabel = config.modelName ?: config.modelPath
         _state.value = EngineState.Ready(config.modelPath, Backend.CPU)
         LoadResult.Success(Backend.CPU, (System.nanoTime() - t0) / 1_000_000)
     }
@@ -100,7 +102,8 @@ class LlamaCppEngine : LlmEngine {
             trySend(GenerationEvent.Error(EngineError.GenerationFailed("Das Modell hat keine bekannte Chatvorlage.")))
             finish(); close(); return@callbackFlow
         }
-        val s = request.sampling
+        // Strafen je Modell (Gemma ohne, siehe SamplingParams.forModel).
+        val s = request.sampling.forModel(modelLabel)
         val filter = ThinkingFilter()
         val reason = LlamaNative.generate(
             h, prompt, s.temperature.toFloat(), s.topP.toFloat(), s.topK, s.seed,
