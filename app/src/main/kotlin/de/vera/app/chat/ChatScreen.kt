@@ -285,6 +285,7 @@ fun ChatScreen(
             onResume = vm::resumeMeetup, onAction = vm::changeMeetup, onDelete = vm::deleteMeetup,
             onConfirmEvent = vm::confirmMeetupEvent, onDeleteEvent = vm::deleteMeetupEvent, onDismiss = vm::closeMeetups,
             onShareEvent = vm::shareMeetupEvent,
+            learned = state.intentLearned, onResetLearned = vm::resetIntentLearning,
         )
     }
 }

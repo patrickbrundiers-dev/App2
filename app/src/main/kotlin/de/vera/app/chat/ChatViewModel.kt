@@ -109,6 +109,8 @@ data class ChatUiState(
     val pausedMeetup: MeetupUi? = null,
     /** Übersicht „Gemeinsame Erlebnisse“ (offen, wenn nicht null). */
     val meetups: List<MeetupItem>? = null,
+    /** Intuitive Chatsteuerung Phase 3: gelernte Vorliebe dieser Figur (Kurztext für die Übersicht), sonst null. */
+    val intentLearned: String? = null,
     /** Vorlesen erlaubt (männliche Figuren nicht: es gibt nur Frauenstimmen, Drei Figuren E3). */
     val voiceAllowed: Boolean = true,
 )
@@ -1022,8 +1024,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     suggested = bi.pendingSuggestion(im),
                     mutedToday = mutedToday(characterId),
                     declinePause = bi.inDeclinePause(im, System.currentTimeMillis()),
+                    bias = de.vera.conversation.IntentLearning.bias(intentMemory(characterId)),
                 ),
-            )
+            ).also { d ->
+                // Phase 3: Antwort auf einen offenen Vorschlag zählen (nur Ja/Nein, kein Text).
+                if (bi.pendingSuggestion(im) != null) {
+                    val yes = d.action is de.vera.conversation.ChatIntent.Action.StartMeetup && de.vera.scenario.MeetupWish.isYes(trimmed)
+                    if (yes || de.vera.scenario.MeetupWish.isNo(trimmed)) {
+                        saveIntentMemory(characterId, de.vera.conversation.IntentLearning.onSuggestionAnswered(intentMemory(characterId), yes))
+                    }
+                }
+            }
         }.getOrNull() else null
         when (val a = intent?.action) {
             is de.vera.conversation.ChatIntent.Action.StartMeetup -> { startMeetupFromChat(characterId, conversationId, trimmed, a.type); return }
@@ -1490,7 +1501,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             load(characterId, result)
             _state.update { it.copy(notice = de.vera.scenario.ScenarioPrompt.FICTION_NOTICE) }
             // Paket 6: Die Figur eröffnet die Szene (Ankunft, Begrüßung). Ohne Modell beginnt das Treffen mit deiner Nachricht.
-            meetupScenario?.let { generateMeetupOpening(it, wish) }
+            meetupScenario?.let { m ->
+                if (wish != null) runCatching { saveIntentMemory(characterId, de.vera.conversation.IntentLearning.onAutoStart(intentMemory(characterId), m.id)) }
+                generateMeetupOpening(m, wish)
+            }
         }
     }
 
@@ -1561,6 +1575,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun leaveMeetup(action: de.vera.scenario.ScenarioAction) {
         val m = meetupScenario ?: return
         val characterId = _state.value.characterId ?: return
+        // Phase 3: direkt gestartetes Treffen gleich wieder verlassen = Korrektur (nur gezählt, nie ein Text).
+        runCatching {
+            val own = _state.value.messages.count { it.role == ChatRole.USER }
+            saveIntentMemory(characterId, de.vera.conversation.IntentLearning.onMeetupLeft(intentMemory(characterId), m.id, own))
+        }
         stop()
         if (consent.envelope != null) stopScene()
         viewModelScope.launch {
@@ -1682,11 +1701,23 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
             }.getOrDefault(emptyList())
-            _state.update { it.copy(meetups = items) }
+            val learned = runCatching { de.vera.conversation.IntentLearning.describe(intentMemory(characterId)) }.getOrNull()
+            _state.update { it.copy(meetups = items, intentLearned = learned) }
         }
     }
 
     fun closeMeetups() = _state.update { it.copy(meetups = null) }
+
+    /** Gelerntes zur Chatsteuerung dieser Figur löschen (Auftrag §10: korrigierbar und löschbar). */
+    fun resetIntentLearning() {
+        val id = _state.value.characterId ?: return
+        intentPrefs.edit().remove(id.value).apply()
+        _state.update { it.copy(intentLearned = null) }
+    }
+
+    private val intentPrefs by lazy { container.appContext.getSharedPreferences("vera_intent", android.content.Context.MODE_PRIVATE) }
+    private fun intentMemory(id: CharacterId) = de.vera.conversation.IntentLearning.Memory.decode(intentPrefs.getString(id.value, null))
+    private fun saveIntentMemory(id: CharacterId, m: de.vera.conversation.IntentLearning.Memory) = intentPrefs.edit().putString(id.value, m.encode()).apply()
 
     fun dismissPausedMeetup() = _state.update { it.copy(pausedMeetup = null) }
 
