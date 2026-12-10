@@ -143,7 +143,7 @@ Ohne diese Angaben liefert P3 die Antwort beim ersten Test nach Phase 2.
 | P8 | Großes Galeriebild: „Als Profilbild“. Anzeige „x von 30 Bildern“. Bei voller Galerie öffnet sich kein Auswahldialog, sondern gleich die Limitmeldung. Duplikate bleiben bewusst erlaubt |
 | P9 | `core/storage/.../ImageImportTest.kt`: 15 JVM-Tests (Formaterkennung, Fehlergründe, Meldungen, Größen, Limit, Charaktertrennung, Löschen, Speicherfehler ohne Reste, Aufräumen, Neustart, Diagnose ohne Pfade) |
 
-Weiteres: Knopf während des Imports gesperrt („Bild wird übernommen …“), damit kein Doppelimport entsteht (Test L). Keine Migration, keine neue Berechtigung. ADR-053.
+Weiteres: Knopf während des Imports gesperrt („Bild wird übernommen …“), damit kein Doppelimport entsteht (Test L). Keine Migration, keine neue Berechtigung. ADR-054.
 
 **Bekannte Grenzen:** Ob HEIC/AVIF gelesen wird, hängt vom Handy ab. Wenn nicht, kommt jetzt die Meldung „Format nicht unterstützt“ statt der Sammelmeldung. Die Gerätetests (A–E, G, J, L, N, O) kann nur Patrick machen.
 

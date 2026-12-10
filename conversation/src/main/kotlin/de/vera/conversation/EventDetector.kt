@@ -124,6 +124,16 @@ object EventDetector {
         """\bich meld(?:e)? mich (?:gleich|später|nachher|heute abend|morgen)\b""",
     )
 
+    /**
+     * Kontextlogik K6: Zusage der Figur mit Tag („Samstag helf ich dir gern“, „Am Wochenende bin ich dabei“). Wird ein offener
+     * Punkt wie andere Zusagen, mit Datum; eine Absage oder Verschiebung von dir aktualisiert ihn ([updates]).
+     */
+    private val CHARACTER_HELP = rx(
+        """\b(?:helf|helfe) ich dir\b""", """\bich helf(?:e)? dir\b""", """\bbin ich dabei\b""", """\bich bin (?:dann |gern(?:e)? )?dabei\b""",
+        """\bkomm(?:e)? ich (?:gern(?:e)? |dann )?(?:rüber|vorbei|zu dir)\b""", """\bich komm(?:e)? (?:dann |gern(?:e)? )?(?:rüber|vorbei|zu dir)\b""",
+        """\b(?:machen|backen|kochen) wir (?:das |den |ihn |es )?(?:zusammen|gemeinsam)\b""",
+    )
+
     /** Markierung kurzfristiger Fäden im Feld `participants` (keine Schemaänderung). */
     const val ERRAND = ChatEventStore.ERRAND
     const val ERRAND_HOURS = ChatEventStore.ERRAND_HOURS
@@ -146,6 +156,18 @@ object EventDetector {
                     ref?.let { precisionOf(it.precision) } ?: ChatEventStore.Precision.EXACT, errand = true))
             }
         }
+        sentences.firstOrNull { CHARACTER_HELP.containsMatchIn(it) }?.let { s ->
+            val ref = TimeLens.resolve(s, at, zone).firstOrNull { r ->
+                r.day != null && !r.day.isBefore(TimeLens.day(at, zone)) &&
+                    r.precision in setOf(TimeLens.Precision.DAY, TimeLens.Precision.EXACT, TimeLens.Precision.WEEKEND)
+            }
+            val terms = (eventTerms(s) + context.flatMap(::eventTerms)).distinct().take(8)
+            if (ref != null && terms.isNotEmpty()) {
+                val about = context.flatMap { c -> c.split(SPLIT).map { it.trim() } }.lastOrNull { eventTerms(it).isNotEmpty() && it.length <= 160 }
+                return listOf(Found(ChatEventStore.Type.PROMISE_CHARACTER, summaryOf(if (about != null) "$s (zu: $about)" else s), terms,
+                    ref.epochMillis(zone), precisionOf(ref.precision)))
+            }
+        }
         return sentences.filter { CHARACTER_PROMISE.containsMatchIn(it) }
             .take(1).mapNotNull { s ->
                 val ref = TimeLens.resolve(s, at, zone).firstOrNull { it.day != null }
@@ -163,7 +185,10 @@ object EventDetector {
     fun updates(text: String, open: List<ChatEventStore.Event>, at: Long, zone: ZoneId = ZoneId.systemDefault()): List<Update> {
         if (open.isEmpty() || text.trimEnd().endsWith("?")) return emptyList()
         val words = DialogueStateTracker.terms(text)
-        val best = open.filter { it.type != ChatEventStore.Type.PROMISE_CHARACTER }
+        // Zusagen der Figur mit Tag (K6) kann deine Nachricht absagen oder verschieben, aber nicht „erledigen“.
+        val datedPromise = { e: ChatEventStore.Event -> e.type == ChatEventStore.Type.PROMISE_CHARACTER && e.participants != ERRAND && e.occursAt != null &&
+            e.precision in setOf(ChatEventStore.Precision.DAY, ChatEventStore.Precision.EXACT, ChatEventStore.Precision.WEEKEND) }
+        val best = open.filter { it.type != ChatEventStore.Type.PROMISE_CHARACTER || (datedPromise(it) && (MOVED.containsMatchIn(text) || CANCELLED.containsMatchIn(text))) }
             .map { e -> e to e.terms.count { it in words } }.filter { it.second > 0 }.maxByOrNull { it.second }?.first ?: return emptyList()
         return when {
             MOVED.containsMatchIn(text) -> {
@@ -182,6 +207,7 @@ object EventDetector {
         TimeLens.Precision.DAY -> ChatEventStore.Precision.DAY
         TimeLens.Precision.WEEK -> ChatEventStore.Precision.WEEK
         TimeLens.Precision.VAGUE -> ChatEventStore.Precision.VAGUE
+        TimeLens.Precision.WEEKEND -> ChatEventStore.Precision.WEEKEND
     }
 
     const val MAX_PER_MESSAGE = 2

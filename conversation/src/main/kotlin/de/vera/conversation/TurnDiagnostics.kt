@@ -36,6 +36,8 @@ class TurnDiagnostics(private val capacity: Int = 50) {
         var totalMillis: Long? = null,
         var savedAnswerId: String? = null,
         var error: Boolean = false,
+        /** Kontextlogik K5: Die Antwort fragte nach schon Gesagtem (DAY, TIME, PLACE, OFFER) oder null. */
+        var reasked: String? = null,
     )
 
     private val entries = ArrayDeque<Entry>()
@@ -61,7 +63,7 @@ class TurnDiagnostics(private val capacity: Int = 50) {
             "turn_hash" to e.turnHash, "seed" to e.seed, "prompt_version" to e.promptVersion, "reused" to e.reused,
             "attempts" to e.attempts, "similarity" to "%.2f".format(java.util.Locale.ROOT, e.similarity).toDouble(),
             "raw_equals_shown" to e.rawEqualsShown, "finish" to e.finish, "ttft_ms" to e.ttftMillis, "total_ms" to e.totalMillis,
-            "saved_answer_id" to e.savedAnswerId, "error" to e.error,
+            "saved_answer_id" to e.savedAnswerId, "error" to e.error, "reasked" to e.reasked,
         ).joinToString(", ", "  {", "}") { (k, v) -> "\"$k\": ${json(v)}" }
     }
 
@@ -73,7 +75,7 @@ class TurnDiagnostics(private val capacity: Int = 50) {
 
     companion object {
         /** Kennung des Prompt-Aufbaus; bei Änderungen an PromptBuilder/TurnPrompt erhöhen. */
-        const val PROMPT_VERSION = "ci-1"
+        const val PROMPT_VERSION = "ci-2"
 
         /** Kurze Prüfsumme (8 Hex-Zeichen). Gleiche Eingabe, gleiche Summe; der Text ist daraus nicht lesbar. */
         fun hash(text: String?): String? = text?.let {
