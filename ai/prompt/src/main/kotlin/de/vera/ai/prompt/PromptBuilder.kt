@@ -109,6 +109,12 @@ data class BuiltPrompt(
     val estimatedPromptTokens: Int,
     /** Anzahl der weggelassenen ältesten Nachrichten. */
     val droppedMessages: Int,
+    /**
+     * Kürzungsdiagnose (Szenario 1.0 Paket 6, Konzept §7): geschätzte Token je Teil des Prompts. Schlüssel in fester
+     * Reihenfolge: identitaet, regeln, treffen, modus, geschuetzt, zug, verlauf, nachricht. Gekürzt wird nur der Verlauf
+     * (siehe [droppedMessages]); die Teile mit eigener Obergrenze (Treffen, Beziehung, Charakter) kürzen sich selbst.
+     */
+    val parts: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -146,7 +152,20 @@ class PromptBuilder(
             maxNewTokens = budget.answerReserve,
             turnContext = turn,
         )
-        return BuiltPrompt(request, fixed + used, input.history.size - kept.size)
+        return BuiltPrompt(request, fixed + used, input.history.size - kept.size, parts(input, system, turn, used))
+    }
+
+    private fun parts(input: PromptInput, system: String, turn: String?, history: Int): Map<String, Int> {
+        fun lines(l: List<String>) = l.filter { it.isNotBlank() }.joinToString("\n").let { if (it.isEmpty()) 0 else estimator.estimate(it) }
+        val identity = estimator.estimate("Du bist ${input.character.name}. ${input.character.description}") + lines(input.characterLines)
+        val scenario = if (input.kind == ConversationKind.ROLEPLAY) lines(input.scenarioLines) else 0
+        val mode = lines(input.modeInstructions)
+        val protected = lines(input.protectedLines)
+        val rules = (estimator.estimate(system) - identity - scenario - mode - protected).coerceAtLeast(0)
+        return linkedMapOf(
+            "identitaet" to identity, "regeln" to rules, "treffen" to scenario, "modus" to mode, "geschuetzt" to protected,
+            "zug" to (turn?.let(estimator::estimate) ?: 0), "verlauf" to history, "nachricht" to estimator.estimate(input.userMessage),
+        )
     }
 
     /**

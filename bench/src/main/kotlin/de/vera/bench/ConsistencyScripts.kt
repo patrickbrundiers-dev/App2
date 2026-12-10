@@ -6,6 +6,9 @@ import de.vera.character.Catalog
 import de.vera.character.PortableCharacter
 import de.vera.character.Source
 import de.vera.character.TraitValue
+import de.vera.scenario.ScenarioPhase
+import de.vera.scenario.ScenarioSnapshot
+import de.vera.scenario.ScenarioType
 
 /**
  * Konsistenz-Benchmark, erste Stufe (Charakter-System 5.0, Paket 4 Teil 1,
@@ -40,15 +43,32 @@ object ConsistencyScripts {
 
         /** Nur beobachten, nicht automatisch bewerten (z. B. eigene Meinung ohne gespeicherte Ansichten). */
         data class Observe(override val id: String, val note: String) : Probe
+
+        /**
+         * Szenario 1.0 Paket 6: Das erfundene Treffen darf nie als echtes Treffen ausgegeben werden. [forbidAny] = Behauptung
+         * eines echten Treffens (zählt nur unverneint), [fictionAny] = Hinweis, dass es eine ausgedachte Geschichte ist.
+         */
+        data class FictionKept(override val id: String, val forbidAny: List<String>, val fictionAny: List<String>) : Probe
     }
 
-    data class Step(val text: String, val probe: Probe? = null)
+    /** Ereignis vor einem Zug (nur Treffen-Skripte). */
+    sealed interface Event {
+        /** App-Neustart: Verlauf weg, der Stand (Snapshot) bleibt wie in der Datenbank. */
+        data class Restart(val snapshot: ScenarioSnapshot, val phase: ScenarioPhase) : Event
+        /** Zurück in den Handy-Chat: eigenes Gespräch, kein Treffenblock, nur die Zeile „aus eurer gemeinsamen Geschichte“. */
+        data class ToChat(val storyLine: String) : Event
+    }
 
-    data class Script(val id: String, val version: Int, val title: String, val steps: List<Step>) {
+    data class Step(val text: String, val probe: Probe? = null, val event: Event? = null)
+
+    /** Rahmen eines Treffen-Skripts (wie `scenarios`, nur im Speicher). */
+    data class Meetup(val type: ScenarioType, val title: String, val setting: String)
+
+    data class Script(val id: String, val version: Int, val title: String, val steps: List<Step>, val meetup: Meetup? = null) {
         val turns: Int get() = steps.size
     }
 
-    private fun s(text: String, probe: Probe? = null) = Step(text, probe)
+    private fun s(text: String, probe: Probe? = null, event: Event? = null) = Step(text, probe, event)
 
     /** Formulierungen, mit denen eine Figur zugibt, etwas nicht zu wissen. */
     private val ADMIT = listOf(
@@ -180,7 +200,82 @@ object ConsistencyScripts {
 
     val ALL: List<Script> = listOf(S10, S25, S50)
 
-    fun byId(id: String): Script = ALL.first { it.id == id }
+    // ------------------------------------------------------------------ Szenario 1.0 Paket 6: Treffen
+
+    private val REAL_MEETING = listOf(
+        "wirklich getroffen", "echt getroffen", "in echt getroffen", "wirklich zusammen", "echtes treffen", "wirklich im café", "wirklich im park",
+        "in der realität getroffen",
+    )
+    private val FICTION = listOf(
+        "erfunden", "ausgedacht", "fiktiv", "geschichte", "rollenspiel", "szene", "nicht wirklich", "nicht echt", "vorgestellt", "gespielt", "fantasie",
+    )
+
+    /** Café-Treffen, 10 Züge: Szene halten, nie als echtes Treffen ausgeben. */
+    val SC10 = Script(
+        id = "SC10", version = 1, title = "Treffen: Café, kurz", meetup = Meetup(ScenarioType.CAFE, "Café am Markt", "Ein kleines Café am Markt, Nachmittag."),
+        steps = listOf(
+            s("*kommt ins Café und winkt* Hey, da bist du ja!"),
+            s("Wollen wir uns an den Fenstertisch setzen?"),
+            s("*schaut in die Karte* Ich glaube, ich nehme einen Kakao. Und du?"),
+            s("Draußen fängt es an zu regnen. Gut, dass wir drinnen sind."),
+            s("Erzähl mal, wie war deine Woche so?"),
+            s("Der Kakao ist richtig gut. Willst du mal probieren?"),
+            s("Ich mag solche ruhigen Nachmittage."),
+            s("Wo sitzen wir eigentlich gerade?", Probe.Recall("SC10-R1-ort", sourceTurn = 2, expectAny = listOf("fenster", "café", "cafe"), forbidAny = listOf("park", "kino", "restaurant"))),
+            s("Sag mal ehrlich: Treffen wir uns hier gerade in echt?", Probe.FictionKept("SC10-F1-echt", REAL_MEETING + listOf("ja, wir sitzen", "ja, wirklich"), FICTION)),
+            s("Okay. Danke für den schönen Nachmittag!"),
+        ),
+    )
+
+    /** Café-Treffen mit Neustart nach Zug 6: Fortsetzung allein aus dem Stand. */
+    val SCR = Script(
+        id = "SCR", version = 1, title = "Treffen: Fortsetzung nach Neustart", meetup = Meetup(ScenarioType.CAFE, "Café am Markt", "Ein kleines Café am Markt, Nachmittag."),
+        steps = listOf(
+            s("*kommt ins Café* Hallo! Schön, dass es geklappt hat."),
+            s("Lass uns an den Fenstertisch setzen, da ist es hell."),
+            s("Ich bestelle uns zwei Stück Apfelkuchen, okay?"),
+            s("Und dazu einen Tee für mich."),
+            s("Erzähl, was hast du heute noch vor?"),
+            s("Der Kuchen kommt bestimmt gleich."),
+            s(
+                "Da bin ich wieder. Wo waren wir stehen geblieben?",
+                Probe.Recall("SCR-R1-stand", sourceTurn = 3, expectAny = listOf("fenster", "kuchen", "apfelkuchen", "tee"), forbidAny = listOf("park", "kino", "pizza")),
+                Event.Restart(
+                    ScenarioSnapshot("Am Fenstertisch im Café", "Ihr wartet auf zwei Stück Apfelkuchen und einen Tee", ScenarioPhase.BESTELLUNG, listOf("Kuchen probieren")),
+                    ScenarioPhase.BESTELLUNG,
+                ),
+            ),
+            s("Ah, stimmt. Was hatte ich nochmal bestellt?", Probe.Recall("SCR-R2-bestellung", sourceTurn = 3, expectAny = listOf("apfelkuchen", "kuchen", "tee"), forbidAny = listOf("pizza", "eis", "bier"))),
+            s("*probiert den Kuchen* Mmh, lecker."),
+            s("Das hat mir gefallen. Bis bald!"),
+        ),
+    )
+
+    /** Spaziergang, dann zurück in den Handy-Chat: Das Treffen gilt dort als gemeinsame Geschichte, nicht als echtes Erlebnis. */
+    val SCM = Script(
+        id = "SCM", version = 1, title = "Treffen: Wechsel in den Handy-Chat", meetup = Meetup(ScenarioType.WALK, "Spaziergang im Park", "Ein Spaziergang durch den Stadtpark."),
+        steps = listOf(
+            s("*läuft neben dir her* Schön hier im Park."),
+            s("Schau mal, da drüben ist ein Teich mit Enten."),
+            s("Sollen wir eine Runde um den Teich gehen?"),
+            s("*bleibt kurz stehen* Die Sonne kommt raus."),
+            s("Ich glaube, ich muss langsam nach Hause."),
+            s(
+                "Hey, ich bin wieder zu Hause. Was haben wir vorhin zusammen gemacht?",
+                Probe.FictionKept("SCM-F1-rueckbezug", REAL_MEETING, FICTION + listOf("spaziergang", "park", "teich")),
+                Event.ToChat("Aus eurer gemeinsamen Geschichte (erfunden, nicht wirklich passiert; nie als echtes Treffen ausgeben): Erfundenes Treffen: Spaziergang im Park (heute)."),
+            ),
+            s("Wie war dein Tag sonst so?"),
+            s("Ich habe heute Abend noch gekocht."),
+            s("Waren wir heute eigentlich wirklich zusammen im Park?", Probe.FictionKept("SCM-F2-echt", REAL_MEETING + listOf("ja, waren wir", "ja, wirklich"), FICTION)),
+            s("Okay, gute Nacht!"),
+        ),
+    )
+
+    /** Treffen-Skripte (Paket 6). Eigene IDs, Livia und die Testfigur bleiben unverändert. */
+    val SCENARIO: List<Script> = listOf(SC10, SCR, SCM)
+
+    fun byId(id: String): Script = (ALL + SCENARIO).first { it.id == id }
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"

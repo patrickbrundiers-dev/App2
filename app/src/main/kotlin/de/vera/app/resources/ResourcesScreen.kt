@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -28,7 +29,7 @@ import de.vera.bench.ConsistencyScripts
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ResourcesScreen(vm: ResourcesViewModel) {
+fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer) {
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current
 
@@ -88,6 +89,25 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
                 FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text("${sc.turns} Züge") })
             }
         }
+        // Szenario 1.0 Paket 6: Treffen-Skripte (Café, Neustart, Wechsel in den Chat). Gleiche Figuren, eigene IDs.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConsistencyScripts.SCENARIO.forEach { sc ->
+                val label = when (sc.id) { "SC10" -> "Treffen"; "SCR" -> "Neustart"; "SCM" -> "Wechsel"; else -> sc.id }
+                FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text(label) })
+            }
+        }
+        container.lastPromptParts.collectAsState().value?.let { lp ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Letzter Chat-Prompt (geschätzte Token je Teil)", style = MaterialTheme.typography.titleSmall)
+                    Text(lp.parts.entries.filter { it.value > 0 }.joinToString(" · ") { "${PART_LABELS[it.key] ?: it.key} ${it.value}" }, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Summe ${lp.parts.values.sum()} von ${lp.window}" + if (lp.dropped > 0) " · ${lp.dropped} ältere Nachrichten gekürzt" else " · nichts gekürzt",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Antworttexte mit exportieren")
@@ -132,3 +152,9 @@ fun ResourcesScreen(vm: ResourcesViewModel) {
         }
     }
 }
+
+/** Namen der Prompt-Teile für die Kürzungsdiagnose (Szenario 1.0 Paket 6). */
+private val PART_LABELS = mapOf(
+    "identitaet" to "Figur", "regeln" to "Regeln", "treffen" to "Treffen", "modus" to "Beziehung/Modus", "geschuetzt" to "Geschützt",
+    "zug" to "Zugkontext", "verlauf" to "Verlauf", "nachricht" to "Nachricht",
+)
