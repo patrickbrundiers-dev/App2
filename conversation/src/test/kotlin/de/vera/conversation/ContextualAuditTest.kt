@@ -72,4 +72,15 @@ class ContextualAuditTest {
         // Konjunktiv ist keine Zusage.
         assertTrue(EventDetector.fromCharacter("Samstag könnte ich dir vielleicht helfen.", now, zone, listOf(kuchen)).isEmpty())
     }
+
+    @Test fun gemeinsameAbspracheWirdNotiert() {
+        // Patricks Gerät, 2026-12-10: der Backtag fehlte bei „Offene Punkte“.
+        val f = EventDetector.fromUser("super dann haben wir Samstag ab 14 Uhr ein backtag 😂😊", now, zone).single()
+        assertEquals(ChatEventStore.Type.PLAN, f.type)
+        assertEquals(ChatEventStore.Precision.EXACT, f.precision)
+        assertEquals(ZonedDateTime.of(2026, 12, 12, 14, 0, 0, 0, zone).toInstant().toEpochMilli(), f.occursAt)
+        // Ohne Datum oder in der Vergangenheit nichts.
+        assertTrue(EventDetector.fromUser("Haben wir eigentlich noch Mehl?", now, zone).isEmpty())
+        assertTrue(EventDetector.fromUser("Gestern haben wir einen Kuchen gebacken.", now, zone).isEmpty())
+    }
 }

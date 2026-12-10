@@ -50,6 +50,8 @@ object EventDetector {
         """\bich (?:fahre|fliege|gehe|treffe|besuche)\b""",
         // Umgestellte Wortfolge („Am Samstag gehe ich klettern“, „Morgen fahren wir“), im Deutschen der Normalfall nach Zeitangaben.
         """\b(?:will|werde|muss|möchte|plane|fahre|fliege|gehe|treffe|besuche) ich\b""", """\b(?:wollen|werden|müssen|fahren|gehen|fliegen) wir\b""",
+        // Gemeinsame Absprache (Kuchen-Fall 2: „dann haben wir Samstag ab 14 Uhr einen Backtag“). Zählt nur mit Datum in der Zukunft.
+        """\b(?:haben|machen|treffen|sehen|backen|kochen) wir\b""", """\bwir (?:haben|machen|treffen|sehen|backen|kochen)\b""",
     )
     private val NEWS = rx(
         """\bich hab(?:e)? (?:endlich |gerade |heute |jetzt )?(?:den job|die stelle|eine neue stelle|einen neuen job|die prüfung bestanden|bestanden|gekündigt|eine (?:neue )?wohnung|meinen führerschein)\b""",

@@ -36,7 +36,7 @@ class TurnDiagnostics(private val capacity: Int = 50) {
         var totalMillis: Long? = null,
         var savedAnswerId: String? = null,
         var error: Boolean = false,
-        /** Kontextlogik K5: Die Antwort fragte nach schon Gesagtem (DAY, TIME, PLACE, OFFER) oder null. */
+        /** Kontextlogik K5: Die Antwort fragte nach schon Gesagtem (DAY, TIME, PLACE, OFFER), TIME_WRONG = andere Uhrzeit als ausgemacht (K7), sonst null. */
         var reasked: String? = null,
     )
 
