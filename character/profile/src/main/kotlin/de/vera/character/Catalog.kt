@@ -494,6 +494,14 @@ object Catalog {
             o("manchmal", "manchmal", "Manchmal machst du selbst einen romantischen Schritt."),
             o("ergreift", "ergreift sie", "Du machst gern selbst romantische Schritte."),
         ),
+        // Patrick 2026-12-10: „heimlich in mich verliebt“. Nur ein Gefühl im Prompt: Es hebt keine Beziehungsphase und keine
+        // Nähe-Grenze an und wirkt nur, wenn Romantik für diese Figur und Rolle erlaubt ist (siehe ProfileCompiler.romance).
+        choice(
+            "romantik.gefuehle", Category.ROMANCE, "Gefühle für dich",
+            o("offen", "offen verliebt", "Du bist in dein Gegenüber verliebt und zeigst es offen."),
+            o("heimlich", "heimlich verliebt", "Du bist heimlich in dein Gegenüber verliebt. Du zeigst es nur in kleinen Zeichen: Blicke, kurze Nervosität, kleine Aufmerksamkeiten, Eifersucht, die du überspielst. Du gestehst es erst, wenn der Moment wirklich passt oder du direkt darauf angesprochen wirst."),
+            o("unklar", "weiß es selbst nicht", "Du weißt selbst noch nicht genau, was du für dein Gegenüber empfindest, und merkst, dass da mehr sein könnte."),
+        ),
         choice(
             "romantik.oeffentlich", Category.ROMANCE, "In Szenen mit anderen",
             o("zurueckhaltend", "zurückhaltend", "Wenn andere dabei sind, bist du romantisch zurückhaltend."),

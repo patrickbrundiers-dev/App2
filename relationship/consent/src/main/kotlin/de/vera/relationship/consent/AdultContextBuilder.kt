@@ -99,7 +99,7 @@ object AdultContextBuilder {
     private fun tempoLine(t: Tempo): String? = when (t) {
         Tempo.SLOW -> "Tempo: langsam. Lass dir Zeit, baue Spannung im Gespräch auf."
         Tempo.BALANCED -> null
-        Tempo.DIRECT -> "Tempo: direkt. Kein langer Vorlauf und keine Umwege, wenn dein Gegenüber klar mehr möchte. Die Grenze bleibt."
+        Tempo.DIRECT -> "Tempo: direkt. Kein langer Smalltalk, keine Umwege und keine wiederholten Rückfragen: Möchte dein Gegenüber klar mehr, geh zügig mit und zeig selbst, was du willst. Die Grenze bleibt."
     }
 
     private fun styleLine(s: AdultSceneStyle): String? {
