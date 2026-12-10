@@ -8,6 +8,7 @@
 - Neues Feld „Geschlecht der Figur“ (Standard weiblich). Daniel ist die erste männliche Figur: Der Prompt sagt bei ihm „Begleiter“ statt „Begleiterin“. Für alle bisherigen Figuren bleibt der Prompt wortgleich.
 - Männliche Figuren lesen nicht vor, weil es nur Frauenstimmen gibt.
 - Daniel hat keine eigene erste Nachricht, nur eine Startszene, und meldet sich nicht von selbst. Romantik ist bei ihm aus, im Editor aber änderbar.
+
 ### 2026-12-10 – Szenario 1.0, Paket 5: Treffen und Nähe-Szenen sauber getrennt
 - Pausieren, Beenden oder Starten eines Treffens beendet eine laufende Nähe-Szene sofort; Fortsetzen beginnt immer ohne Nähe.
 - Stand und Rückblick eines Treffens lesen nie Nachrichten aus einer Nähe-Szene, auch nicht solche ohne Stufe.
