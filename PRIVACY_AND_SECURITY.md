@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Konzept, nicht implementiert, nichts geprüft am Gerät)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 ## 1. Ziele
 
 Alle Kernfunktionen im Flugmodus; nachweislich keine Netzwerkkommunikation im Release; persönliche Daten nur verschlüsselt und nur lokal; keine Telemetrie, Werbung, Crash-Reporter oder Cloud-Backups.
@@ -50,6 +52,17 @@ Einsehen, Korrigieren, Löschen einzelner Erinnerungen/Präferenzen; „Alles l�
 Überzeugungen, Anliegen und offene Fäden sind personenbezogen bzw. intim nah. Sie liegen in derselben verschlüsselten DB, werden nie geloggt, sind über „Was VERA denkt" einsehbar und löschbar und werden im Export getrennt von Profilen geführt.
 
 
+## 7. Erwachsenenbereich (ADR-040)
+
+- Alle 18+-Daten (Einstellungen je Figur, Vorlieben, Grenzen, Szenen, Szenenerinnerungen) liegen in derselben SQLCipher-Datenbank in eigenen Tabellen, getrennt vom allgemeinen Gedächtnis. Sie kommen nur während einer laufenden Szene in den Prompt.
+- Die Seite „Geschützt (18+)“ und Szenen mit „erotisch“ oder „explizit“ brauchen nach jedem App-Start das Entsperren per Fingerabdruck. Entsperren startet keine Szene; die Zustimmung für eine Szene wird nie gespeichert.
+- Intime Nachrichten bleiben verschlüsselt im Verlauf, kommen außerhalb ihrer Szene aber nicht mehr in den Prompt. Am Szenenende kann der Nutzer sie löschen und entscheiden, ob eine kurze Zusammenfassung ohne Details gemerkt wird.
+- Einsehen und Löschen: gemerkte Szenen, einzelne Szenen (mit Nachrichten und Lernbelegen) und „Alle 18+-Daten einer Figur löschen“ auf der Profilseite.
+- Sicherungen: Gibt es 18+-Daten, geht eine Sicherung nur mit Passwort.
+- Keine Inhalte in Logs; Testantworten aus intimen Szenen gehen nie in Berichte.
+
 ## Nachtrag 2026-12-08: entfernte Bibliotheks-Berechtigungen
 
 LiteRT-LM bringt transitiv `androidx.work` und Play Asset Delivery mit. Daraus kamen `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` und `FOREGROUND_SERVICE_DATA_SYNC` ins Manifest. Die Manifest-Prüfung in CI hat das erkannt. Alle vier werden mit `tools:node="remove"` entfernt, die automatische WorkManager-Initialisierung ebenfalls. Begründung: VERA plant keine Hintergrundjobs und lädt keine Modelle über den Play Store. Ob die App auch ohne diese Berechtigungen auf dem Gerät läuft, prüft der erste Gerätetest (Modell laden, Chat, Benchmark). Sobald Live Voice kommt (Phase 5), wird `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_MICROPHONE` bewusst wieder aufgenommen.
+
+Nachtrag 2026-12-10 (Messläufe im Hintergrund): `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` und `WAKE_LOCK` sind bewusst wieder aufgenommen. Der Dienst `MeasureService` läuft nur, solange ein vom Nutzer gestarteter Messlauf läuft, zeigt eine Benachrichtigung mit Name, Zähler und Abbrechen-Knopf (keine Gesprächs- oder Testtexte) und hält die CPU wach, damit der Lauf bei minimierter App oder dunklem Display weiterläuft. `FOREGROUND_SERVICE_DATA_SYNC` bleibt verboten, Netzwerk ebenso.

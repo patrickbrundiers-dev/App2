@@ -268,6 +268,7 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Schritt 8 (Vorschau):** `CharacterPreview` erzeugt eine Testantwort mit den aktuellen, auch ungespeicherten Einstellungen (10 Situationen aus `PreviewSituations`, Flirt nur mit Romantik, oder eigener Text). Ohne Verlauf, Gedächtnis, Tagebuch, Beziehung und Stimmung; nichts wird gespeichert. Läuft nur, wenn das Modell bereit ist, und bricht beim Verlassen ab.
 - **Rest aus dem Audit:** Steckbrief (`DETAILS`: Spitzname, Geburtstag, Sprachen, Lebenssituation, wichtige Menschen, Ziele; Priorität 7, „nur wenn es passt“), Kurzbeschreibung `identitaet.kurz` (nur Anzeige, für die Navigation), Rollenspiel „Zeitsprünge“. Nicht gebaut: Rollenspiel an/aus je Figur (gehört zur Gesprächsart im Chat, Thread Navigation 2.0), Outfit-Bilder (später), Abklingdauer der Stimmung je Figur (nach Gerätetest der Tagesstimmung).
 - **Eigenschaften-Test (Wunsch Patrick 2026-12-09 18:48):** In der Vorschau „Eigenschaft vergleichen“: Bereich und Eigenschaft wählen, dann antwortet sie auf dieselbe Nachricht mit jedem Wert („ohne“, jede Option bzw. beide Enden einer Skala, höchstens 6). Alle anderen Einstellungen bleiben, gleicher Startwert für alle Läufe. Schalter ohne Wirkung auf den Text (Gedächtnis, Melden, Kurzbeschreibung) sind nicht testbar. Logik in `TraitComparison` (getestet), passende Testnachricht je Eigenschaft.
+- **Chat-Einstieg (Opening Message System 1.0, docs/CHAT_EINSTIEG.md):** Intro, Startszene und erste Nachricht als Katalogschlüssel `einstieg.*` (keine Migration, reisen im Export mit, nicht im Prompt). Zustand je Gespräch steckt in den Nachrichten selbst (ID-Präfix `opening-`); `ChatRepository.insertOpening` fügt nur in ein leeres Gespräch ein (Transaktion, idempotent). KI-Einstieg nur lokal, Rückfall fester Text. Immer `intimacy = NORMAL`, nie im Tagebuch.
 
 ## ADR-039 – GGUF: Denk-Kanal von Gemma 4 und Präfix-Cache
 - **Gerätebefund (Patrick, 2026-12-09, großes Gemma-4-Modell als GGUF über llama.cpp):** Jede Antwort begann mit `<|channel>thought` / `<channel|>`, und bis zum ersten Wort vergingen rund 48 s, auch bei der zweiten Antwort.
@@ -287,6 +288,25 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Daten (Schema v9):** `character_adult_settings`, `character_adult_items`, `adult_scenes`, `messages.adult_scene_id`, `memory_items_intimate.scene_id`. Vor jeder Migration legt die App eine Kopie der Datenbank an (`vera-unlesbar-vor-update-v…`).
 - **Sicherung (E6):** Gibt es 18+-Daten, geht eine Sicherung nur mit Passwort.
 - **Profil:** Seite „Geschützt (18+)“ je Figur: an/aus, höchste Stufe, Initiative (nur Vorschlag, Start bleibt beim Nutzer), Ausdruck, Erzählweise, Merken, Dazulernen, Vorlieben/Grenzen, gemerkte und beendete Szenen löschen.
+
+- **Nachtrag 2026-12-09 (Patrick, Karte „Ja im Gespräch“):** Kein Szenen-Dialog mehr. Nähe startet nur durch den Tipp „Mehr Nähe ♥“ oder ein klares Ja (`ConsentPhrases.isClearYes`, streng: jede Einschränkung zählt nicht) direkt auf eine Frage der Figur (`[[vorschlag:szene]]`). Obergrenze = Profil der Figur ∩ Einstellungen ∩ Rolle ∩ Beziehung, Erwachsenenstufen nur entsperrt. Alter der eigenen Rolle einmal in den Nähe-Einstellungen. Alle Sperren (Alter, Rolle, Familie) prüft weiter `startScene`.
+- **Nachtrag 3.0 (Schema v11):** Präferenzkatalog `AdultCatalog` + `character_adult_prefs`, Stoppsignale „langsamer“, „möchte ich nicht“, Themenwechsel; Vorlieben im Prompt erst ab ihrer Stufe und immer mit „Vorlieben sind keine Zustimmung“. Merken ist für neue Profile standardmäßig aus.
+
+**Nachtrag Tempo (2026-12-09, Auftrag „Intimmodus: Dynamisches Tempo“):** Das Tempo (`Tempo` SLOW/BALANCED/DIRECT) liegt in `AdultSceneStyle.pace` und braucht kein Schema. Es ist nie eine Zustimmung und geht nicht in `effectiveCeiling` ein. Auch der Nutzer kann jetzt anheben: `ConsentPhrases.wantsMore` und `ConsentMachine.onUserWantsMore` bringen eine Stufe mehr, nie über die Grenze und nicht in derselben Runde wie „langsamer“. Das Modell kann in derselben Antwort nicht noch einmal draufsetzen. Die Start-Wendungen (`wantsToStart`) laufen über `startNearness` mit allen Prüfungen. Bei „Langsam“ zählen beide nicht. Die Ja-Chips erscheinen auch ohne `[[vorschlag:szene]]`, wenn in dieser Runde Initiative angeboten war und die Antwort mit einer Frage endet. Gestartet wird trotzdem nur mit dem Ja des Nutzers.
+
+**Nachtrag Fortsetzen (Paket 3):** Zustimmung wird weiterhin nie gespeichert. Beim Laden werden offene `adult_scenes` geschlossen. Die jüngste nicht beendete Szene des Gesprächs (höchstens 24 h alt) wird nur als `ResumableScene` (Kennung, alte Grenze, Ort) angeboten. `resumeScene()` läuft durch `startScene` mit allen Prüfungen, beginnt auf ROMANTIC, und die Grenze ist höchstens die alte. `AdultStore.reopenScene` öffnet nur ENDED-Zeilen. „Beenden“ schließt die DB-Zeile jetzt sofort, damit ein Neustart sie nicht anbietet. Eine Nutzernachricht ohne Tipp verwirft das Angebot.
+
+**Nachtrag Erwachsenenmodus 2.0 (2026-12-10, Patrick: „Alle Module“):** Konzept in `docs/ERWACHSENENMODUS_2_NAEHE_KONZEPT.md`.
+- Bei Gefühlen der Figur (`romantik.gefuehle` offen oder heimlich, oder Beziehungsart Romantik oder Paar) bekommt sie im normalen, romantischen und sinnlichen Modus `ModeInstructions.IN_LOVE_*`. Sie darf dann flirten und Nähe suchen, „nicht von dir aus“ fällt weg, und explizit wird es nur in einer Szene.
+- Ermittelt wird das über `ModeInstructions.Feelings.of`. Ohne erlaubte Romantik (global, Rolle, Figur, nur Freundschaft) ist das Ergebnis immer NONE. Dasselbe gilt nach einem harten Stopp im laufenden Gespräch (`hardStopThisSession`; anders als `stoppedEarlier` wird es beim Laden nicht gesetzt).
+- Die Beziehungsart ROMANCE bietet jetzt wie COUPLE bis ADULT_INTIMATE_TEXT an (Änderung von W2). Die Stufen IN_LOVE und DATING enden ebenfalls dort. FRIENDSHIP bleibt unverändert.
+- Neu ist die Dimension ATTRACTION. Sie wird in den vorhandenen Zeilen von `relationship_dimensions` gespeichert, ein neues Schema gibt es nicht. Sie wächst nur über das Ereignis FLIRT (`RuleDetector`, ohne Zitat in der Timeline) und nur bei erlaubter Romantik. Sie ist kein Phasenkriterium und hebt keine Grenze an.
+- Die Initiative startet bei Ausgewogen und Direkt ohne Mindestzahl an Nachrichten. Danach kommt sie bei „ausgewogen“ alle 12, bei „initiativ“ alle 4 Nachrichten. Nein und Stopp sperren sie weiterhin für das ganze Gespräch.
+- Weitere Bausteine:
+  - Schnellstart `AdultCharacterSettings.quickStart(globalMax)`
+  - verliebte Benachrichtigungen `RomanticNotifications`, mit `tame` gegen intime Wörter und zusätzlich zum `NotificationGuard`
+  - `RepeatGuard` erkennt Wortgruppen aus 4 Wörtern, die in 3 der letzten 20 Antworten vorkommen. Gezählt werden nur Antworten aus demselben Bereich (Szene oder normal).
+- Nicht verändert wurden AgeGuard, Rollen- und Familiensperre, Fingerabdruck, Profil-Grenze, Stopp, Nein und „langsamer“ sowie die Zustimmung je Szene.
 
 ## ADR-041 – Beziehungssystem 2.0: Speicher (Phase 3, Schema v8)
 - **Freigabe:** Patrick 2026-12-09 17:00 „Freigabe für alle Empfehlungen umsetzen“. Schema-Nummern sind mit den anderen Threads abgestimmt: v7 Charaktereditor, v8 Beziehung, v9 ff. Erwachsenenbereich.
@@ -320,3 +340,70 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **Eigeninitiative (§11, Test G):** `InitiativePlanner` wählt höchstens ein offenes Versprechen pro Antwort. Es kommt beim ersten Gespräch eines neuen Tages dran, wenn es mindestens einen halben Tag alt ist, oder wenn deine Nachricht das Thema selbst berührt (gemeinsame Wörter). Sonst taucht es im Kontext gar nicht auf. Damit ist die bisherige Liste mit bis zu zwei Versprechen in jeder Antwort ersetzt.
 - **Gerätetests:** Fünf neue Fälle im Messen-Tab, BM-R-B, BM-R-C, BM-R-G, BM-R-H und BM-R-I. Sie decken die Tests B, C/E, G, H und I aus §16 ab. Der Beziehungskontext kommt dabei aus demselben Code wie in der App, mit festen Zuständen. Die automatischen Prüfungen nutzen die Muster aus `AntiManipulation`. Die Fälle sind standardmäßig nicht ausgewählt, damit der gewohnte Volllauf gleich lang bleibt.
 - **Offen bis zur Messung auf dem OPPO:** Ergebnisse von B, C, G, H und I, Test N (Flugmodus, RAM, Akku, Temperatur) und der Freigabebericht. Keine dieser Messungen ist hier angenommen.
+
+## ADR-045 – Rollen- und Beziehungssystem 3.1: Rollen, Beziehungsnetz, Familiensperre
+
+- **Kontext:** Auftrag `docs/briefs/VERA_Relationship_Adult_Role_System_3_1_Auftrag.md`, Bericht `docs/ROLLENSYSTEM_3_1_PHASE_A_B.md`. Bis v9 gab es keine soziale Rolle und keine Familienprüfung.
+- **Entscheidung:** Feste Rollen im Code (`RoleCatalog`, Paket `de.vera.relationship.roles` in `:relationship:consent`), eigene Rollen und Kanten in Schema v10 (`custom_relationship_roles`, `relationship_edges`). Jede Rolle hat eine Eignungsklasse (FAMILY, MINOR_CONTEXT, UNCLEAR, POWER_REVIEW, ELIGIBLE). `RoleGate` fasst Rolle, Freitext und Familiengraph zusammen und wird bei jeder Antwort neu berechnet, nie gespeichert.
+- **Nicht verhandelbar:** Familien-, Verwandtschafts-, Stief-, Schwieger-, Adoptiv-, Pflege- und Paten-Rollen sowie Schul- und Kindheitsrollen sind nie romantisch und nie 18+. Unklare und fehlende Rollen sperren 18+. Machtgefälle braucht die Bestätigung „außerhalb des Berufs, auf Augenhöhe“. Durchsetzung in `AdultPolicy` (Schritt 2b), `NearnessPolicy`, `FamilyGuard` (Szenentext, Nachricht, Antwort) und per DB-`CHECK`; nicht im Prompt.
+- **Folgen:** Bestehende Figuren haben keine Rolle; 18+ ist für sie pausiert, bis eine Rolle gewählt ist. Romantik ohne 18+ bleibt. Wird eine Rolle ungeeignet, schaltet `RoleStore` den 18+-Bereich der Figur aus (Daten bleiben).
+
+## ADR-046 – Charakter-System 4.0: Import mit Vorschau und Aktualisieren, Sperren unverlierbar
+
+- **Kontext:** Bisher speicherte der Import sofort als neue Figur. Große Dateien wurden still abgeschnitten. Eine Aktualisierung einer bestehenden Figur gab es nicht. Feste Sperren für mitgelieferte Figuren (nur Freundschaft, kein 18+) dürfen durch keinen Weg verloren gehen.
+- **Entscheidung:**
+  - Der Import läuft in zwei Schritten: lesen mit Vorschau (`ImportPreview`), dann bestätigen.
+  - „Ersetzen“ läuft über `CharacterSettingsRepository.replaceFrom` in einer Transaktion. Vorher wird eine Version „Vor Import“ abgelegt. Bild, Verlauf, Gedächtnis, Beziehung, Rolle und 18+ bleiben.
+  - Sperren liegen als reservierte Schlüssel in `character_traits`, ohne Migration. `save` setzt sie nie zurück.
+  - Das Format hat keine Felder für Zustimmung, Rolle oder 18+. Unbekannte Felder werden ignoriert.
+- **Folgen:** Kein stilles Überschreiben und kein Teilimport. Eine Sperre entfernt nur, wer die Exportdatei von Hand bearbeitet und sie als **neue** Figur importiert. Beim Ersetzen bleibt die Sperre der bestehenden Figur.
+
+
+## ADR-047 – Gesprächssteuerung schrittweise aus dem ChatViewModel lösen (Audit 2026-12, WP1a)
+
+- **Kontext:** Das Audit (docs/audit/) fand die ganze Reihenfolge eines Chat-Zugs (Stopp vor dem Modell, Alters- und Themenprüfung, Gedächtnis, Prompt, Anzeige, Speichern) nur in `ChatViewModel.send()`. `:app` hat keine Tests, das Zusammenspiel war damit ungesichert (Befund T01, sieben Nebenwege zum Modell T02).
+- **Entscheidung:**
+  - Neues JVM-Modul `:conversation` (hängt von `:core:memory`, `:relationship:consent`, `:ai:response-parser` ab). Es enthält die Regeln eines Zugs; das ViewModel ruft sie auf und erledigt nur Oberfläche, Datenbank-Aufrufe und Nebenläufigkeit.
+  - Verschoben wird **ohne Verhaltensänderung**, Schritt für Schritt, jeder Schritt mit Tests. Texte und Reihenfolge bleiben wortgleich.
+  - Schritt 1 (erledigt): `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Zurückhalten während des Streams, endgültiger Antworttext).
+  - Schritt 2a (erledigt): `TurnContext` (alle Zeilen eines Zugs nach Block) und `TurnPrompt.assemble` (fester Platz je Block, wortgleich). Schritt 2b (teilweise): Gedächtnis des Zugs (Lernen, Abruf, Tagebuch, Stilhinweise) in `TurnMemory`, mit SQLite-Tests. Beziehung, Stimmung, Erwachsenenbereich und Treffen bleiben vorerst im ViewModel, weil sie dessen Zustand ändern; sie folgen, wenn WP3 sie ohnehin anfasst.
+  - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
+- **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.
+
+## ADR-048 – Chatverlauf & Chat-Ereignissystem 2.0: Zeitgefühl, Gesprächszustand, offene Punkte, Stilsteuerung
+
+- **Kontext:** Auftrag `docs/briefs/VERA_Chatverlauf_und_Chatereignissystem_2_0_Entwicklungsauftrag.md`, Audit `docs/CHATVERLAUF_2_PHASE_A.md`. Das Modell kannte weder Datum noch Pause, es gab keinen Gesprächszustand, Ereignisse nur für die Beziehung, und der Stil wurde nicht aus den eigenen Antworten nachgesteuert. Beziehung, Stimmung und Wiederholungshinweis änderten den Systemprompt fast bei jeder Nachricht. Patrick hat Phase B–D mit den Empfehlungen D1–D4 freigegeben (2026-12-10).
+- **Entscheidung:**
+  - Neue Bausteine in `:conversation`, alle regelbasiert, ohne zusätzlichen Modellaufruf: `TimeLens` (Zeitlage, Pausenklassen, Pausenmarkierungen im Verlauf, „gestern/morgen/am Montag/um 15 Uhr“ auflösen, Unklares bleibt `VAGUE`), `DialogueStateTracker` (Absicht, Thema, vorheriges Thema, offene Fragen, Bezugs-/Unklarheits-Hinweis), `ResumeComposer` (Wiederaufnahme unter zwei Tagen; ab zwei Tagen weiter `AbsencePolicy`), `EventDetector` (Termin, Vorhaben, Neuigkeit, Zusage der Figur; erledigt/abgesagt/verschoben), `ChatFlow` (ein Aufruf vor und nach der Antwort), `StyleController` (Frage am Ende, gleicher Anfang, Floskeln, Länge; bindet `RepeatGuard` ein).
+  - Schema v13: `conversation_state` (je Gespräch) und `chat_events` (offene Punkte mit Herkunft, Zeitbezug, Status, Verknüpfung, Bremse `last_mentioned_at`/`mention_count`). CHECK: Vermutung nie über 0,6; unklarer Zeitpunkt ohne Datum. Nur CREATE.
+  - Nur im Handy-Chat: nie im Rollenspiel, in einem Treffen oder in einer gesteigerten Szene. Punkte nur, wenn „Neues über dich merken“ an ist (D1: nur Regeln).
+  - Höchstens ein offener Punkt pro Antwort, nie zweimal binnen 24 Stunden, nicht wenn die Beziehung schon ein Versprechen aufgreift. Ein vergangener Punkt gilt nach einer Nachfrage als erledigt. Liegengebliebene Punkte werden still verworfen (2× erwähnt ohne Reaktion, 21 Tage nach dem Termin, 60 Tage ohne Datum).
+  - Prompt: Beziehung, Stimmung, Gesprächslage und Stil stehen im Zugkontext; im Systemprompt bleiben nur stabile Teile und der Modus. Zwei Stilregeln umformuliert (keine Pflicht, Gefühle zu benennen; nicht jede Antwort mit Frage). Keine Wörter der Antwort werden von der App ersetzt.
+  - „Offene Punkte“ auf der Profilseite, zugeklappt, mit „Erledigt“ und „Löschen“ (D2). `AbsencePolicy` lädt nicht mehr dazu ein, aus der Zwischenzeit zu erzählen (D3). Keine Modell-Zusammenfassung alter Verläufe (D4).
+  - Marktvergleich M2: Die vorbereitete Benachrichtigung greift einen fälligen offenen Punkt auf (`ChatFlow.notificationPick`), frühestens 6 h nach der letzten Nachricht, höchstens 1 pro Tag, danach gilt er als erledigt. Sonst wie bisher.
+  - Messen: Die Chatblase zeigt „fortgesetzt“ oder „neu eingelesen“, der Messen-Tab die Quote seit App-Start (`GenerationStats.conversationReused`).
+  - Phase E: `ChatFlow` arbeitet über die Schnittstelle `FlowStore` (Datenbank im Chat, `FlowStore.Memory` im Messen-Tab, gleiche Regeln, per Test abgeglichen). Der Konsistenz-Bench (`ConsistencyRunner`, Bericht v4) spielt Skripte mit simulierter Uhr (`Event.Pause`) und Gesprächsfluss an/aus; neue Skripte N12 (Natürlichkeit) und NP (Pause und Termin), Probe `NotAgain`.
+- **Bewusst nicht (noch):** Versprechen des Nutzers bleiben in `relationship_threads` (Beziehungslogik unverändert); die Zusammenführung mit `chat_events` folgt nach dem Gerätetest. Messung N12 auf dem Gerät (build-393, Gemma 4 E4B, GPU): Mit Zugkontext im Systemprompt setzte LiteRT-LM nur 1 von 12 Antworten fort (erstes Wort im Median 2,5 s statt 0,3 s). Seitdem steht der Zugkontext bei LiteRT-LM wie bei llama.cpp als Hintergrund vor der letzten Nachricht; der Systemprompt bleibt stabil. Ein nur aus fehlenden gemeinsamen Wörtern geschlossener Themenwechsel erzeugt keine Zeile mehr (meist kein echter Wechsel).
+- **Folgen:** Mehr Zeilen im Zugkontext (Ziel ≤ 120 Token), dafür stabiler Systemprompt. Neue Gerätetests in `docs/CHATVERLAUF_2_GERAETETEST.md`.
+
+## ADR-049 – Szenenarten, Vorrang und eine Gefühlszeile (WP3, Audit T03/T05)
+
+(ADR-048 gehört dem Chatverlauf/Ereignissystem, PR #43.)
+
+- **Kontext:** Das Audit fand drei Szenenbegriffe, deren Zusammenspiel nur im Code stand (T05), und zwei Gefühlszeilen im Prompt, die sich widersprechen konnten (T03).
+- **Szenenarten (T05), keine Code-Änderung:**
+  | Art | Speicher | Start | Nach Neustart | Darf ins Gedächtnis |
+  |---|---|---|---|---|
+  | Rollenspiel-Gespräch | `conversations.kind = ROLEPLAY`, `conversations.scene` (Text) | Nutzer wählt Gesprächsart | läuft weiter (nur Text) | nie reale Fakten (`FactExtractor` aus); Fiktion nur als `SHARED_FICTION` |
+  | Treffen (Szenario 1.0) | `scenarios`, Ereignisse in `memory_items` mit Schlüssel `scenario.*` | Nutzer startet Treffen | **pausiert** (`ScenarioStore.pauseAllActive`), Fortsetzen nur per Tipp | Ereignisse nur über ihr Szenario, nie über den allgemeinen Abruf |
+  | Nähe-Szene (Erwachsenenbereich) | `adult_scenes` + `ConsentMachine`/`SceneEnvelope` | Nutzer startet Szene (Grenze, Alter aller Beteiligten) | endet; Fortsetzen nur per Tipp und wieder ab „romantisch“ | nur mit Speicherfreigabe in `memory_items_intimate`; keine Beziehungs-Wachstumsereignisse |
+- **Vorrang (gilt in dieser Reihenfolge, nichts davon kann ein Szenentext aufheben):**
+  1. Stopp/Sicherheitswort beendet jede Nähe sofort (`TurnGate`, `ConsentMachine`).
+  2. Alters- und Familienhinweise sperren Nähe: im Szenentext, im Treffen (`ScenarioGuards.blocksNearness`), im Zug (`AgeGuard`, `FamilyGuard`), auch während des Streams (`AdultSession.streamBlocked`, T15).
+  3. Rollen-Sperren (`RoleGate`) und Figuren-Einstellungen (18+ aus, Grenze) vor der Beziehungsstufe.
+  4. Eine Nähe-Szene kann innerhalb eines Rollenspiels oder Treffens laufen; das Treffen bleibt dabei bestehen, sein Stand nimmt aber keinen intimen Inhalt auf (`ScenarioGuards.acceptable`).
+  5. Fiktion (Rollenspiel, Treffen) erscheint im Prompt nie als „wirklich gemeinsam“ (Fix R1, `RelationshipContext`).
+- **Eine Gefühlszeile (T03):** `FeelingLine.compose(Tagesstimmung, Gefühle)` erzeugt genau eine Zeile „Deine Stimmung gerade: …“. Gefühle mit Auslöser (Beziehungsereignis) gehen vor; die Tagesstimmung ist Hintergrund („Eigentlich bist du heute gut gelaunt, aber gerade überwiegt: Kränkung“). „gekränkt“ aus der Tagesstimmung und das Gefühl „Kränkung“ erscheinen nur einmal. `RelationshipEngine.onUserMessage(dayMood = …)` reicht die Tagesstimmung durch; `MoodRules.promptLines` wird im Chat nicht mehr zusätzlich verwendet. Anzeige im Chatkopf bleibt die Tagesstimmung.
+- **T04, Schritt 1 (2026-12-10):** Die Anzeige kam schon aus dem Modell (`engine.current(...).display`). Letzter Leser der alten Tabelle war der Chat (letzter Gesprächstag); er liest jetzt `engine.store.load(...).lastDay`. Die Tabelle wird weiter geschrieben (Rückweg für ältere App-Fassungen, Import alter Sicherungen vor v8).
+- **T04, Schritt 2 (später, WP7):** Tabelle entfernen, mit eigener Migration (≥ v14). Rückfallplan: Kopie vor Migration (`copyBeforeMigration`) und Import alter Sicherungen über `importLegacy` erst nach Umwandlung; erst nach einem Gerätelauf mit Schritt 1.
+- **Tests:** `FeelingLineTest`, `RelationshipDialogTest` (100 Züge je Figur, 10 Tage, Bericht `core/memory/build/reports/relationship-dialog/report.json`).

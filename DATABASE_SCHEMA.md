@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Entwurf v1, nicht implementiert)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 ## 1. Technik
 
 | Baustein | Wahl | Begründung / Status |
@@ -277,3 +279,19 @@ Rekursiv: Nachrichten des Eltern-Branches bis einschließlich `fork_message_id` 
 Room-Schemaexport ins Repo (`memory/data/schemas/`), jede Version mit `Migration`-Klasse und `MigrationTestHelper`-Test; keine destruktiven Fallbacks (`fallbackToDestructiveMigration` verboten). Vor jeder Migration automatisches lokales Backup.
 
 **Stand 2026-12-09:** Umgesetzt ist SQLCipher ohne Room (ADR-028), Migrationen in `core/memory/.../Schema.kt`, je Version getestet. v7 = Charaktereditor 2.0 (ADR-038): `character_traits(character_id, trait_key, trait_value JSON, source, enabled)`, `character_rules`, `character_versions`, Spalte `characters.preset_id`. v8 ist für das Beziehungssystem 2.0 vorgesehen, v9 ff. für den Erwachsenenbereich.
+
+**v9 = Erwachsenenbereich 2.0 (ADR-040):**
+- `character_adult_settings(character_id PK, enabled, max_mode, initiative, initiative_kinds, expression_keys, expression_text, scene_style JSON, learning_enabled, learning_auto_kinds, remember_default, updated_at)` – fehlt der Datensatz, ist der Bereich für die Figur aus.
+- `character_adult_items(item_id PK, character_id, kind LIKE|DISLIKE|UNWANTED|HARD_LIMIT|ASK_FIRST|ALLOWED, category, label, terms, status ACTIVE|PROPOSED|REJECTED|REVOKED, source MANUAL|USER_CONFIRMED|LEARNED_AUTO|SCENE_TEMP, confidence, evidence_scenes, created_at, updated_at)`. CHECK: Grenzen nur `MANUAL`/`USER_CONFIRMED`; `LEARNED_AUTO` nur `LIKE`/`DISLIKE`.
+- `adult_scenes(scene_id PK, character_id, conversation_id, status ACTIVE|PAUSED|ENDED, last_mode, ceiling, setting_text, participants, state_text, memory_consent NONE|SUMMARY, started_at, ended_at)`. CHECK: `state_text` nur bei `memory_consent = 'SUMMARY'`. Die Zustimmung selbst (Szenenrahmen) wird nie gespeichert.
+- `messages` neu aufgebaut mit Stufe `EROTIC_ADULT` und Spalte `adult_scene_id` (Index `idx_msg_scene`); `memory_items_intimate.scene_id` (Index `idx_mii_scene`).
+- Löschen einer Szene entfernt Nachrichten, Szenenerinnerungen (Suchindex über Trigger) und Lernbelege und schreibt einen Eintrag in `deletion_log`.
+- Vor jeder Migration legt die App eine Kopie der Datenbankdatei an (`vera-unlesbar-vor-update-v<alt>.db`, nur die neueste bleibt).
+
+**v10 (2026-12-09, ADR-045):** Rollensystem 3.1. `custom_relationship_roles` (eigene Rollen mit Eignungsklasse, `CHECK is_family = 0 OR adult_class = 'FAMILY'`), `relationship_edges` (Beziehungsnetz je Storyline `branch_id`, Knoten `user` oder Figuren-ID, gerichtet, `UNIQUE(branch_id, from_node, to_node)`), `relationship_events.edge_id` und `.other_character_id`. Kanten werden beim Löschen einer Figur in `ChatRepository.deleteCharacter` mitgelöscht.
+
+**v11 (2026-12-09, ADR-040 Nachtrag):** Erwachsenenbereich 3.0. `character_adult_prefs(character_id, pref_key, rating LIKE|MAYBE|DISLIKE|HARD_LIMIT, weight 1–3, note ≤200, source MANUAL|USER_CONFIRMED, updated_at, UNIQUE(character_id, pref_key))` für die Bewertung der festen Katalogeinträge (`AdultCatalog`). Neutral = kein Datensatz. CHECK: `HARD_LIMIT` nur `MANUAL`. `character_adult_settings` bekommt `aftercare_enabled`, `ask_when_unsure`, `version` (zählt bei jedem Speichern hoch); `remember_default` steht für neue Figuren auf `NEVER`. `character_adult_items.pref_key` (frei, für spätere Zuordnung). Nachklang, Zustimmung und Probelauf werden nie gespeichert.
+
+**v12 (2026-12-09, Szenario 1.0):** `scenarios(scenario_id, character_id → characters CASCADE, conversation_id UNIQUE → conversations CASCADE, scenario_type, status ACTIVE|PAUSED|ENDED|ARCHIVED, title ≤80, setting ≤300, tone ≤80, phase, location ≤120, situation ≤300, open_points JSON ≤5, summary ≤600, summary_version, summary_until_message, last_message_id, created_at, updated_at, started_at, ended_at)`; Teilindex: höchstens ein ACTIVE je Figur. Keine Nähe-Stufe, keine Zustimmung, keine Rolle. Ereignisse: `memory_items` (STORY_EVENT, SHARED_FICTION, ROLEPLAY, Schlüssel `szenario.<id>.…`) + `memory_relations` PART_OF_SCENE → Szenario; vom allgemeinen Abruf ausgeschlossen. Hauptgespräch und Chatübersicht ignorieren Treffen-Gespräche.
+
+**v13 (2026-12-10, Chatverlauf 2.0, ADR-048):** `conversation_state(conversation_id PK → conversations CASCADE, topic_terms, topic_label ≤120, previous_terms, previous_label ≤120, open_user_question ≤120, open_character_question ≤120, last_intent, last_user_at, last_character_at, session_started_at, updated_at)`; `chat_events(event_id PK, character_id → characters CASCADE, conversation_id, branch_id, event_type APPOINTMENT|PLAN|NEWS|PROMISE_CHARACTER|OPEN_QUESTION|RECURRING_TOPIC, summary 1..200, terms, occurs_at, occurs_precision EXACT|DAY|WEEK|VAGUE|NONE, recorded_at, participants ≤120, source_message_id, origin USER_STATED|CHARACTER_STATED|FICTION|INFERRED, confidence 0..1, status OPEN|DONE|SUPERSEDED|DISCARDED, linked_event_id, last_mentioned_at, mention_count, updated_at)`; CHECK: INFERRED ≤ 0,6; occurs_at genau dann NULL, wenn VAGUE/NONE. Index `(character_id, status, occurs_at)`. Nur CREATE; „Verlauf leeren“ löscht den Zustand, offene Punkte bleiben (wie Gedächtnis).

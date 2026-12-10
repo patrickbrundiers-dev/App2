@@ -14,6 +14,14 @@ data class CharacterSettings(
     /** Werte je Eigenschaftsschlüssel aus [Catalog]. Unbekannte Schlüssel werden beim Laden verworfen. */
     val values: Map<String, TraitValue> = emptyMap(),
     val rules: List<BehaviorRule> = emptyList(),
+    /**
+     * Fest „nur Freundschaft“: Romantik und 18+ sind für diese Figur dauerhaft aus. Wird nur von mitgelieferten Figuren
+     * gesetzt, ist im Editor nicht abschaltbar und bleibt beim Speichern, Wiederherstellen, Duplizieren und Export erhalten
+     * (siehe CharacterSettingsRepository.save).
+     */
+    val friendshipOnly: Boolean = false,
+    /** Fest ohne Erwachsenenbereich (Romantik bleibt über das Beziehungssystem möglich). Gleiche Regeln wie [friendshipOnly]. */
+    val adultLocked: Boolean = false,
 ) {
     fun value(key: String): TraitValue? = values[key]?.takeIf { it.enabled && it.values.isNotEmpty() }
     fun single(key: String): String? = value(key)?.values?.firstOrNull()

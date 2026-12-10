@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":ai:prompt"))
     implementation(project(":ai:response-parser"))
     implementation(project(":bench"))
+    implementation(project(":conversation"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)

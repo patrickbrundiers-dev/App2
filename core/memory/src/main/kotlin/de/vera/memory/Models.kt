@@ -122,3 +122,17 @@ data class ConversationRecord(
     val windowStart: Int,
     val updatedAt: Long,
 )
+
+/** Eine Zeile der Chatübersicht (Navigation 2.0). Zeiten sind echte Nachrichtenzeiten, nichts geschätzt. */
+data class ChatSummary(
+    val characterId: CharacterId,
+    val conversationId: String,
+    val messageCount: Int,
+    val lastText: String?,
+    val lastFromUser: Boolean,
+    /** Letzte Nachricht entstand in einer Nähe-Stufe über „normal“. */
+    val lastIntimate: Boolean,
+    val lastAt: Long?,
+    /** Erste Nachricht über alle Gespräche der Figur. */
+    val firstAt: Long?,
+)

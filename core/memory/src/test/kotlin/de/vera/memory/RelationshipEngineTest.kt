@@ -30,6 +30,20 @@ class RelationshipEngineTest {
         return onUserMessage(id, "c1", "m${++msg}", text, romance, intimateScene = intimate, today = day)
     }
 
+    @Test fun flirtRaisesAttractionOnlyWithRomanceAndSurvivesReload() {
+        // Erwachsenenmodus 2.0 M5: „Anziehung“ steht in den vorhandenen Dimensionszeilen, ohne Schemaänderung.
+        val (db, e) = setup()
+        assertEquals(0, e.say("Du bist echt süß", romance = false).model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        assertEquals(5, e.say("Du bist echt süß").model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        assertEquals(5, e.store.load(id).dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        val start = e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = true)
+        assertEquals(50, start.model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        assertEquals(65, e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = true, feelings = "offen").model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        // Ohne erlaubte Romantik zählt das Gefühl nicht (Freundschaft, 0).
+        assertEquals(0, e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = false, feelings = "offen").model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        db.close()
+    }
+
     @Test fun conflictFromChatTextHealsInSteps() {
         val (db, e) = setup()
         assertEquals(ConflictStatus.OPEN, e.say("Halt die Fresse").model.conflicts.single().status)

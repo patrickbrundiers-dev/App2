@@ -48,7 +48,12 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         val mem = db.longValue("SELECT count(*) FROM memory_items WHERE character_id = ?", id.value) +
             db.longValue("SELECT count(*) FROM memory_items_intimate WHERE character_id = ?", id.value)
         db.execute("DELETE FROM memory_relations WHERE from_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?) OR to_id IN (SELECT memory_id FROM memory_items WHERE character_id = ?)", id.value, id.value)
+        // Beziehungsnetz (v10): Kanten haben keinen Fremdschlüssel, weil ein Knoten auch die Nutzerfigur sein kann.
+        db.execute("DELETE FROM relationship_events WHERE edge_id IN (SELECT edge_id FROM relationship_edges WHERE from_node = ? OR to_node = ?)", id.value, id.value)
+        db.execute("DELETE FROM relationship_edges WHERE from_node = ? OR to_node = ?", id.value, id.value)
         db.execute("DELETE FROM characters WHERE character_id = ?", id.value)
+        // Drei Figuren: Was andere Figuren aus Szenen dieser Figur wissen, verschwindet mit ihr (Kopien „wissen.<quelle>“).
+        KnowledgeStore(db, clock).deleteOrphans()
         val now = clock()
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('character', 1, ?)", now)
         if (msgs > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', ?, ?)", msgs, now)
@@ -58,10 +63,20 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     /** Aktuelles Gespräch des Charakters (das zuletzt benutzte), sonst ein neues. */
     fun currentConversation(characterId: CharacterId, defaultKind: String = "COMPANION"): ConversationRecord =
         db.query(
-            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE character_id = ? ORDER BY updated_at DESC LIMIT 1",
+            // Szenario 1.0: Gespräche von Treffen sind nie das Hauptgespräch (sie werden nur bewusst über das Szenario geöffnet).
+            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE character_id = ? " +
+                "AND conversation_id NOT IN (SELECT conversation_id FROM scenarios) ORDER BY updated_at DESC LIMIT 1",
             characterId.value,
         ) { ConversationRecord(it.string(0)!!, CharacterId(it.string(1)!!), it.string(2)!!, it.string(3)!!, it.long(4)!!.toInt(), it.long(5)!!) }
             .firstOrNull() ?: newConversation(characterId, defaultKind)
+
+    /** Ein bestimmtes Gespräch (Szenario 1.0 Paket 4: das Gespräch eines Treffens). */
+    fun conversation(conversationId: String): ConversationRecord? =
+        db.query(
+            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE conversation_id = ?",
+            conversationId,
+        ) { ConversationRecord(it.string(0)!!, CharacterId(it.string(1)!!), it.string(2)!!, it.string(3)!!, it.long(4)!!.toInt(), it.long(5)!!) }
+            .firstOrNull()
 
     fun newConversation(characterId: CharacterId, kind: String, scene: String = ""): ConversationRecord {
         val id = UUID.randomUUID().toString()
@@ -103,6 +118,38 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         return messageId
     }
 
+    /**
+     * Chat-Einstieg (Opening Message System 1.0): fügt Startszene und/oder erste Nachricht ein, aber nur, wenn das
+     * Gespräch noch leer ist. In einer Transaktion, daher auch bei Neustart, Doppeltippen oder zwei Aufrufen nie doppelt.
+     * [parts]: (Nachrichten-ID, Text) in Anzeigereihenfolge, IDs beginnen mit „opening-“. Rückgabe: eingefügt ja/nein.
+     */
+    fun insertOpening(conversationId: String, parts: List<Pair<String, String>>): Boolean {
+        if (parts.isEmpty()) return false
+        var inserted = false
+        db.transaction {
+            if (db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", conversationId) == 0L) {
+                parts.forEach { (id, text) -> appendMessage(conversationId, "ASSISTANT", text, id) }
+                inserted = true
+            }
+        }
+        return inserted
+    }
+
+    /**
+     * Die vom Modell formulierte erste Nachricht nachreichen (nach der Startszene). Nur wenn noch keine erste Nachricht
+     * und noch nichts vom Nutzer im Gespräch steht; sonst wäre sie zu spät und störte den Verlauf.
+     */
+    fun appendOpeningMessage(conversationId: String, messageId: String, text: String): Boolean {
+        var inserted = false
+        db.transaction {
+            val blocked = db.longValue(
+                "SELECT count(*) FROM messages WHERE conversation_id = ? AND (role = 'USER' OR message_id LIKE 'opening-msg-%')", conversationId,
+            ) > 0
+            if (!blocked) { appendMessage(conversationId, "ASSISTANT", text, messageId); inserted = true }
+        }
+        return inserted
+    }
+
     /** Ersetzt den Text (z. B. nach Kürzung einer Schleife). */
     fun updateMessageText(messageId: String, text: String) = db.execute("UPDATE messages SET text = ? WHERE message_id = ?", text, messageId)
 
@@ -116,8 +163,44 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         val n = db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", conversationId)
         db.execute("DELETE FROM messages WHERE conversation_id = ?", conversationId)
         db.execute("UPDATE conversations SET window_start = 0, updated_at = ? WHERE conversation_id = ?", clock(), conversationId)
+        // v13: Gesprächszustand gehört zum Verlauf (offene Punkte bleiben wie das Gedächtnis).
+        db.execute("DELETE FROM conversation_state WHERE conversation_id = ?", conversationId)
         if (n > 0) db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', ?, ?)", n, clock())
     }
+
+    /**
+     * Navigation 2.0 (docs/NAVIGATION_2_PHASE_A_B.md §8): je Figur das aktuelle Gespräch mit letzter Nachricht und
+     * Nachrichtenzahl, in einer Abfrage. Figuren ohne Gespräch fehlen; leere Gespräche kommen mit [ChatSummary.messageCount] 0.
+     * Der automatische Einstieg (Nachrichten-ID mit Präfix „opening-“) zählt nicht: Ein Gespräch nur aus dem Einstieg gilt als neu.
+     */
+    fun chatSummaries(): List<ChatSummary> =
+        db.query(
+            """SELECT c.character_id, c.conversation_id,
+                 (SELECT count(*) FROM messages x WHERE x.conversation_id = c.conversation_id AND x.message_id NOT LIKE 'opening-%'),
+                 m.text, m.role, m.intimacy, m.created_at,
+                 (SELECT min(y.created_at) FROM messages y JOIN conversations z ON z.conversation_id = y.conversation_id
+                    WHERE z.character_id = c.character_id AND y.message_id NOT LIKE 'opening-%')
+               FROM conversations c
+               LEFT JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_id = c.conversation_id AND message_id NOT LIKE 'opening-%')
+               WHERE c.conversation_id = (SELECT c2.conversation_id FROM conversations c2 WHERE c2.character_id = c.character_id
+                   AND c2.conversation_id NOT IN (SELECT conversation_id FROM scenarios) ORDER BY c2.updated_at DESC LIMIT 1)
+               ORDER BY coalesce(m.created_at, 0) DESC""",
+        ) {
+            ChatSummary(
+                characterId = CharacterId(it.string(0)!!),
+                conversationId = it.string(1)!!,
+                messageCount = it.long(2)!!.toInt(),
+                lastText = it.string(3),
+                lastFromUser = it.string(4) == "USER",
+                lastIntimate = it.string(5).let { m -> m != null && m != "NORMAL" },
+                lastAt = it.long(6),
+                firstAt = it.long(7),
+            )
+        }
+
+    /** Anlegezeit je Figur (für „Neu hinzugefügt“). */
+    fun characterCreatedAt(): Map<CharacterId, Long> =
+        db.query("SELECT character_id, created_at FROM characters") { CharacterId(it.string(0)!!) to it.long(1)!! }.toMap()
 
     fun deletionLog(): List<Triple<String, Long, Long>> =
         db.query("SELECT object_type, object_count, at FROM deletion_log ORDER BY id") { Triple(it.string(0)!!, it.long(1)!!, it.long(2)!!) }

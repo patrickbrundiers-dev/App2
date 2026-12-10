@@ -41,6 +41,8 @@ object ProfileCodec {
     const val FORMAT = "vera-figur"
     const val VERSION = 1
     private const val MAX_FIELD = 300
+    /** Größte Importdatei (Zeichen); größere werden abgewiesen statt abgeschnitten. */
+    const val MAX_FILE_CHARS = 256 * 1024
     private const val MAX_DESCRIPTION = 2000
     private val json = Json { prettyPrint = true }
 
@@ -69,6 +71,8 @@ object ProfileCodec {
     private fun settingsJson(s: CharacterSettings): JsonObject = buildJsonObject {
         put("schema", CharacterSettings.SCHEMA_VERSION)
         s.presetId?.let { put("preset", it) }
+        if (s.friendshipOnly) put("friendshipOnly", true)
+        if (s.adultLocked) put("adultLocked", true)
         put("values", buildJsonArray {
             s.values.values.sortedBy { it.key }.forEach { v ->
                 add(buildJsonObject {
@@ -95,11 +99,20 @@ object ProfileCodec {
      * Texte gekürzt. Ein Alter unter 18 wird abgelehnt (Master §19.2), nie still geändert.
      */
     fun decode(text: String): ImportResult {
-        val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrElse { return ImportResult.Failed("Die Datei ist keine VERA-Figur.") }
-        if (root.str("format") != FORMAT) return ImportResult.Failed("Die Datei ist keine VERA-Figur.")
-        val version = (root["version"] as? JsonPrimitive)?.intOrNull ?: return ImportResult.Failed("Die Datei hat keine Versionsangabe.")
+        if (text.isBlank()) return ImportResult.Failed("Die Datei ist leer.")
+        if (text.length > MAX_FILE_CHARS) return ImportResult.Failed("Die Datei ist zu groß für eine Figur (höchstens 256 KB).")
+        val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrElse {
+            return ImportResult.Failed(
+                if (text.contains(FORMAT)) "Die Datei ist beschädigt oder unvollständig. Bitte neu exportieren." else "Dateiformat nicht unterstützt: Das ist keine VERA-Figur.",
+            )
+        }
+        if (root.str("format") != FORMAT) return ImportResult.Failed("Dateiformat nicht unterstützt: Das ist keine VERA-Figur.")
+        val version = (root["version"] as? JsonPrimitive)?.intOrNull ?: return ImportResult.Failed("Die Datei hat keine gültige Versionsangabe.")
         if (version > VERSION) return ImportResult.Failed("Die Datei stammt aus einer neueren VERA-Version. Bitte die App aktualisieren.")
+        if (version < 1) return ImportResult.Failed("Die Datei hat keine gültige Versionsangabe.")
         val notes = mutableListOf<String>()
+        val nameEl = root["name"]
+        if (nameEl != null && (nameEl as? JsonPrimitive)?.isString != true) return ImportResult.Failed("Der Name ist kein Text.")
         val name = root.str("name")?.trim()?.take(60).orEmpty()
         if (name.isBlank()) return ImportResult.Failed("Die Figur hat keinen Namen.")
         val ageEl = root["age"]
@@ -107,11 +120,20 @@ object ProfileCodec {
             ?: return ImportResult.Failed("Das Alter ist keine Zahl.")
         if (age != null && age < 18) return ImportResult.Failed("Figuren müssen erwachsen sein (mindestens 18).")
         fun field(key: String, max: Int = MAX_FIELD): String {
+            val el = root[key]
+            if (el != null && el !is JsonNull && (el as? JsonPrimitive)?.isString != true) { notes += "„$key“ ist kein Text und wurde ignoriert."; return "" }
             val v = root.str(key)?.trim().orEmpty()
             if (v.length > max) notes += "„$key“ wurde gekürzt."
             return v.take(max)
         }
-        val settings = (root["settings"] as? JsonObject)?.let { readSettings(it, notes) } ?: CharacterSettings()
+        val settingsEl = root["settings"]
+        if (settingsEl != null && settingsEl !is JsonNull && settingsEl !is JsonObject) notes += "Einstellungen waren unlesbar und wurden ignoriert."
+        val settingsObj = settingsEl as? JsonObject
+        val schema = settingsObj?.get("schema")?.let { (it as? JsonPrimitive)?.intOrNull }
+        if (schema != null && schema > CharacterSettings.SCHEMA_VERSION) {
+            return ImportResult.Failed("Die Einstellungen stammen aus einer neueren VERA-Version. Bitte die App aktualisieren.")
+        }
+        val settings = settingsObj?.let { readSettings(it, notes) } ?: CharacterSettings()
         return ImportResult.Ok(
             PortableCharacter(
                 name = name, age = age, description = field("description", MAX_DESCRIPTION),
@@ -125,11 +147,14 @@ object ProfileCodec {
 
     private fun readSettings(o: JsonObject, notes: MutableList<String>): CharacterSettings {
         val values = mutableMapOf<String, TraitValue>()
+        if (o["values"] != null && o["values"] !is JsonArray) notes += "Eigenschaften waren unlesbar und wurden ignoriert."
+        if (o["rules"] != null && o["rules"] !is JsonArray) notes += "Regeln waren unlesbar und wurden ignoriert."
         (o["values"] as? JsonArray).orEmpty().forEach { el ->
-            val v = el as? JsonObject ?: return@forEach
-            val key = v.str("key") ?: return@forEach
+            val v = el as? JsonObject ?: run { notes += "Ein unlesbarer Eintrag wurde übersprungen."; return@forEach }
+            val key = v.str("key") ?: run { notes += "Ein Eintrag ohne Schlüssel wurde übersprungen."; return@forEach }
             val def = Catalog.find(key)
-            if (def == null) { notes += "Unbekannte Einstellung „$key“ verworfen."; return@forEach }
+            if (def == null) { notes += "Einstellung „${key.take(40)}“ unbekannt – wird ignoriert."; return@forEach }
+            if (key in values) notes += "„${def.label}“ stand doppelt in der Datei; der letzte Wert gilt."
             val raw = (v["values"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             val clean = def.sanitize(raw)
             if (clean == null) { notes += "Ungültiger Wert für „${def.label}“ verworfen."; return@forEach }
@@ -153,7 +178,7 @@ object ProfileCodec {
         }
         if (rules.size > BehaviorRule.MAX_RULES) notes += "Nur die ersten ${BehaviorRule.MAX_RULES} Regeln übernommen."
         val preset = o.str("preset")?.takeIf { Presets.find(it) != null }
-        return CharacterSettings(preset, values, rules.take(BehaviorRule.MAX_RULES))
+        return CharacterSettings(preset, values, rules.take(BehaviorRule.MAX_RULES), friendshipOnly = o.bool("friendshipOnly") == true, adultLocked = o.bool("adultLocked") == true)
     }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

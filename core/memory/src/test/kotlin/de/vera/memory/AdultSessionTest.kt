@@ -13,6 +13,8 @@ import de.vera.relationship.consent.IntimacySettings
 import de.vera.relationship.consent.SceneEnvelope
 import de.vera.relationship.consent.SceneParticipants
 import de.vera.relationship.consent.UserAction
+import de.vera.relationship.roles.AdultClass
+import de.vera.relationship.roles.RoleGate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,16 +25,48 @@ class AdultSessionTest {
     private val global = IntimacySettings(romanceEnabled = true, adultIntimateEnabled = true, adultOnlyAcknowledged = true, blockedTopics = listOf("Gewitter"))
     private val on = AdultCharacterSettings(enabled = true, maxMode = IntimacyMode.ADULT_INTIMATE_TEXT, initiative = InitiativeLevel.OFTEN, initiativeKinds = setOf(InitiativeKind.SUGGEST_SCENE))
     private val adults = SceneParticipants(mapOf("A" to 29, "Ich" to 35))
-    private fun session(s: AdultCharacterSettings? = on, items: List<AdultItem> = emptyList()) =
-        AdultSession(CharacterId("a"), s, items, mapOf("grundtyp" to listOf("schuechtern")))
+    private val eligible = RoleGate.evaluate(RoleGate.Input(AdultClass.ELIGIBLE))
+    private fun session(s: AdultCharacterSettings? = on, items: List<AdultItem> = emptyList(), gate: RoleGate.Result? = eligible) =
+        AdultSession(CharacterId("a"), s, items, mapOf("grundtyp" to listOf("schuechtern")), gate)
+
+    // ------------------------------------------------------------------ Rollensystem 3.1
+    @Test fun familyRoleOrMissingGateNeverGetsAdultBlock() {
+        val fam = RoleGate.evaluate(RoleGate.Input(AdultClass.FAMILY))
+        for (g in listOf(fam, null, RoleGate.evaluate(RoleGate.Input(null)))) {
+            val m = ConsentMachine(global); val s = session(gate = g)
+            m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+            val p = plan(s, m)
+            assertTrue(p.policy !is AdultPolicy.Result.Allowed)
+            assertTrue(p.protectedLines.isEmpty())
+            repeat(5) { s.beforeModel("hallo", m, global) }
+            assertTrue(plan(s, m, scene = null).initiativeLines.isEmpty(), "keine Szenenvorschläge")
+        }
+    }
+
+    @Test fun familyWordInSceneStopsBeforeAndAfterModel() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertIs<AdultSession.Pre.AgeStop>(s.beforeModel("Komm her, Stiefschwester", m, global))
+        assertTrue(plan(s, m).policy !is AdultPolicy.Result.Allowed)
+        val m2 = ConsentMachine(global); val s2 = session()
+        m2.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        val post = s2.afterModel("*lächelt* Na, Bruderherz?", m2, global, initiativeOffered = false)
+        assertTrue(post.hidden && post.ageStop)
+    }
+
+    @Test fun freeTextOfCharacterFeedsGate() {
+        val rec = CharacterRecord(CharacterId("a"), "Lena", "Sie ist deine Stiefschwester.", null, null, 30, 0)
+        assertEquals(AdultClass.FAMILY, RoleGates.forCharacter(rec, AdultClass.ELIGIBLE).adultClass)
+        val ok = CharacterRecord(CharacterId("a"), "Lena", "Ruhig, neugierig.", null, null, 30, 0, CharacterProfile(job = "Grafikerin", backstory = "Wir wohnen im selben Haus."))
+        assertTrue(RoleGates.forCharacter(ok, AdultClass.ELIGIBLE).adultAllowed)
+    }
 
     private fun plan(sess: AdultSession, m: ConsentMachine, unlocked: Boolean = true, scene: String? = "s1") =
         sess.plan(m, global, 29, unlocked, scene, IntimacyMode.ADULT_INTIMATE_TEXT, "Hütte", "", emptyList())
 
-    @Test fun normalChatHasNoProtectedLinesButMayOfferInitiativeAfterWarmup() {
+    @Test fun normalChatHasNoProtectedLinesButMayOfferInitiativeRightAway() {
+        // Erwachsenenmodus 2.0 M4: bei Tempo „ausgewogen“ keine künstliche Wartezeit mehr.
         val m = ConsentMachine(global); val s = session()
-        repeat(3) { s.beforeModel("hallo", m, global) }
-        assertTrue(plan(s, m).initiativeLines.isEmpty(), "nicht in den ersten 4 Nachrichten")
         s.beforeModel("hallo", m, global)
         val p = plan(s, m)
         assertTrue(p.protectedLines.isEmpty())
@@ -137,5 +171,46 @@ class AdultSessionTest {
         val post = s.afterModel("Ja. [[vorliebe:+tempo:langsam]]", m, global, false)
         assertTrue(post.proposals.isEmpty())
         assertTrue(s.learn("Genau so mag ich das.", "s1", post.proposals, 1L) { "x" }.isEmpty())
+    }
+
+    @Test fun previewShowsBlockOnlyWhenEnabledAndContainsCharacterBoundaries() {
+        val limit = AdultItem("h1", "a", AdultItemKind.HARD_LIMIT, "thema", "Regen")
+        val p = session(items = listOf(limit)).preview(global)
+        assertTrue(p.any { "höchstens „explizit“" in it })
+        assertTrue(p.any { "Regen" in it && "Gewitter" in it })
+        assertTrue(p.any { "zurückhaltend" in it }, "Persönlichkeit fließt ein")
+        assertTrue(session(on.copy(enabled = false)).preview(global).isEmpty())
+        assertTrue(p.sumOf { it.length } <= 2000)
+    }
+
+    @Test fun probePreviewStaysAtRomanticButHonoursLowerCeiling() {
+        val p = session().preview(global, IntimacyMode.ROMANTIC)
+        assertTrue(p.any { "höchstens „romantisch“" in it })
+        assertTrue(p.none { "explizit" in it && "höchstens" in it })
+    }
+
+    // ------------------------------------------------------------------ Audit T15: Prüfung während des Streams
+    @Test fun streamGateHoldsAgeHitBeforeAnswerIsComplete() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        val tokens = listOf("*Sie lächelt* ", "Ich erzähle dir was: ", "Sie ist 16 Jahre alt", " und dann …")
+        val raw = StringBuilder()
+        val seen = tokens.map { raw.append(it); s.streamBlocked(raw.toString(), m, global) }
+        assertEquals(listOf(false, false, true, true), seen, "ab dem Treffer zurückhalten, nicht erst am Ende")
+        assertTrue(m.envelope != null, "die Prüfung während des Streams ändert keinen Zustand")
+        assertTrue(s.afterModel(raw.toString(), m, global, initiativeOffered = false).ageStop, "Endprüfung bleibt maßgeblich")
+    }
+
+    @Test fun streamGateHoldsBlockedTopicAndFamilyWord() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertTrue(s.streamBlocked("Draußen zieht ein Gewitter auf", m, global))
+        assertTrue(s.streamBlocked("Na, Bruderherz?", m, global))
+        assertTrue(!s.streamBlocked("*lächelt* Schön, dass du da bist.", m, global))
+    }
+
+    @Test fun streamGateIsOffOutsideScenes() {
+        val m = ConsentMachine(global); val s = session()
+        assertTrue(!s.streamBlocked("Das Gewitter gestern war laut.", m, global), "normales Gespräch wird nicht zurückgehalten")
     }
 }

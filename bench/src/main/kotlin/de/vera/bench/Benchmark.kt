@@ -6,6 +6,8 @@ import de.vera.ai.engine.LlmEngine
 import de.vera.ai.engine.SamplingParams
 import de.vera.ai.parser.RoleplaySegmenter
 import de.vera.ai.prompt.CharacterBrief
+import de.vera.ai.prompt.CharacterStyle
+import de.vera.ai.prompt.UserGender
 import de.vera.ai.prompt.PromptBuilder
 import de.vera.ai.prompt.PromptInput
 import de.vera.ai.prompt.TokenEstimator
@@ -45,6 +47,10 @@ data class TurnResult(
     val after: Map<String, JsonElement>,
     /** Engine vor dieser Antwort neu erstellt (Qwen3.5: frischer Zustand); verlängert die Zeit bis zum ersten Token. */
     val engineRecreated: Boolean = false,
+    /** Geschätzte Token je Prompt-Teil (Szenario 1.0 Paket 6, `BuiltPrompt.parts`). */
+    val promptParts: Map<String, Int> = emptyMap(),
+    /** Chatverlauf 2.0 (Phase E): Laufzeit hat das Gespräch fortgesetzt statt den Verlauf neu einzulesen. */
+    val conversationReused: Boolean = false,
 ) {
     /** Geschätzte Token pro Sekunde in der Ausgabephase (ohne Zeit bis zum ersten Token). */
     val estimatedDecodeTokensPerSecond: Double?
@@ -68,6 +74,7 @@ data class TurnResult(
         put("dropped_messages", droppedMessages)
         put("finish_reason", finishReason)
         put("engine_recreated", engineRecreated)
+        put("conversation_reused", conversationReused)
         put("error", error)
         put("resources_before", JsonObject(before))
         put("resources_after", JsonObject(after))
@@ -96,6 +103,15 @@ class TurnRunner(
         modeInstructions: List<String> = emptyList(),
         character: CharacterBrief = this.character,
         promptBuilder: PromptBuilder = this.promptBuilder,
+        // Konsistenz-Benchmark (5.0): Figurenprofil und „Über dich“ wie im Chat. Standard = bisheriges Verhalten.
+        characterLines: List<String> = emptyList(),
+        characterStyle: CharacterStyle = CharacterStyle(),
+        userAddress: String? = null,
+        userGender: UserGender? = null,
+        // Szenario 1.0 Paket 6: Treffenblock wie im Chat (nur bei ROLEPLAY wirksam).
+        scenarioLines: List<String> = emptyList(),
+        // Chatverlauf 2.0 (Phase E): Zugkontext wie im Chat (Gesprächslage, Zeit, offene Punkte, Stilhinweise).
+        turnLines: List<String> = emptyList(),
     ): TurnResult {
         val built = promptBuilder.build(
             PromptInput(
@@ -108,6 +124,12 @@ class TurnRunner(
                 sampling = sampling,
                 knownFacts = knownFacts,
                 modeInstructions = modeInstructions,
+                characterLines = characterLines,
+                characterStyle = characterStyle,
+                userAddress = userAddress,
+                userGender = userGender,
+                scenarioLines = scenarioLines,
+                turnLines = turnLines,
             ),
         )
         val before = probe.snapshot()
@@ -118,6 +140,7 @@ class TurnRunner(
         var finish: String? = null
         var error: String? = null
         var recreated = false
+        var reused = false
         val start = System.nanoTime()
         engine.generate(built.request).collect { event ->
             when (event) {
@@ -128,6 +151,7 @@ class TurnRunner(
                     chunks = event.stats.chunkCount
                     finish = event.stats.finishReason
                     recreated = event.stats.engineRecreated
+                    reused = event.stats.conversationReused
                 }
                 is GenerationEvent.Error -> error = event.error.describe()
                 is GenerationEvent.Truncate -> answer.setLength(event.keepChars.coerceAtMost(answer.length))
@@ -149,6 +173,8 @@ class TurnRunner(
             error = error,
             before = before,
             after = probe.snapshot(),
+            promptParts = built.parts,
+            conversationReused = reused,
         )
     }
 

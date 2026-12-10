@@ -33,6 +33,10 @@ object ProfileCompiler {
         val emojis: String? = null,
         val questions: String? = null,
         val length: String? = null,
+        /** Innere Gedanken (Szenario 1.1): in allen Gesprächsarten. null = Standard „gelegentlich“. */
+        val thoughts: String? = null,
+        /** Gedanken ausdrücklich aus: dann auch keine Regeln dazu im Prompt. */
+        val thoughtsOff: Boolean = false,
     )
 
     enum class Severity {
@@ -62,6 +66,8 @@ object ProfileCompiler {
      * dazu kommen Beziehung, Stimmung, Gedächtnis und Verlauf (Phase-A-Bericht §6.2).
      */
     const val DEFAULT_BUDGET = 400
+
+    const val NO_ROMANCE = "Mit deinem Gegenüber gibt es keine Romantik; Annäherungen lehnst du freundlich ab."
 
     const val STABILITY_LINE = "Das ist deine feste Persönlichkeit. Stimmung, Beziehung und Gesprächsverlauf färben nur den Ton, sie ändern nicht, wer du bist."
 
@@ -109,6 +115,7 @@ object ProfileCompiler {
         DETAILS.mapNotNull { (key, label) -> s.single(key)?.let { "$label: $it" } }.takeIf { it.isNotEmpty() }
             ?.let { add(7, "Steckbrief", "Über dich: ${it.joinToString("; ")}. Erwähne das nur, wenn es passt.") }
         s.single("abneigung")?.let { add(7, "Abneigungen", "Das magst du nicht: $it.") }
+        wardrobe(s)?.let { add(7, "Garderobe", it) }
         val habits = sentences(s, "gewohnheit.rhythmus", "gewohnheit.ordnung", "gewohnheit.getraenk").orEmpty() +
             listOfNotNull(s.single("gewohnheit.routine")?.let { " Alltag: $it." }, s.single("gewohnheit.eigenheiten")?.let { " Eigenheiten: $it." }).joinToString("")
         if (habits.isNotBlank()) add(9, "Gewohnheiten", habits.trim() + " Erwähne Gewohnheiten nur ab und zu.")
@@ -332,7 +339,8 @@ object ProfileCompiler {
 
     private fun romance(s: CharacterSettings, ctx: Context, conflicts: MutableList<Conflict>): String? {
         val style = s.single("romantik.stil")
-        if (s.single("romantik.figur") == "aus") return "Mit deinem Gegenüber gibt es keine Romantik; Annäherungen lehnst du freundlich ab."
+        // Fest „nur Freundschaft“ (Mitsy): gilt auch, wenn ein anderer Weg romanceAllowed = true übergibt (5.0 Paket 2a).
+        if (s.friendshipOnly || s.single("romantik.figur") == "aus") return NO_ROMANCE
         val any = Catalog.of(Category.ROMANCE).any { it.key != "romantik.figur" && s.value(it.key) != null }
         if (!any) return null
         if (style == "keine") return "Du bist nicht an Romantik interessiert; Annäherungen lehnst du freundlich ab."
@@ -342,7 +350,7 @@ object ProfileCompiler {
         }
         val parts = listOfNotNull(
             style?.let { Catalog.find("romantik.stil")!!.option(it)?.prompt }?.let { "Romantisch bist du $it." },
-            sentences(s, "romantik.flirt", "romantik.tempo", "romantik.initiative", "romantik.oeffentlich"),
+            sentences(s, "romantik.gefuehle", "romantik.flirt", "romantik.tempo", "romantik.initiative", "romantik.oeffentlich"),
         )
         return parts.joinToString(" ").takeIf { it.isNotBlank() }
     }
@@ -350,7 +358,7 @@ object ProfileCompiler {
     private fun roleplay(s: CharacterSettings): String? {
         val tone = s.multi("rollenspiel.ton").mapNotNull { Catalog.find("rollenspiel.ton")!!.option(it)?.prompt }
         return listOfNotNull(
-            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.gedanken", "rollenspiel.tempo", "rollenspiel.zeitspruenge"),
+            sentences(s, "rollenspiel.perspektive", "rollenspiel.stil", "rollenspiel.laenge", "rollenspiel.tempo", "rollenspiel.zeitspruenge"),
             tone.takeIf { it.isNotEmpty() }?.let { "Ton der Geschichte: ${it.joinToString(" und ")}." },
         ).takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
@@ -378,11 +386,25 @@ object ProfileCompiler {
             emojis = s.single("sprache.emojis")?.let { Catalog.find("sprache.emojis")!!.option(it)?.prompt },
             questions = s.single("sprache.fragen")?.let { Catalog.find("sprache.fragen")!!.option(it)?.prompt },
             length = s.single("sprache.laenge")?.let { Catalog.find("sprache.laenge")!!.option(it)?.prompt },
+            thoughts = s.single("rollenspiel.gedanken")?.let { Catalog.find("rollenspiel.gedanken")!!.option(it)?.prompt },
+            thoughtsOff = s.single("rollenspiel.gedanken") == "aus",
         )
     }
 
     /** Vorlieben und Wörter, bei denen sie im Gespräch wichtig werden. */
     /** Steckbrief-Felder (3.0) mit ihrer Bezeichnung im Prompt. */
+    /** Outfit „für heute“ (Garderobe): nur mit Name oder Beschreibung; nie als gesendetes Bild. */
+    private fun wardrobe(s: CharacterSettings): String? {
+        val n = s.single("garderobe.heute")?.takeIf { it != "keins" } ?: return null
+        val name = s.single("garderobe.$n.name")
+        val desc = s.single("garderobe.$n.beschreibung")
+        if (name == null && desc == null) return null
+        val occasion = s.single("garderobe.$n.anlass")?.let { Catalog.find("garderobe.$n.anlass")!!.option(it)?.label }
+        val what = listOfNotNull(name, desc).joinToString(": ")
+        return "Heute trägst du: $what" + (occasion?.let { " (Anlass: $it)" } ?: "") +
+            ". Erwähne es nur, wenn es passt. Du hast kein Foto davon geschickt und behauptest das auch nie."
+    }
+
     private val DETAILS = listOf(
         "identitaet.spitzname" to "dein Spitzname", "identitaet.geburtstag" to "Geburtstag", "identitaet.sprachen" to "Sprachen",
         "identitaet.leben" to "so lebst du", "identitaet.menschen" to "wichtige Menschen", "identitaet.ziele" to "deine Ziele",

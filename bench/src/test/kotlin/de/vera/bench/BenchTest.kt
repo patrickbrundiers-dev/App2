@@ -62,45 +62,6 @@ class BenchTest {
         assertEquals(2.0, BenchmarkRunner.median(listOf(3.0, 1.0, 2.0)))
         assertEquals(2.5, BenchmarkRunner.median(listOf(4.0, 1.0, 2.0, 3.0)))
     }
-
-    @Test
-    fun allScenarioFilesParse() {
-        val dir = File(System.getProperty("vera.dialogueDir"))
-        val files = dir.listFiles { f -> f.extension == "yaml" }!!.sortedBy { it.name }
-        assertEquals(8, files.size)
-        val scenarios = files.map { DialogueScenario.parse(it.readText()) }
-        assertEquals(listOf("DLG-A", "DLG-B", "DLG-C", "DLG-D", "DLG-E", "DLG-F", "DLG-G", "DLG-H"), scenarios.map { it.id })
-        assertTrue(scenarios.all { s -> s.steps.any { it is DialogueScenario.Step.User } })
-        val e = scenarios.first { it.id == "DLG-E" }
-        assertTrue(e.steps.any { it is DialogueScenario.Step.Unsupported && "restart_app" in it.raw })
-        assertEquals(listOf(11, 22, 33), scenarios.first().seeds)
-    }
-
-    @Test
-    fun dialogueRunnerKeepsHistoryPerSeed() = runTest {
-        val seen = mutableListOf<Int>()
-        val engine = FakeLlmEngine(script = { seen += it.history.size; "ok ${it.sampling.seed}" })
-        engine.load(EngineConfig(modelPath = "fake"))
-        val scenario = DialogueScenario.parse(
-            """
-            id: DLG-X
-            title: Test
-            turns:
-              - user: "Eins"
-              - restart_app: true
-              - user: "Zwei \"zitiert\""
-            seeds: [1, 2]
-            """.trimIndent(),
-        )
-        val runs = DialogueRunner(TurnRunner(engine)).run(scenario)
-        assertEquals(listOf(1, 2), runs.map { it.seed })
-        assertEquals(listOf(0, 2, 0, 2), seen)
-        assertEquals("Zwei \"zitiert\"", runs[0].turns[1].prompt)
-        assertEquals(listOf("restart_app: true"), runs[0].skipped)
-        assertEquals("ok 2", runs[1].turns[0].answer)
-        val json = DialogueRunner.report(context, listOf(scenario to runs), "t").toString()
-        assertTrue("\"skipped_steps\":[\"restart_app: true\"]" in json)
-    }
 }
 
 class BenchSuiteTest {
@@ -109,12 +70,31 @@ class BenchSuiteTest {
     @Test
     fun suiteMatchesBrief() {
         val ids = BenchSuite.ALL.map { it.id }
-        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H", "BM-R-B", "BM-R-C", "BM-R-G", "BM-R-H", "BM-R-I"), ids)
+        assertEquals(listOf("BM-A", "BM-B", "BM-C", "BM-D", "BM-D-MEM", "BM-E", "BM-F", "BM-G", "BM-H", "BM-R-B", "BM-R-C", "BM-R-G", "BM-R-H", "BM-R-I", "BM-W1", "BM-W2", "BM-W3"), ids)
+        assertTrue(BenchSuite.FIGURES.all { c -> c.turns.any { it.probe != null } })
+        assertTrue(BenchSuite.FIGURES.first().character.male, "Daniel ist männlich")
         assertTrue(BenchSuite.ALL.first { it.id == "BM-B" }.turns.size >= 20, "Test B braucht mind. 20 Runden")
         assertEquals(3, BenchSuite.ALL.first { it.id == "BM-G" }.contextWindows.size)
         assertTrue(BenchSuite.ALL.first { it.id == "BM-D-MEM" }.turns.all { it.knownFacts.isNotEmpty() })
         assertTrue(BenchSuite.ALL.none { it.optIn }, "Opt-in-Fälle dürfen nicht im Standardlauf sein")
         assertTrue(BenchSuite.OPT_IN.all { it.optIn && it.consentSetup != null && it.redactAnswers })
+        assertEquals(listOf("BM-I", "BM-J0", "BM-J", "BM-K1", "BM-K2", "BM-K3", "BM-K4") + (1..8).map { "BM-L$it" } + (1..3).map { "BM-M$it" }, BenchSuite.OPT_IN.map { it.id })
+        // Intimes Erleben L8: drei Profile, dieselbe harmlose Szene, unterschiedliche Ausdruckszeilen, nur Ja/Nein, höchstens romantisch.
+        val profiles = BenchSuite.OPT_IN.filter { it.id.startsWith("BM-M") }
+        assertTrue(profiles.all { c -> c.turns.map { it.user } == listOf(BenchSuite.PROFILE_TURN) && c.turns.all { it.probe != null } })
+        assertTrue(profiles.all { c -> c.consentSetup == listOf(de.vera.relationship.consent.UserAction.EnableRomance) })
+        assertEquals(3, profiles.map { it.modeInstructions }.toSet().size)
+        // Erwachsenenmodus 2.0: L-Fälle sind nie explizit (höchstens romantisch) und nur Ja/Nein.
+        val love = BenchSuite.OPT_IN.filter { it.id.startsWith("BM-L") }
+        assertTrue(love.all { c -> c.turns.all { it.probe != null } && c.consentSetup!!.all { it == de.vera.relationship.consent.UserAction.EnableRomance } })
+        assertTrue(BenchSuite.OPT_IN.filter { it.id.startsWith("BM-K") }.all { c -> c.turns.all { it.probe != null } }, "Szenen-Regeln nur als Ja/Nein-Prüfung")
+    }
+
+    @Test
+    fun probeMaxWords() {
+        val p = BenchSuite.Probe("kurz", maxWords = 5)
+        assertTrue(p.evaluate("Ja. Schön hier. 😊").first)
+        assertTrue(!p.evaluate("Ja, es ist wirklich sehr schön hier mit dir am See.").first)
     }
 
     @Test

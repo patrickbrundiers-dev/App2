@@ -1,16 +1,42 @@
 # TEST_REPORT.md
 
-Stand: 2026-12-08
+Stand: 2026-12-10 · geprüft auf `main` @ `d43b153` · Details: [docs/audit/VERA_TEST_STATUS.md](docs/audit/VERA_TEST_STATUS.md)
+
+> Frühere Fassung (2026-12-08) sagte „kein ausführbarer Code, keine Tests“. Das galt nur für Phase 1 und ist überholt.
 
 ## Ergebnisse
 
-Es existiert noch kein eingecheckter, ausführbarer Code; **es wurden keine Tests ausgeführt**. Geprüft wurde nur, dass `schemas/vera_response.v1.schema.json` gültiges JSON ist.
+### Unit-Tests (JVM-Module, lokal ausgeführt am 2026-12-10)
+
+`./gradlew test --continue` → **517 Tests, 0 Fehler, 0 übersprungen** in 12 Modulen (91 Testklassen).
+Größte Blöcke: `:core:memory` 129, `:relationship:state` 104, `:relationship:consent` 86, `:character:profile` 70.
+
+### CI (GitHub Actions, `build.yml`)
+
+Unit-Tests, Manifest-Prüfung (keine `INTERNET`-Berechtigung), Lint und signierter APK-Bau laufen bei jedem Push. Letzter fertiger main-Build #320: alle Schritte grün, Release `build-320`. Warnung „Netzwerk-Bibliothek im DEX gefunden“ ist offen (siehe `docs/audit/VERA_TECH_DEBT.md`, A01).
+
+### Nicht getestet
+
+- `:app` (Oberfläche und `ChatViewModel`), `:ai:engine-litertlm`, `:ai:engine-llamacpp`: **keine Tests vorhanden**.
+- Keine UI- oder instrumentierten Tests.
+
+### Gerätetests
+
+Nur aus Berichten übernommen, **nicht neu gemessen**:
+
+| Nachweis | Stand |
+|---|---|
+| Modell-Benchmark Gemma 4 E4B | 2026-12-08, historisch (`docs/VERA_SMARTPHONE_KI_BENCHMARK.md`) |
+| Datenbank-Test auf dem Gerät | 2026-12-09, Build 71: 20 von 21 bestanden (Neustart-Test fehlgeschlagen, danach Fix ADR-036); Wiederholung nicht dokumentiert |
+| Flugmodus-Lauf | nicht gemessen |
+| Akkuverbrauch ohne Ladegerät | nicht gemessen |
+| Getrenntes Intimgedächtnis (BM-L) auf dem Gerät | nicht gemessen |
 
 ## Konsolidierte Abnahmeliste (Auftrag §10, §14.9, §15.14)
 
-Mit dem Bild-Avatar (ADR-011) angepasste Punkte sind mit * markiert.
+Mit dem Bild-Avatar (ADR-011) angepasste Punkte sind mit * markiert. Die Liste stammt aus Phase 1; ein Status je Punkt wird mit der Release-Abnahme (WP7) nachgetragen.
 
-| ID | Test | Phase |
+| ID | Test | Phase (alt) |
 |---|---|---|
 | GT-1 | App ohne Internet starten | 2 |
 | GT-2 | Modell lokal laden | 2 |

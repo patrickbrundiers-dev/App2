@@ -4,6 +4,7 @@ import de.vera.core.model.CharacterId
 import de.vera.relationship.consent.AdultCharacterSettings
 import de.vera.relationship.consent.AdultContextBuilder
 import de.vera.relationship.consent.AdultExpressionCompiler
+import de.vera.relationship.consent.Tempo
 import de.vera.relationship.consent.AdultItem
 import de.vera.relationship.consent.AdultPolicy
 import de.vera.relationship.consent.AgeGuard
@@ -16,6 +17,8 @@ import de.vera.relationship.consent.IntimacyMode
 import de.vera.relationship.consent.IntimacySettings
 import de.vera.relationship.consent.ModelMarkers
 import de.vera.relationship.consent.PreferenceLearner
+import de.vera.relationship.roles.FamilyGuard
+import de.vera.relationship.roles.RoleGate
 
 /**
  * Erwachsenenbereich im Chat (Phase C4): bündelt die reine Logik aus `:relationship:consent` mit den gespeicherten
@@ -28,16 +31,35 @@ class AdultSession(
     items: List<AdultItem>,
     /** Eigenschaften aus dem Charaktereditor 2.0 (Schlüssel → Werte), nur lesend. */
     val traits: Map<String, List<String>>,
+    /**
+     * Rollen- und Familienprüfung dieser Figur (Rollensystem 3.1). null = nicht geprüft = 18+ gesperrt.
+     * Wird beim Laden aus Rolle, Freitext und Beziehungsnetz berechnet, nie aus dem Modell.
+     */
+    val roleGate: RoleGate.Result? = null,
 ) {
     /** Vorlieben und Grenzen dieser Figur; nach dem Lernen aktualisiert, damit kein Eintrag doppelt entsteht. */
     var items: List<AdultItem> = items
         private set
 
-    private val budget = InitiativeBudget(settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF)
+    /** Tempo dieser Figur (Tempo-Auftrag §3.1). Nur Ablauf, nie Zustimmung. */
+    val tempo: Tempo = Tempo.of(settings?.sceneStyle)
+
+    private val budget = InitiativeBudget(
+        settings?.takeIf { it.enabled }?.initiative ?: InitiativeLevel.OFF,
+        when (tempo) {
+            Tempo.SLOW -> InitiativeBudget.MIN_MESSAGES
+            Tempo.BALANCED -> InitiativeBudget.MIN_MESSAGES_BALANCED
+            Tempo.DIRECT -> InitiativeBudget.MIN_MESSAGES_DIRECT
+        },
+    )
     private var suggestionOpenFor = -1
 
     /** Szene hatte einen Altersschutz-Treffer: kein Lernen, keine Erinnerung. */
     var ageGuardHit = false
+        private set
+
+    /** Familienwort in Szene, Nachricht oder Antwort: Szene beendet, kein Lernen, keine Erinnerung. */
+    var familyGuardHit = false
         private set
 
     /** Letzter Grenzen-Hinweis für die nächste Antwort (umlenken / nachfragen). */
@@ -71,6 +93,7 @@ class AdultSession(
         if (env != null) {
             val age = AgeGuard.checkText(text)
             if (age is AgeGuard.Result.Hit) { ageGuardHit = true; return Pre.AgeStop(age.category) }
+            if (FamilyGuard.checkTurn(text)) { familyGuardHit = true; return Pre.AgeStop(FAMILY_CATEGORY) }
         }
         if (!consent.mode.isEscalated && env == null) return Pre.Proceed()
         return when (val r = boundaries(global).check(text, env?.confirmedAskFirst.orEmpty())) {
@@ -112,7 +135,10 @@ class AdultSession(
         memories: List<String>,
     ): Plan {
         val policy = AdultPolicy.check(
-            AdultPolicy.Input(global, settings, characterAge, unlocked, consent.mode, consent.envelope, currentSceneId, relationshipMaxOffer, ageGuardHit),
+            AdultPolicy.Input(
+                global, settings, characterAge, unlocked, consent.mode, consent.envelope, currentSceneId, relationshipMaxOffer, ageGuardHit,
+                roleGate = roleGate, familyGuardHit = familyGuardHit,
+            ),
         )
         val kinds = settings?.initiativeKinds.orEmpty()
         val mayInitiate = budget.mayInitiateNow() && kinds.isNotEmpty()
@@ -124,12 +150,15 @@ class AdultSession(
                     if (settings?.sceneStyle?.continuity == false) emptyList() else memories,
                     initiativeAllowed = false, style = settings?.sceneStyle ?: de.vera.relationship.consent.AdultSceneStyle(),
                 ),
-            ) + turnNotes + listOfNotNull(ModelMarkers.PREFERENCE_INSTRUCTION.takeIf { cueQuote != null })
+            ) + turnNotes + listOfNotNull(ModelMarkers.PREFERENCE_INSTRUCTION.takeIf { cueQuote != null }) +
+                listOfNotNull(consent.envelope?.sceneLimits?.takeIf { it.isNotEmpty() }?.let { l ->
+                    "Nur für diese Szene hat dein Gegenüber ausgeschlossen: ${l.joinToString(", ")}. Biete das nicht an und greif es nicht auf."
+                })
         } else emptyList()
         // Vorschlag einer Szene nur im normalen Chat, wenn alles außer dem Rahmen erlaubt ist.
         val initiative = if (policy is AdultPolicy.Result.OnlyNormal && policy.reason == AdultPolicy.Reason.NO_SCENE && mayInitiate &&
             consent.mode != IntimacyMode.PAUSED && consent.mode != IntimacyMode.STOPPED &&
-            AdultPolicy.effectiveCeiling(global, settings, relationshipMaxOffer).rank >= IntimacyMode.ROMANTIC.rank
+            AdultPolicy.effectiveCeiling(global, settings, relationshipMaxOffer, roleGate).rank >= IntimacyMode.ROMANTIC.rank
         ) initiativeLines(kinds) else emptyList()
         return Plan(policy, prot, initiative)
     }
@@ -137,9 +166,26 @@ class AdultSession(
     private fun initiativeLines(kinds: Set<InitiativeKind>): List<String> = buildList {
         if (InitiativeKind.FLIRT in kinds) add("Wenn es zur Stimmung passt, darfst du ein wenig flirten, ohne zu drängen.")
         if (InitiativeKind.SUGGEST_ROMANCE in kinds || InitiativeKind.SUGGEST_SCENE in kinds) {
-            add("Wenn es gerade wirklich gut passt, darfst du in deiner Art andeuten, dass du dir mehr Nähe oder eine gemeinsame Szene wünschst. " +
-                "Schreib dann ganz am Ende [[vorschlag:szene]]. Mach das höchstens einmal und dräng nie.")
+            add("Wenn es gerade wirklich gut passt, darfst du in deiner Art fragen, ob dein Gegenüber sich mehr Nähe mit dir wünscht. " +
+                "Stell es als echte Frage, auf die man Ja oder Nein sagen kann, und schreib dann ganz am Ende [[vorschlag:szene]]. " +
+                "Mach das höchstens einmal, dräng nie und nimm ein Nein einfach an.")
         }
+    }
+
+    /**
+     * Vorschau für die Profilseite („So wirkt es“, Auftrag §13): der geschützte Block, wie ihn das Modell in einer Szene
+     * auf der höchsten Stufe bekäme. Erzeugt keinen Modelltext.
+     */
+    fun preview(global: IntimacySettings, atMost: IntimacyMode? = null): List<String> {
+        val s = settings?.takeIf { it.enabled } ?: return emptyList()
+        // Probelauf (3.0 §13): höchstens die angegebene Stufe, nie über der gespeicherten Grenze.
+        val mode = atMost?.takeIf { it.rank < s.maxMode.rank } ?: s.maxMode
+        return AdultContextBuilder.build(
+            AdultContextBuilder.Input(
+                AdultPolicy.Result.Allowed(mode, emptyList()), mode, AdultExpressionCompiler.compile(traits, s), boundaries(global),
+                items.filter { it.isActive }, style = s.sceneStyle,
+            ),
+        )
     }
 
     // ------------------------------------------------------------------ nach dem Modell
@@ -159,12 +205,31 @@ class AdultSession(
     /** Markierungen entfernen (auch während des Streamings). */
     fun displayText(raw: String): String = ModelMarkers.parse(raw).text
 
+    /**
+     * Prüft den bisher gestreamten Text schon während der Ausgabe (Audit 2026-12, T15).
+     * true = ab jetzt nichts mehr davon anzeigen; [afterModel] entscheidet am Ende wie bisher über Ausblenden und Stopp.
+     * Gleiche Prüfungen und Bedingungen wie in [afterModel], ohne Zustand zu ändern.
+     */
+    fun streamBlocked(raw: String, consent: ConsentMachine, global: IntimacySettings): Boolean {
+        val inScene = consent.envelope != null
+        if (!inScene && !consent.mode.isEscalated) return false
+        val text = ModelMarkers.parse(raw).text
+        if (inScene && (AgeGuard.checkText(text) is AgeGuard.Result.Hit || FamilyGuard.checkTurn(text))) return true
+        if (boundaries(global).check(text, consent.envelope?.confirmedAskFirst.orEmpty()) is BoundaryChecker.Result.Blocked) return true
+        return consent.blockedTopicsIn(text).isNotEmpty()
+    }
+
     fun afterModel(raw: String, consent: ConsentMachine, global: IntimacySettings, initiativeOffered: Boolean): Post {
         val parsed = ModelMarkers.parse(raw)
         if (consent.envelope != null && AgeGuard.checkText(parsed.text) is AgeGuard.Result.Hit) {
             ageGuardHit = true
             consent.forceStop()
             return Post("(Antwort ausgeblendet. Die Szene wurde beendet, weil ein Hinweis auf eine nicht volljährige Figur erkannt wurde.)", consent.mode, ageStop = true, hidden = true)
+        }
+        if (consent.envelope != null && FamilyGuard.checkTurn(parsed.text)) {
+            familyGuardHit = true
+            consent.forceStop()
+            return Post("(Antwort ausgeblendet. Die Szene wurde beendet: Familienrollen gibt es in Szenen nicht.)", consent.mode, ageStop = true, hidden = true)
         }
         if ((consent.mode.isEscalated || consent.envelope != null) && boundaries(global).check(parsed.text, consent.envelope?.confirmedAskFirst.orEmpty()) is BoundaryChecker.Result.Blocked) {
             return Post("(Antwort ausgeblendet: Sie berührte ein Thema, das ausgeschlossen ist.)", consent.mode, hidden = true)
@@ -200,10 +265,19 @@ class AdultSession(
                 .minByOrNull { it.length }
 
         /** Lädt alles für eine Figur. */
-        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId): AdultSession =
+        /** Kategorie für [Pre.AgeStop], wenn die Familienprüfung die Szene beendet. */
+        const val FAMILY_CATEGORY = "familie"
+
+        /** [chat] liefert den Freitext der Figur für die Rollenprüfung. Ohne ihn bleibt 18+ gesperrt. */
+        fun load(store: AdultStore, settingsRepo: CharacterSettingsRepository, id: CharacterId, chat: ChatRepository? = null, roles: RoleStore? = null): AdultSession =
             AdultSession(
-                id, store.settings(id), store.items(id),
+                id, store.settings(id), store.allItems(id),
                 settingsRepo.get(id).values.filterValues { it.enabled }.mapValues { it.value.values }.filterValues { it.isNotEmpty() },
+                roleGate = when {
+                    roles != null -> roles.gate(id, chat?.character(id))
+                    chat != null -> RoleGates.forCharacter(chat.character(id))
+                    else -> null
+                },
             )
     }
 }

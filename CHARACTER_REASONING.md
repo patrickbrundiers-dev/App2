@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Planung, keine Implementierung, nichts gemessen)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 > Die Chat-Beispiele aus §16.2 dienen ausschließlich als abstrakte Qualitätsreferenz. Figur, Namen, Texte und Geschichte werden nicht übernommen. Über die Technik der Fremd-App werden keine Annahmen getroffen.
 
 ## 1. Grundentscheidung: kleines, transparentes Zustandsmodell statt Agentenarchitektur

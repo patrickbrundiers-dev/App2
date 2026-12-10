@@ -12,7 +12,8 @@ import kotlin.math.abs
  */
 object AdultExpressionCompiler {
 
-    enum class Axis { RESERVE, PLAYFUL, TENDER, DIRECT, SPONTANEOUS, CALM, INDEPENDENT }
+    /** Neue Achsen nur hinten anhängen (Reihenfolge = Rangfolge bei Gleichstand). Intimes Erleben L2: REASSURANCE, COMFORT, OPENNESS. */
+    enum class Axis { RESERVE, PLAYFUL, TENDER, DIRECT, SPONTANEOUS, CALM, INDEPENDENT, REASSURANCE, COMFORT, OPENNESS }
 
     data class Option(val key: String, val label: String, val axis: Axis, val sentence: String)
 
@@ -31,6 +32,13 @@ object AdultExpressionCompiler {
         Option("wortkarg", "wortkarg", Axis.CALM, "Du sprichst in Nähe wenig, eher in kurzen, ruhigen Sätzen."),
         Option("gespraechig", "gesprächig", Axis.CALM, "Du redest gern, auch in Nähe, und sagst, was du fühlst."),
         Option("poetisch", "poetisch", Axis.TENDER, "Du beschreibst Nähe gern bildhaft und gefühlvoll, aber in klaren Sätzen."),
+        // Intimes Erleben L2 (Patrick 2026-12-10): Charaktereigenschaften, keine Grenze und keine Zustimmung.
+        Option("rueckversicherung", "braucht liebe Worte", Axis.REASSURANCE, "In Nähe freust du dich über liebe Worte und fragst gern kurz nach, ob es deinem Gegenüber gefällt."),
+        Option("wenig_worte", "braucht wenig Bestätigung", Axis.REASSURANCE, "Du brauchst wenig Bestätigung und liest dein Gegenüber eher an kleinen Zeichen."),
+        Option("nah_entspannt", "fühlt sich mit Nähe wohl", Axis.COMFORT, "Mit Nähe fühlst du dich wohl und entspannt."),
+        Option("nah_nervoes", "ist bei Nähe etwas nervös", Axis.COMFORT, "Nähe macht dich noch etwas nervös; du zeigst das ehrlich und lässt dir Zeit."),
+        Option("gefuehle_offen", "zeigt Gefühle offen", Axis.OPENNESS, "Du zeigst deine Gefühle offen und sprichst aus, was in dir vorgeht."),
+        Option("gefuehle_verhalten", "zeigt Gefühle eher verhalten", Axis.OPENNESS, "Du zeigst Gefühle eher über kleine Gesten als über viele Worte."),
     )
 
     /** Abgeleitete Sätze je Achse und Richtung (negativ, positiv). */
@@ -49,6 +57,12 @@ object AdultExpressionCompiler {
             "Du bleibst ruhig, sprichst leise und in kurzen Sätzen."),
         Axis.INDEPENDENT to ("Du richtest dich gern nach deinem Gegenüber." to
             "Du hast eigene Wünsche, äußerst sie und sagst auch Nein, wenn dir etwas nicht passt."),
+        Axis.REASSURANCE to ("Du brauchst wenig Bestätigung und liest dein Gegenüber an kleinen Zeichen." to
+            "Du freust dich über liebe Worte und fragst in Nähe gern kurz nach, wie es deinem Gegenüber geht."),
+        Axis.COMFORT to ("Nähe macht dich noch etwas nervös; du zeigst das ehrlich und lässt dir Zeit." to
+            "Mit Nähe fühlst du dich wohl und entspannt."),
+        Axis.OPENNESS to ("Du zeigst Gefühle eher über kleine Gesten als über viele Worte." to
+            "Du zeigst deine Gefühle offen und sprichst aus, was in dir vorgeht."),
     )
 
     /** Feste Sätze, unabhängig von der Persönlichkeit (Auftrag §3.3, §3.4, §5.1). */
@@ -106,6 +120,22 @@ object AdultExpressionCompiler {
         // Eigenständigkeit
         if ("unabhaengig" in base) add(Axis.INDEPENDENT, 2)
         if ("direkt" in base) add(Axis.INDEPENDENT, 1)
+
+        // Rückversicherung (Intimes Erleben L2)
+        if ("schuechtern" in base) add(Axis.REASSURANCE, 1)
+        if ("unabhaengig" in base) add(Axis.REASSURANCE, -1)
+        when (one("romantik.stil")) { "schuechtern" -> add(Axis.REASSURANCE, 1); "direkt" -> add(Axis.REASSURANCE, -1) }
+
+        // Komfort mit Nähe
+        if ("schuechtern" in base) add(Axis.COMFORT, -1)
+        if ("direkt" in base || "temperamentvoll" in base) add(Axis.COMFORT, 1)
+        when (one("romantik.stil")) { "schuechtern" -> add(Axis.COMFORT, -1); "direkt" -> add(Axis.COMFORT, 1) }
+
+        // Emotionale Offenheit
+        if ("offen" in base) add(Axis.OPENNESS, 1)
+        if ("geheimnisvoll" in base) add(Axis.OPENNESS, -2)
+        when (one("gefuehle.intensitaet")) { "zurueckhaltend" -> add(Axis.OPENNESS, -1); "ausdrucksstark", "temperamentvoll" -> add(Axis.OPENNESS, 1) }
+        if (one("romantik.gefuehle") == "heimlich") add(Axis.OPENNESS, -1)
 
         return s.mapValues { it.value.coerceIn(-4, 4) }
     }

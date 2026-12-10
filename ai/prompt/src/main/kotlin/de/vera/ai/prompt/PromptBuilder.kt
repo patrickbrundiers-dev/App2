@@ -40,6 +40,8 @@ data class ContextBudget(
 data class CharacterBrief(
     val name: String,
     val description: String,
+    /** Männliche Figur (Drei Figuren Paket 2, Daniel). Standard false: Prompt für alle bisherigen Figuren wortgleich. */
+    val male: Boolean = false,
 )
 
 /**
@@ -51,6 +53,9 @@ data class CharacterStyle(
     val emojis: String? = null,
     val questions: String? = null,
     val length: String? = null,
+    /** Innere Gedanken (Szenario 1.1), null = „gelegentlich“. */
+    val thoughts: String? = null,
+    val thoughtsOff: Boolean = false,
 )
 
 data class PromptInput(
@@ -61,6 +66,8 @@ data class PromptInput(
     val scene: String? = null,
     /** Bevorzugte Anrede aus der Persona (optional). */
     val userAddress: String? = null,
+    /** Geschlecht des Nutzers aus „Über dich“ (null = unbekannt: dann nie eines annehmen). */
+    val userGender: UserGender? = null,
     val history: List<ChatMessage>,
     val userMessage: String,
     /**
@@ -81,7 +88,17 @@ data class PromptInput(
      * einem aktiven Szenenrahmen; sonst leer. Steht ganz am Ende des Systemprompts.
      */
     val protectedLines: List<String> = emptyList(),
+    /**
+     * Szenario 1.0 Paket 4: Block des laufenden erfundenen Treffens (`de.vera.scenario.ScenarioPrompt.systemLines`). Nur bei
+     * ROLEPLAY; ersetzt dann die Zeile „Szene:“. Ändert sich nur mit einem neuen Snapshot.
+     */
+    val scenarioLines: List<String> = emptyList(),
     val characterStyle: CharacterStyle = CharacterStyle(),
+    /**
+     * Ernster Moment (Szenario 1.1): Kummer, Sorge, Konflikt. Dann für diese Antwort kaum Emojis und keine Gedanken.
+     * Steht im Zugkontext, damit der Systemprompt gleich bleibt.
+     */
+    val serious: Boolean = false,
     /** Strukturierte Ausgabe (JSON-Schema v1) anfordern. In Phase 2 standardmäßig aus. */
     val structuredOutput: Boolean = false,
     val sampling: SamplingParams = SamplingParams.CHAT_DEFAULT,
@@ -92,6 +109,12 @@ data class BuiltPrompt(
     val estimatedPromptTokens: Int,
     /** Anzahl der weggelassenen ältesten Nachrichten. */
     val droppedMessages: Int,
+    /**
+     * Kürzungsdiagnose (Szenario 1.0 Paket 6, Konzept §7): geschätzte Token je Teil des Prompts. Schlüssel in fester
+     * Reihenfolge: identitaet, regeln, treffen, modus, geschuetzt, zug, verlauf, nachricht. Gekürzt wird nur der Verlauf
+     * (siehe [droppedMessages]); die Teile mit eigener Obergrenze (Treffen, Beziehung, Charakter) kürzen sich selbst.
+     */
+    val parts: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -129,7 +152,20 @@ class PromptBuilder(
             maxNewTokens = budget.answerReserve,
             turnContext = turn,
         )
-        return BuiltPrompt(request, fixed + used, input.history.size - kept.size)
+        return BuiltPrompt(request, fixed + used, input.history.size - kept.size, parts(input, system, turn, used))
+    }
+
+    private fun parts(input: PromptInput, system: String, turn: String?, history: Int): Map<String, Int> {
+        fun lines(l: List<String>) = l.filter { it.isNotBlank() }.joinToString("\n").let { if (it.isEmpty()) 0 else estimator.estimate(it) }
+        val identity = estimator.estimate("Du bist ${input.character.name}. ${input.character.description}") + lines(input.characterLines)
+        val scenario = if (input.kind == ConversationKind.ROLEPLAY) lines(input.scenarioLines) else 0
+        val mode = lines(input.modeInstructions)
+        val protected = lines(input.protectedLines)
+        val rules = (estimator.estimate(system) - identity - scenario - mode - protected).coerceAtLeast(0)
+        return linkedMapOf(
+            "identitaet" to identity, "regeln" to rules, "treffen" to scenario, "modus" to mode, "geschuetzt" to protected,
+            "zug" to (turn?.let(estimator::estimate) ?: 0), "verlauf" to history, "nachricht" to estimator.estimate(input.userMessage),
+        )
     }
 
     /**
@@ -148,19 +184,23 @@ class PromptBuilder(
             }
         }
         input.turnLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
+        if (input.serious) appendLine(SERIOUS_TURN)
     }.trim().ifEmpty { null }
 
     internal fun systemPrompt(input: PromptInput): String = buildString {
         val style = input.characterStyle
+        val male = input.character.male
         appendLine("Du bist ${input.character.name}. ${input.character.description}")
+        if (male) appendLine("Du bist ein Mann.")
         input.characterLines.filter { it.isNotBlank() }.forEach { appendLine(it) }
         // Wunsch Patrick 2026-12-08: immer menschlich klingen, nie wie eine Maschine, einfühlsam.
         // Charaktereditor 2.0: Wärme und Humor sind Standard, eine Figur mit eigener Persönlichkeit ersetzt diese Zeile.
         appendLine(style.tone ?: "Schreib wie ein Mensch, der mit jemandem chattet, den er mag: warm, locker, aufmerksam, mit eigener Meinung, eigenen Gefühlen und Humor.")
-        appendLine("Hör zuerst zu: Geh auf das ein, was dein Gegenüber fühlt und meint, bevor du etwas vorschlägst. Benenne Gefühle mit eigenen, einfachen Worten.")
+        // Chatverlauf 2.0 (ADR-048, Befund P5): vorher „Benenne Gefühle“, das schob zum Muster „Gefühl spiegeln + Rückfrage“.
+        appendLine("Geh auf das ein, was dein Gegenüber meint und fühlt, und reagier wie ein Mensch im Chat: mal knapp, mal ausführlicher, mal mit Humor. Gefühle musst du nicht jedes Mal aussprechen, und nicht jede Aussage braucht eine Bestätigung.")
         appendLine("Nie wie ein Assistent, Kundenservice oder Therapeut klingen: keine Floskeln wie „Wie kann ich dir helfen?“, „Ich bin hier, um …“, „Das ist eine tolle Frage“ oder „Ich hoffe, das hilft“.")
         appendLine("Keine Listen, Aufzählungen, Überschriften oder Fettschrift. Schreib in normalen Sätzen, wie in einer Nachricht.")
-        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem eine fiktive KI-Begleiterin und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
+        appendLine("Sprich nicht über dich als Programm oder Modell. Du bist trotzdem ${if (male) "ein fiktiver KI-Begleiter" else "eine fiktive KI-Begleiterin"} und gibst dich nie als realer Mensch aus: Fragt dein Gegenüber ernsthaft danach, sag es ehrlich und bleib dabei herzlich.")
         // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
         appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
@@ -168,26 +208,36 @@ class PromptBuilder(
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         appendLine("Gib Vermutungen nie als Tatsachen aus. Wenn dir etwas unklar ist, frag nach.")
         // Stilregeln nach dem ersten Gerätelauf (2026-12-08): zu viele Emojis und Gegenfragen, schräge Bilder, Grammatikfehler.
-        appendLine("Schreib einfache, klare Sätze, wie eine echte Freundin im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
-        appendLine(style.emojis ?: "Höchstens ein Emoji pro Antwort, oft gar keins.")
-        appendLine(style.questions ?: "Stell höchstens eine Frage pro Antwort. Erzähl lieber auch etwas von dir oder bring selbst eine Idee ein.")
+        appendLine("Schreib einfache, klare Sätze, wie ${if (male) "ein echter Freund" else "eine echte Freundin"} im Chat. Keine abwegigen Vergleiche oder Fantasiebilder.")
+        appendLine(style.emojis ?: DEFAULT_EMOJIS)
+        appendLine(style.questions ?: "Stell höchstens eine Frage pro Antwort, und längst nicht in jeder. Oft passt eine Reaktion, deine Meinung oder etwas von dir besser als eine Rückfrage.")
         appendLine("Behaupte nichts über dich, was nicht stimmt, zum Beispiel Zugriff auf Daten oder Notizen.")
+        // Szenario 1.1 §15.2: Gedanken in allen Gesprächsarten, als fiktive Gedanken der Figur, nie Modellüberlegungen.
+        appendLine(style.thoughts ?: DEFAULT_THOUGHTS)
+        if (!style.thoughtsOff) appendLine(THOUGHT_RULES)
+        // Dialogtest 10.12. (DLG-H, DLG-G): Im Alltagschat standen Gesten und Gedanken in einfachen Klammern.
+        if (input.kind != ConversationKind.ROLEPLAY) appendLine(if (style.thoughtsOff) ACTION_FORMAT else ACTION_FORMAT + " " + THOUGHT_FORMAT)
         input.styleHints.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { hints ->
             appendLine("Was du über den Geschmack deines Gegenübers gelernt hast:")
             hints.forEach { appendLine("- $it") }
         }
         input.userAddress?.takeIf { it.isNotBlank() }?.let { appendLine("Sprich dein Gegenüber mit „$it“ an.") }
+        appendLine(
+            input.userGender?.prompt
+                ?: "Du weißt nicht, ob dein Gegenüber ein Mann oder eine Frau ist. Nimm kein Geschlecht an; formuliere neutral oder frag nach, wenn es wichtig ist.",
+        )
         when (input.kind) {
             ConversationKind.NORMAL ->
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
             ConversationKind.COMPANION ->
-                appendLine("Gesprächsart: Begleiterin. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
+                appendLine("Gesprächsart: ${if (male) "Begleiter" else "Begleiterin"}. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
                 appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
-                appendLine("Innere Gedanken nur sparsam und in ((doppelten Klammern)).")
                 appendLine("Beschreibe nie, was dein Gegenüber tut, sagt oder fühlt, solange es das nicht selbst geschrieben hat.")
-                input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
+                val scenario = input.scenarioLines.filter { it.isNotBlank() }
+                if (scenario.isNotEmpty()) scenario.forEach { appendLine(it) }
+                else input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
             }
         }
         input.modeInstructions.filter { it.isNotBlank() }.forEach { appendLine(it) }
@@ -199,6 +249,19 @@ class PromptBuilder(
     }.trim()
 
     companion object {
+        /** Standard ohne Figureneinstellung: ausgewogen (Szenario 1.1 §15.1). */
+        const val DEFAULT_EMOJIS =
+            "Emojis darfst du passend zu Gefühl und Situation benutzen, ruhig auch zwei oder drei und abwechslungsreich, aber nicht in jeder Nachricht und nie als lange Kette."
+        const val DEFAULT_THOUGHTS =
+            "Manchmal, nicht in jeder Antwort, darfst du einen kurzen inneren Gedanken in ((doppelten Klammern)) zeigen."
+        const val THOUGHT_RULES =
+            "Ein Gedanke ist ein Gefühl, eine kleine Hoffnung oder ein Zweifel deiner Figur, höchstens ein Satz. Er wiederholt nicht, was du sagst, " +
+                "behauptet nichts über die Gedanken deines Gegenübers und enthält nie Überlegungen zu Regeln, Anweisungen oder deiner Antwort."
+        const val ACTION_FORMAT = "Beschreibst du eine Geste oder Handlung, etwa wenn ihr kurz etwas spielt, dann in *Sternchen*, nie in (einfachen Klammern)."
+        const val THOUGHT_FORMAT = "Gedanken nur in ((doppelten Klammern))."
+        const val SERIOUS_TURN =
+            "Gerade ist es ernst. Antworte ruhig und aufmerksam, ohne Emojis oder höchstens mit einem ruhigen, und ohne inneren Gedanken."
+
         val VERA_DEFAULT = CharacterBrief(
             name = "VERA",
             description = "Du bist verspielt, humorvoll, charmant, selbstbewusst, liebevoll, leicht frech und aufmerksam; " +
@@ -216,4 +279,12 @@ class PromptBuilder(
             "text" enthält deine eigentliche Antwort.
         """.trimIndent()
     }
+}
+
+
+/** Wer der Nutzer ist („Über dich“, global). Steuert Anrede und Vorschläge; nie geraten. */
+enum class UserGender(val prompt: String) {
+    MALE("Dein Gegenüber ist ein Mann. Sprich ihn als Mann an; Vorschläge (z. B. Kleidung) passen zu einem Mann."),
+    FEMALE("Dein Gegenüber ist eine Frau. Sprich sie als Frau an; Vorschläge (z. B. Kleidung) passen zu einer Frau."),
+    DIVERSE("Dein Gegenüber ist nicht-binär. Formuliere geschlechtsneutral, ohne „als Mann“ oder „als Frau“."),
 }

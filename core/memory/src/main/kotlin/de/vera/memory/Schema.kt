@@ -8,7 +8,7 @@ package de.vera.memory
  * Umlaute faltet der Tokenizer (`remove_diacritics 2`).
  */
 object Schema {
-    const val VERSION = 9
+    const val VERSION = 13
 
     private val V1 = listOf(
         """CREATE TABLE characters (
@@ -441,7 +441,165 @@ object Schema {
         "CREATE INDEX idx_msg_scene ON messages(adult_scene_id)",
     )
 
-    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9)
+    /**
+     * v10: Rollen- und Beziehungssystem 3.1 (docs/ROLLENSYSTEM_3_1_PHASE_A_B.md §B3). Feste Rollen liegen im Code
+     * (`RoleCatalog`), hier nur eigene Rollen und die Kanten des Beziehungsnetzes je Storyline. Die Familienkennzeichnung
+     * ist per CHECK an die Klasse gebunden; beim Lesen wird trotzdem neu eingestuft, die strengere Klasse gewinnt.
+     */
+    private val V10 = listOf(
+        """CREATE TABLE custom_relationship_roles (
+            role_id TEXT PRIMARY KEY CHECK (role_id LIKE 'custom.%'),
+            name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+            category TEXT NOT NULL CHECK (category IN ('WOHNEN','FAMILIE','FREUNDSCHAFT','ARBEIT','BILDUNG','PARTNERSCHAFT','ALLTAG','FANTASIE')),
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 300),
+            aliases TEXT NOT NULL DEFAULT '' CHECK (length(aliases) <= 200),
+            expectations TEXT NOT NULL DEFAULT '' CHECK (length(expectations) <= 300),
+            comm_style TEXT NOT NULL DEFAULT '' CHECK (length(comm_style) <= 200),
+            social_distance TEXT NOT NULL DEFAULT 'MITTEL' CHECK (social_distance IN ('NAH','MITTEL','FERN')),
+            history_hint TEXT NOT NULL DEFAULT '' CHECK (length(history_hint) <= 300),
+            is_family INTEGER NOT NULL CHECK (is_family IN (0,1)),
+            is_professional INTEGER NOT NULL CHECK (is_professional IN (0,1)),
+            adult_class TEXT NOT NULL CHECK (adult_class IN ('FAMILY','MINOR_CONTEXT','UNCLEAR','POWER_REVIEW','ELIGIBLE')),
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            CHECK (is_family = 0 OR adult_class = 'FAMILY'),
+            CHECK (category <> 'FAMILIE' OR is_family = 1)
+        )""",
+        """CREATE TABLE relationship_edges (
+            edge_id TEXT PRIMARY KEY,
+            branch_id TEXT NOT NULL DEFAULT '',
+            from_node TEXT NOT NULL,
+            to_node TEXT NOT NULL,
+            role_id TEXT NOT NULL,
+            label TEXT NOT NULL DEFAULT '' CHECK (length(label) <= 80),
+            description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 300),
+            status TEXT NOT NULL DEFAULT 'AKTIV' CHECK (status IN ('AKTIV','FRUEHER','ENTFREMDET','GETRENNT')),
+            since_text TEXT NOT NULL DEFAULT '' CHECK (length(since_text) <= 80),
+            contact_frequency TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (contact_frequency IN ('UNBEKANNT','TAEGLICH','WOECHENTLICH','MONATLICH','SELTEN')),
+            closeness TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (closeness IN ('UNBEKANNT','GERING','MITTEL','HOCH')),
+            trust TEXT NOT NULL DEFAULT 'UNBEKANNT' CHECK (trust IN ('UNBEKANNT','GERING','MITTEL','HOCH')),
+            comm_style TEXT NOT NULL DEFAULT '' CHECK (length(comm_style) <= 200),
+            shared_history TEXT NOT NULL DEFAULT '' CHECK (length(shared_history) <= 500),
+            boundaries TEXT NOT NULL DEFAULT '' CHECK (length(boundaries) <= 300),
+            power_ack INTEGER NOT NULL DEFAULT 0 CHECK (power_ack IN (0,1)),
+            open_questions TEXT NOT NULL DEFAULT '' CHECK (length(open_questions) <= 300),
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            CHECK (from_node <> to_node),
+            UNIQUE (branch_id, from_node, to_node)
+        )""",
+        "CREATE INDEX idx_edges_to ON relationship_edges(branch_id, to_node)",
+        "ALTER TABLE relationship_events ADD COLUMN edge_id TEXT",
+        "ALTER TABLE relationship_events ADD COLUMN other_character_id TEXT",
+    )
+
+    /**
+     * v11: Erwachsenenbereich 3.0 (docs/ERWACHSENENBEREICH_3_PHASE_A_B.md §5). Bewertungen zum Präferenzkatalog je Figur
+     * (Katalog im Code, `AdultCatalog`). Neutral = keine Zeile. Harte Grenzen nur von Hand, Lernen schreibt nie direkt hierher.
+     */
+    private val V11 = listOf(
+        """CREATE TABLE character_adult_prefs (
+            id INTEGER PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            pref_key TEXT NOT NULL CHECK (length(pref_key) BETWEEN 1 AND 60),
+            rating TEXT NOT NULL CHECK (rating IN ('LIKE','MAYBE','DISLIKE','HARD_LIMIT')),
+            weight INTEGER NOT NULL DEFAULT 2 CHECK (weight BETWEEN 1 AND 3),
+            note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 200),
+            source TEXT NOT NULL CHECK (source IN ('MANUAL','USER_CONFIRMED')),
+            updated_at INTEGER NOT NULL,
+            CHECK (rating <> 'HARD_LIMIT' OR source = 'MANUAL'),
+            UNIQUE (character_id, pref_key)
+        )""",
+        "ALTER TABLE character_adult_settings ADD COLUMN aftercare_enabled INTEGER NOT NULL DEFAULT 1 CHECK (aftercare_enabled IN (0,1))",
+        "ALTER TABLE character_adult_settings ADD COLUMN ask_when_unsure INTEGER NOT NULL DEFAULT 1 CHECK (ask_when_unsure IN (0,1))",
+        "ALTER TABLE character_adult_settings ADD COLUMN version INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE character_adult_items ADD COLUMN pref_key TEXT",
+    )
+
+    /**
+     * v12: Szenario- und Interaktionssystem 1.0 (docs/briefs/VERA_SCENARIO_SYSTEM_1_KONZEPT.md §2). Ein fiktives Treffen
+     * je Zeile mit eigenem Gespräch. Bewusst ohne Nähe-Stufe, Obergrenze, Zustimmung, Rolle oder Alter: ein Szenario kann
+     * nie eine Freigabe tragen. Ereignisse liegen in memory_items (STORY_EVENT, SHARED_FICTION, PART_OF_SCENE).
+     * Nur CREATE: alte Chats bleiben unverändert, es werden keine Szenarien aus alten Nachrichten erzeugt.
+     */
+    private val V12 = listOf(
+        """CREATE TABLE scenarios (
+            scenario_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT NOT NULL UNIQUE REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            scenario_type TEXT NOT NULL CHECK (scenario_type IN ('CAFE','RESTAURANT','WALK','CITY','TRIP','MOVIE_GAME_NIGHT','QUIET_EVENING','FREE')),
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE','PAUSED','ENDED','ARCHIVED')),
+            title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+            setting TEXT NOT NULL DEFAULT '' CHECK (length(setting) <= 300),
+            tone TEXT NOT NULL DEFAULT '' CHECK (length(tone) <= 80),
+            phase TEXT NOT NULL DEFAULT 'START',
+            location TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 120),
+            situation TEXT NOT NULL DEFAULT '' CHECK (length(situation) <= 300),
+            open_points TEXT NOT NULL DEFAULT '[]',
+            summary TEXT NOT NULL DEFAULT '' CHECK (length(summary) <= 600),
+            summary_version INTEGER NOT NULL DEFAULT 0,
+            summary_until_message TEXT,
+            last_message_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            started_at INTEGER,
+            ended_at INTEGER
+        )""",
+        "CREATE INDEX idx_scen_char ON scenarios(character_id, status, updated_at)",
+        "CREATE UNIQUE INDEX idx_scen_one_active ON scenarios(character_id) WHERE status = 'ACTIVE'",
+    )
+
+    /**
+     * v13: Chatverlauf & Ereignissystem 2.0 (docs/CHATVERLAUF_2_PHASE_A.md §5, ADR-048).
+     * `conversation_state`: Gesprächszustand je Gespräch (Thema, vorheriges Thema, offene Fragen, letzte Absicht, Zeitpunkte).
+     * `chat_events`: offene Punkte und wichtige Mitteilungen (Termin, Vorhaben, Neuigkeit, Zusage der Figur) mit Herkunft,
+     * Zeitbezug, Status und Bremse gegen wiederholtes Nachfragen. Fiktion nur mit origin FICTION, Vermutungen nie sicher.
+     * Nur CREATE: alte Gespräche bekommen keinen erfundenen Zustand, aus alten Nachrichten entstehen keine Ereignisse.
+     */
+    private val V13 = listOf(
+        """CREATE TABLE conversation_state (
+            conversation_id TEXT PRIMARY KEY REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+            topic_terms TEXT NOT NULL DEFAULT '',
+            topic_label TEXT NOT NULL DEFAULT '' CHECK (length(topic_label) <= 120),
+            previous_terms TEXT NOT NULL DEFAULT '',
+            previous_label TEXT NOT NULL DEFAULT '' CHECK (length(previous_label) <= 120),
+            open_user_question TEXT CHECK (open_user_question IS NULL OR length(open_user_question) <= 120),
+            open_character_question TEXT CHECK (open_character_question IS NULL OR length(open_character_question) <= 120),
+            last_intent TEXT,
+            last_user_at INTEGER NOT NULL DEFAULT 0,
+            last_character_at INTEGER NOT NULL DEFAULT 0,
+            session_started_at INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE chat_events (
+            event_id TEXT PRIMARY KEY,
+            character_id TEXT NOT NULL REFERENCES characters(character_id) ON DELETE CASCADE,
+            conversation_id TEXT,
+            branch_id TEXT NOT NULL DEFAULT '',
+            event_type TEXT NOT NULL CHECK (event_type IN ('APPOINTMENT','PLAN','NEWS','PROMISE_CHARACTER','OPEN_QUESTION','RECURRING_TOPIC')),
+            summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 200),
+            terms TEXT NOT NULL DEFAULT '',
+            occurs_at INTEGER,
+            occurs_precision TEXT NOT NULL CHECK (occurs_precision IN ('EXACT','DAY','WEEK','VAGUE','NONE')),
+            recorded_at INTEGER NOT NULL,
+            participants TEXT NOT NULL DEFAULT '' CHECK (length(participants) <= 120),
+            source_message_id TEXT NOT NULL,
+            origin TEXT NOT NULL CHECK (origin IN ('USER_STATED','CHARACTER_STATED','FICTION','INFERRED')),
+            confidence REAL NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+            status TEXT NOT NULL CHECK (status IN ('OPEN','DONE','SUPERSEDED','DISCARDED')),
+            linked_event_id TEXT,
+            last_mentioned_at INTEGER,
+            mention_count INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            CHECK (origin <> 'INFERRED' OR confidence <= 0.6),
+            CHECK ((occurs_at IS NULL) = (occurs_precision IN ('VAGUE','NONE')))
+        )""",
+        "CREATE INDEX idx_chat_events ON chat_events(character_id, status, occurs_at)",
+    )
+
+    private val MIGRATIONS: Map<Int, List<String>> = mapOf(1 to V1, 2 to V2, 3 to V3, 4 to V4, 5 to V5, 6 to V6, 7 to V7, 8 to V8, 9 to V9, 10 to V10, 11 to V11, 12 to V12, 13 to V13)
 
     /** Nur für Tests: bis zu einer bestimmten Version migrieren. */
     internal fun migrateTo(db: SqlDb, target: Int) {

@@ -7,7 +7,12 @@ import de.vera.relationship.state.RelationshipState
 import de.vera.relationship.state.Stage
 import java.time.LocalDate
 
-/** Speichert den Beziehungsstand je Charakter; die Regeln liegen in [RelationshipRules]. */
+/**
+ * Alte Anzeige-Tabelle `relationship_state` (12 Stufen). Seit ADR-042 nur noch Projektion des Beziehungsmodells;
+ * seit Audit T04 (ADR-049) liest die App sie nicht mehr. Sie wird weiter geschrieben, damit ältere App-Fassungen und
+ * Sicherungen von vor Schema v8 lesbar bleiben ([RelationshipStore] importiert daraus). Entfernen erst mit eigener
+ * Migration und Rückfallplan (WP7). [record]/[update]/[reset] nur noch in Tests.
+ */
 class RelationshipRepository(private val db: SqlDb, private val clock: () -> Long = System::currentTimeMillis) {
 
     /** Beziehungssystem 2.0 (ADR-042): Gesprächssteuerung mit Ereignissen. Dieses Repository bleibt die Anzeige-Projektion. */

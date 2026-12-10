@@ -258,6 +258,18 @@ fun CharacterEditScreen(
             OutlinedButton(onClick = { previewOpen = true }) { Text("Vorschau") }
         }
 
+        if (settings.adultLocked && !settings.friendshipOnly && (area == null || area == Area.ADULT)) {
+            Text(
+                "🔒 Für diese Figur gibt es fest keinen Erwachsenenbereich. Romantik bleibt über das Beziehungssystem möglich.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (settings.friendshipOnly && (area == null || area == Area.ADULT || Category.ROMANCE in area.categories)) {
+            Text(
+                "🔒 Diese Figur ist fest als Freundschaft angelegt. Romantik und Erwachsenenbereich sind für sie dauerhaft aus und lassen sich nicht einschalten.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (previewOpen) CharacterPreview(
             container, name.trim(), description.trim(),
             de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
@@ -293,6 +305,7 @@ fun CharacterEditScreen(
                             Area.ADULT -> if (!saved) "erst nach dem Speichern" else if ((original.age ?: 0) < 18) "braucht ein Alter ab 18" else "geschützt, mit Fingerabdruck"
                             Area.ROMANCE -> if (!romanceAllowed) "aus: für alle ausgeschaltet" else if (settings.single("romantik.figur") == "aus") "aus für diese Figur" else if (n == 0) "Standard" else "eingerichtet · $n"
                             Area.MEMORY, Area.AI, Area.DATA -> a.about
+                            Area.ROLE -> if (!saved) "erst nach dem Speichern" else "Rolle, Vorgeschichte, Verbindungen"
                             else -> if (n == 0) "Standard" else "eingerichtet · $n"
                         }
                         Card(Modifier.fillMaxWidth().clickable(enabled = a != Area.ADULT || saved) { areaName = a.name }) {
@@ -498,7 +511,17 @@ fun CharacterEditScreen(
                 TextButton(onClick = { confirmReset = true }) { Text("Profil zurücksetzen") }
                 if (saved && list.size > 1) OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Charakter löschen") }
             }
+            Area.OPENING -> {
+                Text(area.label, style = MaterialTheme.typography.headlineSmall)
+                OpeningSection(
+                    container, name.trim(), description.trim(),
+                    de.vera.memory.CharacterProfile(appearance.trim(), origin.trim(), job.trim(), hobbies.trim(), backstory.trim()).promptLines(age.trim().toIntOrNull()),
+                    address.trim().ifBlank { null }, knownBefore = backstory.isNotBlank(), settings = settings, romanceAllowed = romanceAllowed,
+                    onChange = { s -> settings = s }, characterId = original.id.takeIf { saved },
+                )
+            }
             Area.ADULT -> AdultSettingsPage(container, original.id, name.ifBlank { original.name }, original.age)
+            Area.ROLE -> RolePage(container, original.id, name.ifBlank { original.name }, saved)
             else -> {
                 Text(area.label, style = MaterialTheme.typography.headlineSmall)
                 Categories(area)
@@ -594,7 +617,12 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
     androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.engine.current(id, romance).display } }
     // Beziehungssystem 2.0 (ADR-042): Startstufe setzt Phase, Beziehungsart und Grundwerte; null = zurücksetzen.
     fun set(stage: de.vera.relationship.state.Stage?) = scope.launch {
-        rel = container.database.use { h -> h.relationship.engine.startAt(id, stage, romance).display }
+        rel = container.database.use { h ->
+            // Erwachsenenmodus 2.0 M5: offen oder heimlich verliebt startet mit höherer Anziehung (nur bei erlaubter Romantik).
+            val figure = h.characterSettings.get(id)
+            val feelings = figure.single("romantik.gefuehle").takeIf { de.vera.character.FigureSwitches.romance(figure) }
+            h.relationship.engine.startAt(id, stage, romance, feelings).display
+        }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
     val name = container.characters.list.collectAsState().value.firstOrNull { it.id == id }?.name ?: "Sie"
