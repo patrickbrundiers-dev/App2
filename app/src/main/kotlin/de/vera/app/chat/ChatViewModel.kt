@@ -537,7 +537,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         consent.onUserAction(if (fade) UserAction.FadeOut else UserAction.BackToNormal)
         fadeNote = fade
         stoppedEarlier = true
-        aftercareLines = de.vera.relationship.consent.Aftercare.lines(adult?.settings, adult?.items.orEmpty())
+        // Intimes Erleben L1: Ton je Figur und Abwechslung je Szene.
+        aftercareLines = de.vera.relationship.consent.Aftercare.lines(
+            adult?.settings, adult?.items.orEmpty(), adult?.traits.orEmpty(), env.sceneId.hashCode(), faded = fade,
+        )
         aftercareLeft = if (aftercareLines.isEmpty()) 0 else de.vera.relationship.consent.Aftercare.TURNS
         _state.update {
             it.copy(
