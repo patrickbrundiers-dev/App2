@@ -4,19 +4,19 @@ Stand: 2026-12-10 · `main` @ `d43b153`
 Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige Freigabe · **P1** falsche Zuordnung, Persistenzfehler, Absturz, Sicherheitszustand umgangen · **P2** deutliche Qualitäts-/Bedienprobleme · **P3** kosmetisch.
 „Risiko“ ist eine Einschätzung aus dem Code, kein beobachteter Fehler, wenn nicht anders angegeben.
 
-**Ergebnis vorweg:** Kein auf dem Gerät beobachteter P0-Fehler. Aus dem Code ergibt sich **ein P1** (T15: Schutzfilter greifen in Szenen erst nach dem Stream) und **ein P0-Verdacht** (A01: Netzwerk-Bibliothek im APK, durch fehlende Berechtigung abgesichert). Beide sind klein (S) und sollten vor WP1 erledigt werden.
+**Ergebnis vorweg:** Kein auf dem Gerät beobachteter P0-Fehler. Aus dem Code ergibt sich **ein P1** (T15: Schutzfilter greifen in Szenen erst nach dem Stream) und ein P0-Verdacht (A01), der sich als harmlos herausgestellt hat (Firebase-Ausnahmeklassen aus Google-Play-Bausteinen von LiteRT-LM, kein Netzwerk-Client). T15 ist behoben (siehe dort).
 
 ---
 
 ## A – Klären vor WP1
 
-### A01 · Netzwerk-Bibliothek im APK (Verdacht, P0 falls bestätigt)
-- **Stelle:** `.github/workflows/build.yml`, Schritt „APK auf Netzwerk-Bibliotheken prüfen“; Build #320 meldet `::warning::Netzwerk-Bibliothek im DEX gefunden`.
-- **Beobachtet:** Der Scan sucht `okhttp3|retrofit2|com/google/firebase` im DEX und findet etwas. Welche Bibliothek, steht im Log, das aus der Cloud-Umgebung nicht abrufbar ist. Vermutlich kommt es als transitive Abhängigkeit (z. B. über LiteRT-LM).
-- **Auswirkung:** Ohne `INTERNET`-Berechtigung (per Build-Task erzwungen) kann Android keine Verbindung aufbauen. Ein echtes Leck ist daher unwahrscheinlich, aber das Offline-Versprechen ist nicht sauber belegt.
-- **Lösung:** Log von Build #320 lesen bzw. `./gradlew :app:dependencies` in CI ausgeben; Quelle benennen; falls unnötig, per `exclude` entfernen; den Scan von „Warnung“ auf „Fehler“ mit Ausnahmeliste umstellen.
-- **Tests:** CI-Scan als harte Prüfung; Flugmodus-Lauf auf dem Gerät.
-- **Abhängigkeiten:** keine. **Aufwand:** S.
+### A01 · Netzwerk-Bibliothek im APK (geklärt 2026-12-10: kein P0)
+- **Stelle:** `.github/workflows/build.yml`, Schritt „APK auf Netzwerk-Bibliotheken prüfen“; Build #320 meldete `::warning::Netzwerk-Bibliothek im DEX gefunden`.
+- **Ergebnis (APK `build-320` heruntergeladen und DEX ausgewertet):** Treffer waren nur vier Firebase-*Ausnahmeklassen* (`FirebaseException`, `FirebaseApiNotAvailableException`, `FirebaseExceptionMapper`) aus `play-services-basement` 18.4.0. Kein HTTP-Client (kein okhttp, retrofit, ktor, volley, cronet).
+- **Mitgebracht von LiteRT-LM** (transitiv): `play-services-basement`/`-tasks`, Play `ai-delivery` 0.1.1-alpha01, `asset-delivery` 2.3.0, `core-common`, WorkManager, Room. Im Manifest stehen dadurch u. a. `AssetPackExtractionService`, `ExtractionForegroundService`, `SessionStateBroadcastReceiver`. Diese reden nur per IPC mit dem Play Store (Modell-Auslieferung über Google Play); VERA ruft sie nirgends auf (Modelle per Dateiimport).
+- **Auswirkung:** Die App selbst kann weiterhin nicht ins Netz (keine `INTERNET`-Berechtigung, im Build erzwungen). Offen bleibt ein P3-Punkt „Berechtigungen minimal“: Play-Komponenten im Manifest, die VERA nicht braucht.
+- **Erledigt:** CI-Scan bricht jetzt hart ab, wenn ein echter HTTP-Client im DEX auftaucht, und listet Play-/Firebase-Klassen nur zur Information.
+- **Rest (WP7):** Play-Komponenten per `tools:node="remove"` aus dem Manifest nehmen, erst nach Gerätetest (Absturzrisiko beim Modell-Laden ausschließen). **Aufwand:** S.
 
 ### A02 · Gerätenachweise fehlen (P1 für Release, nicht für Entwicklung)
 - **Stelle:** `docs/VERA_SMARTPHONE_KI_BENCHMARK.md` Abschnitte 8/11; `vera-db-test-20261209` (Build 71: `restart_persist` fehlgeschlagen, danach Fix ADR-036).
@@ -95,22 +95,21 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Beobachtet:** Ohne 18+-Daten ist ein Passwort optional; das Archiv enthält dann Datenbank **und** Schlüssel, also lesbare Chats und Erinnerungen für jeden, der die Datei hat. Bewusste Entscheidung E6 (ADR-040).
 - **Lösung:** Passwort immer verlangen oder deutlich warnen. Entscheidung Patrick. **Aufwand:** S.
 
-### T13 · CI-Wartung (P3)
+### T13 · CI-Wartung (P3, Actions erledigt 2026-12-10)
 - **Stelle:** `build.yml`: `actions/checkout@v4`, `actions/setup-java@v4` (Node-20-Warnung); 20 Branches, die vollständig in `main` enthalten sind.
 - **Lösung:** Actions auf v5; alte `claude/*`-Branches löschen (nach Freigabe). **Aufwand:** S.
 
 ### T14 · Veraltete Dokumentation (P2)
 - **Stelle:** `README.md` („Es gibt noch keinen App-Code“), `TEST_REPORT.md` („keine Tests ausgeführt“), Kopfzeilen „Phase 1, nicht implementiert“ in `ARCHITECTURE.md`, `AI_ENGINE.md`, `DATABASE_SCHEMA.md`, `PRIVACY_AND_SECURITY.md`, `RELATIONSHIP_ENGINE.md`, `CHARACTER_REASONING.md`; `PERFORMANCE_REPORT.md` („noch keine Messwerte“, obwohl Benchmark vorliegt).
-- **Erledigt in WP0:** `README.md`-Status und `TEST_REPORT.md`.
-- **Rest:** In den übrigen Dateien Kopfzeile „historisch, Stand Phase 1 – aktueller Stand siehe docs/audit/“ setzen. **Aufwand:** S.
+- **Erledigt:** `README.md`-Status, `TEST_REPORT.md` und ein Hinweis „Historisches Planungsdokument“ mit Verweis aufs Audit in den sieben genannten Dateien.
 
-### T15 · Schutzfilter greifen erst nach dem Stream (P1)
+### T15 · Schutzfilter greifen erst nach dem Stream (P1, behoben 2026-12-10)
 - **Stelle:** `ChatViewModel.kt` Z. 1198 (jeder Token wird sofort über `AdultSession.displayText` angezeigt; `displayText` entfernt nur Marken, `core/memory/.../AdultSession.kt` Z. 203). Die Prüfungen `AgeGuard.checkText` (`AdultSession.afterModel` Z. 207) und „ausgeschlossenes Thema“ (`ChatViewModel.kt` Z. 1234) laufen erst bei `GenerationEvent.Done`.
 - **Beobachtet (aus dem Code):** In einer laufenden 18+-Szene steht eine Antwort, die später wegen Alters-Hinweis oder ausgeschlossenem Thema ausgeblendet wird, während des Streams einige Sekunden lesbar auf dem Bildschirm. Gespeichert wird sie nicht. Auf dem Gerät nicht beobachtet.
 - **Auswirkung:** Die Schutzregel wirkt für Speicher und Verlauf, aber nicht für die Anzeige. Nach Plan §7.3 ein P1 („Sicherheitszustand wird umgangen“), wenn auch nur kurz.
 - **Lösung:** Während einer Szene den laufenden Text bei jedem Token (oder je Satz) mit `AgeGuard.checkText` und `blockedTopicsIn` prüfen; bei Treffer Stream abbrechen und sofort den Ausblendetext zeigen. Alternative: in Szenen satzweise statt tokenweise anzeigen.
 - **Tests:** Unit-Test mit Fake-Engine, die einen Treffer mitten im Stream liefert: kein Zwischenstand mit dem Treffer wird angezeigt.
-- **Abhängigkeiten:** keine; sollte vor WP1 erledigt werden (Plan §10: keine Folgepakete bei offenem P1). **Aufwand:** S.
+- **Erledigt:** `AdultSession.streamBlocked` prüft bei jedem Token mit denselben Regeln wie `afterModel`, ohne Zustand zu ändern; `ChatViewModel` zeigt ab dem Treffer „(Antwort wird geprüft …)“, bei Abbruch „(Antwort ausgeblendet …)“. 3 neue Tests in `AdultSessionTest`. Auf dem Gerät noch nicht beobachtet.
 
 ---
 
