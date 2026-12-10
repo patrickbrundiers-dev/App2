@@ -35,6 +35,10 @@ data class TurnContext(
     /** Geschützter 18+-Block, nur in aktiver Szene. */
     val protectedLines: List<String> = emptyList(),
     val serious: Boolean = false,
+    /** Chatverlauf 2.0 (ADR-048): Zeitlage, Wiederaufnahme, Bezug, höchstens ein offener Punkt ([ChatFlow]). */
+    val conversationLines: List<String> = emptyList(),
+    /** Chatverlauf 2.0 (ADR-048): Stilhinweise für diese Antwort ([StyleController]). */
+    val styleLines: List<String> = emptyList(),
 )
 
 object TurnPrompt {
@@ -51,8 +55,12 @@ object TurnPrompt {
     )
 
     /**
-     * Baut den Prompt-Eingang einer normalen Antwort. Reihenfolge der Blöcke wortgleich wie bisher in `ChatViewModel.send()`:
-     * Systemprompt-Zusätze = Beziehung, Stimmung, Modus; Zugkontext = Tagebuch, Initiative, Treffen-Ereignisse, Wissen.
+     * Baut den Prompt-Eingang einer normalen Antwort.
+     * - Systemprompt-Zusätze: nur der Modus (ändert sich selten).
+     * - Zugkontext (ändert sich je Nachricht): Gesprächslage (Zeit, Pause, Bezug, offener Punkt), Tagebuch, Initiative,
+     *   Treffen-Ereignisse, Wissen, Beziehung, Stimmung, zuletzt Stilhinweise.
+     * Chatverlauf 2.0 (ADR-048, Befund P1): Beziehung und Stimmung standen bis dahin im Systemprompt und änderten ihn fast
+     * bei jeder Nachricht; im Zugkontext kann llama.cpp den Anfang des Prompts wiederverwenden.
      */
     fun assemble(frame: Frame, ctx: TurnContext): PromptInput = PromptInput(
         requestId = frame.requestId,
@@ -64,8 +72,9 @@ object TurnPrompt {
         history = frame.history,
         userMessage = frame.userMessage,
         knownFacts = ctx.knownFacts,
-        modeInstructions = ctx.relationshipLines + ctx.moodLines + ctx.modeInstructions,
-        turnLines = ctx.diaryLines + ctx.initiativeLines + ctx.scenarioTurnLines + ctx.knowledgeLines,
+        modeInstructions = ctx.modeInstructions,
+        turnLines = ctx.conversationLines + ctx.diaryLines + ctx.initiativeLines + ctx.scenarioTurnLines + ctx.knowledgeLines +
+            ctx.relationshipLines + ctx.moodLines + ctx.styleLines,
         scenarioLines = ctx.scenarioLines,
         styleHints = ctx.styleHints,
         characterLines = ctx.characterLines,

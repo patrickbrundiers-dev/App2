@@ -64,6 +64,8 @@ data class UiMessage(
     val system: Boolean = false,
     /** Szenenrahmen des Erwachsenenbereichs (v9), zu dem die Nachricht gehört. */
     val sceneId: String? = null,
+    /** Chatverlauf 2.0 (ADR-048): Zeitpunkt der Nachricht (0 = unbekannt), für Pausen im Verlauf an das Modell. */
+    val at: Long = 0L,
 )
 
 data class ChatUiState(
@@ -333,7 +335,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Alte Schleifen-Antworten (vor dem Schleifenschutz gespeichert) gekürzt laden.
                     val text = if (role == ChatRole.VERA) RepetitionDetector.loopCut(m.text)?.let { m.text.take(it) + " …" } ?: m.text else m.text
                     val intimacy = IntimacyMode.entries.firstOrNull { it.name == m.intimacy } ?: IntimacyMode.NORMAL
-                    UiMessage(m.messageId, role, text, rating = ratings[m.messageId], intimacy = intimacy, sceneId = m.adultSceneId)
+                    UiMessage(m.messageId, role, text, rating = ratings[m.messageId], intimacy = intimacy, sceneId = m.adultSceneId, at = m.createdAt)
                 },
                 droppedFromContext = windowStart,
                 loading = false,
@@ -970,9 +972,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.update { it.copy(intimacyMode = mode, askFirst = askFirst ?: it.askFirst.takeIf { _ -> env != null }, sceneSuggested = false) }
 
         // Intime Nachrichten kommen nur innerhalb ihrer laufenden Szene in den Prompt (E3, ADR-040).
+        // Chatverlauf 2.0 (ADR-048): vor deiner ersten Nachricht nach einer längeren Pause steht eine feste Markierung
+        // („[am nächsten Tag]“), damit das Modell sieht, dass Zeit vergangen ist. Hängt nur an den Zeitstempeln: stabil.
+        val sentAt = System.currentTimeMillis()
+        val visible = s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }
         val fullHistory = HistoryFilter.apply(
-            s.messages.filter { it.error == null && !it.system && it.text.isNotBlank() }
-                .map { HistoryFilter.Entry(ChatMessage(it.role, it.text), it.intimacy, it.sceneId) },
+            visible.mapIndexed { idx, m ->
+                val mark = if (idx > 0 && m.role == ChatRole.USER) de.vera.conversation.TimeLens.marker(visible[idx - 1].at, m.at) else null
+                HistoryFilter.Entry(ChatMessage(m.role, if (mark != null) "$mark ${m.text}" else m.text), m.intimacy, m.sceneId)
+            },
             env,
         ) { ChatMessage(ChatRole.USER, HistoryFilter.GAP_NOTE) }
         if (windowStart > fullHistory.size) windowStart = 0
@@ -982,8 +990,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val answerId = UUID.randomUUID().toString()
         _state.update {
             it.copy(
-                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed, intimacy = modeBefore, sceneId = envBefore?.sceneId) +
-                    UiMessage(answerId, ChatRole.VERA, "", streaming = true, intimacy = mode, sceneId = env?.sceneId),
+                messages = it.messages + UiMessage(userMsgId, ChatRole.USER, trimmed, intimacy = modeBefore, sceneId = envBefore?.sceneId, at = sentAt) +
+                    UiMessage(answerId, ChatRole.VERA, "", streaming = true, intimacy = mode, sceneId = env?.sceneId, at = sentAt),
                 generating = true,
             )
         }
@@ -1002,6 +1010,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         var knowledgeLines: List<String> = emptyList()
         // Audit T15: true, sobald der laufende Text eine Schutzprüfung verletzt (dann wird nichts mehr angezeigt).
         var held = false
+        val flowActive = s.kind != ConversationKind.ROLEPLAY && meetupAtSend == null && !modeBefore.isEscalated && !mode.isEscalated && envBefore == null
+        val flowInput = de.vera.conversation.ChatFlow.Input(
+            characterId, conversationId, userMsgId, trimmed, sentAt,
+            lastMessageAt = visible.lastOrNull()?.at?.takeIf { it > 0 }, eventsAllowed = false,
+        )
+        var flowEventsAllowed = false
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -1009,6 +1023,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 var relationshipLines: List<String> = emptyList()
                 var moodLines: List<String> = emptyList()
                 var diaryLines: List<String> = emptyList()
+                var conversationLines: List<String> = emptyList()
+                var styleLines: List<String> = emptyList()
                 var profile: de.vera.character.ProfileCompiler.Compiled? = null
                 var serious = false
                 var figure = de.vera.character.CharacterSettings()
@@ -1074,14 +1090,24 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
-                    // Erwachsenenmodus 2.0 M7: wiederholte Formulierungen. Nur Antworten aus demselben Bereich (Szene oder normal).
+                    // Erwachsenenmodus 2.0 M7 + Chatverlauf 2.0 Phase C (ADR-048): Stilhinweise aus den eigenen letzten Antworten,
+                    // nur aus demselben Bereich (Szene oder normal), im Zugkontext. In einer Szene nur die Wiederholungsprüfung wie bisher.
                     val sceneNow = consent.envelope?.sceneId
-                    de.vera.relationship.consent.RepeatGuard.line(
-                        _state.value.messages.filter {
-                            it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
-                                (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
-                        }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text },
-                    )?.let { modeInstructions = modeInstructions + it }
+                    val ownAnswers = _state.value.messages.filter {
+                        it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
+                            (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
+                    }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text }
+                    styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(de.vera.relationship.consent.RepeatGuard.line(ownAnswers))
+                    else de.vera.conversation.StyleController.lines(
+                        de.vera.conversation.StyleController.Input(
+                            answers = ownAnswers,
+                            userText = trimmed,
+                            intent = de.vera.conversation.DialogueStateTracker.intent(trimmed),
+                            questions = de.vera.conversation.StyleController.Questions.of(figure.single("sprache.fragen")),
+                            fixedLength = figure.single("sprache.laenge") != null,
+                            serious = serious,
+                        ),
+                    )
                     if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
                         modeInstructions = modeInstructions + aftercareLines
                         aftercareLeft--
@@ -1107,7 +1133,21 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     // Gesprächstagebuch (Vorschlag 3), Fakten aus dem Gedächtnis, gelernte Stilhinweise.
                     val recall = de.vera.conversation.TurnMemory.recall(h.memory, h.diary, h.style, characterId, trimmed, s.kind, switches)
                     diaryLines = recall.diaryLines
-                    Triple(notes, recall.knownFacts, recall.styleHints).also {
+                    // Chatverlauf 2.0 (ADR-048): Zeitgefühl, Gesprächszustand, offene Punkte. Nur im Handy-Chat (nicht im
+                    // Rollenspiel, Treffen oder einer gesteigerten Szene); Punkte nur, wenn die Figur sich etwas merken darf.
+                    val flowNotes = if (!flowActive) emptyList() else runCatching {
+                        val gap = if (lastDay == null) 0L else java.time.temporal.ChronoUnit.DAYS.between(lastDay, LocalDate.now()).coerceAtLeast(0)
+                        val before = de.vera.conversation.ChatFlow.before(
+                            de.vera.memory.ConversationStateStore(h.db), de.vera.memory.ChatEventStore(h.db),
+                            flowInput.copy(
+                                eventsAllowed = switches.remember.also { flowEventsAllowed = it },
+                                promiseChosen = de.vera.relationship.domain.InitiativePlanner.pick(bond.model.threads, trimmed, gap, sentAt) != null,
+                            ),
+                        )
+                        conversationLines = before.lines
+                        before.notes
+                    }.getOrDefault(emptyList())
+                    Triple(notes + flowNotes, recall.knownFacts, recall.styleHints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
                         relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
                         knowledgeLines = runCatching { de.vera.memory.KnowledgeStore(h.db).promptLines(characterId) }.getOrDefault(emptyList()) +
@@ -1158,6 +1198,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             characterStyle = profile?.style.toPromptStyle(),
                             protectedLines = protectedLines,
                             serious = serious,
+                            conversationLines = conversationLines,
+                            styleLines = styleLines,
                         ),
                     ),
                 )
@@ -1214,6 +1256,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 )
                                 m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
                             }
+                            // Chatverlauf 2.0 (ADR-048, A1): wie oft die Engine das Gespräch fortsetzen konnte (Messen-Tab).
+                            container.engineReuse.value = container.engineReuse.value.let { (r, t) ->
+                                (if (event.stats.conversationReused) r + 1 else r) to t + 1
+                            }
                         }
                         is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
                         is GenerationEvent.Truncate -> if (!held) updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
@@ -1249,6 +1295,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     container.appScope.launch {
                         database.use { h ->
                             h.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, answer.intimacy.name, sc)
+                            if (flowActive && answer.intimacy == IntimacyMode.NORMAL && sc == null) runCatching {
+                                de.vera.conversation.ChatFlow.after(
+                                    de.vera.memory.ConversationStateStore(h.db), de.vera.memory.ChatEventStore(h.db),
+                                    flowInput.copy(eventsAllowed = flowEventsAllowed),
+                                    answerId, answer.text, System.currentTimeMillis(),
+                                )
+                            }
                             meetupAtSend?.let { m -> runCatching { h.scenarios.touch(m.id, answerId) } }
                             if (sc != null && consent.envelope?.sceneId == sc) runCatching { h.adult.updateScene(sc, "ACTIVE", answer.intimacy) }
                         }

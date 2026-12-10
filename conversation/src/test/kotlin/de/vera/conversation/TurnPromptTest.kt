@@ -17,16 +17,22 @@ class TurnPromptTest {
     private val ctx = TurnContext(
         knownFacts = listOf("F"), relationshipLines = listOf("R"), moodLines = listOf("M"), modeInstructions = listOf("I"),
         diaryLines = listOf("D"), initiativeLines = listOf("N"), scenarioTurnLines = listOf("S"), knowledgeLines = listOf("K"),
-        protectedLines = listOf("P"), characterLines = listOf("C"),
+        protectedLines = listOf("P"), characterLines = listOf("C"), conversationLines = listOf("G"), styleLines = listOf("Y"),
     )
 
     @Test fun blocksKeepTheirOrder() {
         val i = TurnPrompt.assemble(frame(), ctx)
-        assertEquals(listOf("R", "M", "I"), i.modeInstructions, "Systemprompt: Beziehung, Stimmung, Modus")
-        assertEquals(listOf("D", "N", "S", "K"), i.turnLines, "Zugkontext: Tagebuch, Initiative, Treffen, Wissen")
+        assertEquals(listOf("I"), i.modeInstructions, "Systemprompt: nur Modus")
+        assertEquals(listOf("G", "D", "N", "S", "K", "R", "M", "Y"), i.turnLines, "Zugkontext: Gesprächslage, Tagebuch, Initiative, Treffen, Wissen, Beziehung, Stimmung, Stil")
         assertEquals(listOf("F"), i.knownFacts)
         assertEquals(listOf("P"), i.protectedLines)
         assertEquals("Patrick", i.userAddress)
+    }
+
+    @Test fun changingLinesDoNotTouchSystemPrompt() {
+        val a = PromptBuilder().build(TurnPrompt.assemble(frame(), ctx)).request.systemPrompt
+        val b = PromptBuilder().build(TurnPrompt.assemble(frame(), ctx.copy(relationshipLines = listOf("R2"), moodLines = listOf("M2"), styleLines = listOf("Y2"), conversationLines = listOf("G2")))).request.systemPrompt
+        assertEquals(a, b, "Beziehung, Stimmung, Stil und Gesprächslage ändern den Systemprompt nicht (ADR-048)")
     }
 
     @Test fun sceneTextOnlyInRoleplay() {

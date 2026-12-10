@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chatverlauf & Ereignisse 2.0 (ADR-048)
+- VERA weiß jetzt, welcher Tag und welche Tageszeit ist und wie lange ihr nicht geschrieben habt. „Gestern“, „morgen“ oder „am Montag“ versteht sie anhand der echten Uhrzeit. Nach einer Pause begrüßt sie dich nicht jedes Mal neu.
+- Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.
+- Termine, Vorhaben und Neuigkeiten aus dem Chat („Ich hab morgen Zahnarzt“) notiert sie und fragt später einmal beiläufig nach. Abgesagt, verschoben oder erledigt erkennt sie auch. Zu sehen und zu löschen unter „Offene Punkte“ auf der Profilseite.
+- Natürlicherer Stil: Endeten die letzten Antworten mit einer Frage oder fingen gleich an, bekommt sie für die nächste Antwort einen Hinweis. Kurze Nachricht, kurze Antwort.
+- Messen: Unter jeder Antwort steht, ob das Gespräch fortgesetzt oder neu eingelesen wurde.
+- Datenbank v13 (zwei neue Tabellen, alte Daten bleiben unverändert).
+
 ### 2026-12-10 – Chat-Ablauf absichern, Schritt 1 (ADR-047)
 - Intern: Die Prüfungen vor und nach der Antwort liegen jetzt in einem eigenen, getesteten Baustein. Für dich ändert sich nichts am Verhalten.
 - Benachrichtigungen („sie meldet sich“) klingen jetzt nach dem Profil der Figur (Persönlichkeit und Stil), wie im Chat.
