@@ -197,3 +197,22 @@ class EmojiThoughtPromptTest {
         assertEquals(null, calm.turnContext)
     }
 }
+
+/** Szenario 1.0 Paket 4: Treffenblock ersetzt im Rollenspiel die Szenenzeile, sonst nirgends. */
+class ScenarioBlockPromptTest {
+    private fun input(kind: ConversationKind, lines: List<String>) =
+        PromptInput("r", PromptBuilder.VERA_DEFAULT, kind, scene = "Alte Szene", history = emptyList(), userMessage = "Hi", scenarioLines = lines)
+
+    @Test fun replacesSceneLineInRoleplay() {
+        val p = PromptBuilder().build(input(ConversationKind.ROLEPLAY, listOf("Ihr spielt gerade ein erfundenes gemeinsames Erlebnis."))).request.systemPrompt
+        assertTrue("erfundenes gemeinsames Erlebnis" in p)
+        assertTrue("Szene: Alte Szene" !in p)
+        val plain = PromptBuilder().build(input(ConversationKind.ROLEPLAY, emptyList())).request.systemPrompt
+        assertTrue("Szene: Alte Szene" in plain)
+    }
+
+    @Test fun neverInChat() {
+        val p = PromptBuilder().build(input(ConversationKind.COMPANION, listOf("Ihr spielt gerade ein erfundenes gemeinsames Erlebnis."))).request.systemPrompt
+        assertTrue("erfundenes gemeinsames Erlebnis" !in p)
+    }
+}

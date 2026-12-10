@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Szenario 1.0, Paket 4: gemeinsame Erlebnisse in der App
+- Chatmenü: „Gemeinsames Erlebnis starten …“ mit Vorlagen (Café, Restaurant, Spaziergang, Stadtbummel, Ausflug, Film-/Spieleabend, ruhiger Abend, frei). Jedes Treffen ist ein eigenes, als erfunden markiertes Gespräch.
+- Im Treffen zeigt eine Leiste Titel, Ort und Phase, mit „Pause“ und „Beenden“. Ein pausiertes Treffen erscheint als Karte im Hauptchat zum Fortsetzen.
+- VERA hält den Stand des Treffens alle paar Nachrichten fest und schreibt beim Beenden einen kurzen Rückblick. Ereignisse kannst du unter „Gemeinsame Erlebnisse“ bestätigen oder löschen, Treffen archivieren oder löschen.
+- Beendete Treffen zählen als gemeinsame Geschichte, nie als echtes Erlebnis. Im Treffen gibt es kein Tagebuch, kein Fakten-Lernen und keine Benachrichtigungen; Nähe-Prüfungen gelten wie bisher, dazu der Text des Treffens.
+
 ### 2026-12-09 – Intimmodus: Szene nach Neustart fortsetzen
 - Lief beim Schließen der App eine Szene, die nicht gestoppt oder beendet war, erscheint im selben Gespräch 24 Stunden lang „Szene fortsetzen“. Erst dein Tipp startet sie neu, auf „romantisch“ und mit allen Prüfungen. Die Grenze ist höchstens die alte. Schreibst du stattdessen einfach weiter, bleibt die Szene beendet.
 - Nach „Beenden“ oder „Stopp“ gibt es nie ein Fortsetzen.

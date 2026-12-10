@@ -86,6 +86,11 @@ data class PromptInput(
      * einem aktiven Szenenrahmen; sonst leer. Steht ganz am Ende des Systemprompts.
      */
     val protectedLines: List<String> = emptyList(),
+    /**
+     * Szenario 1.0 Paket 4: Block des laufenden erfundenen Treffens (`de.vera.scenario.ScenarioPrompt.systemLines`). Nur bei
+     * ROLEPLAY; ersetzt dann die Zeile „Szene:“. Ändert sich nur mit einem neuen Snapshot.
+     */
+    val scenarioLines: List<String> = emptyList(),
     val characterStyle: CharacterStyle = CharacterStyle(),
     /**
      * Ernster Moment (Szenario 1.1): Kummer, Sorge, Konflikt. Dann für diese Antwort kaum Emojis und keine Gedanken.
@@ -204,7 +209,9 @@ class PromptBuilder(
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
                 appendLine("Trenne Handlung und Dialog: Handlung, Mimik und Körpersprache in *Sternchen*, gesprochene Sätze ohne Zeichen.")
                 appendLine("Beschreibe nie, was dein Gegenüber tut, sagt oder fühlt, solange es das nicht selbst geschrieben hat.")
-                input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
+                val scenario = input.scenarioLines.filter { it.isNotBlank() }
+                if (scenario.isNotEmpty()) scenario.forEach { appendLine(it) }
+                else input.scene?.takeIf { it.isNotBlank() }?.let { appendLine("Szene: $it") }
             }
         }
         input.modeInstructions.filter { it.isNotBlank() }.forEach { appendLine(it) }

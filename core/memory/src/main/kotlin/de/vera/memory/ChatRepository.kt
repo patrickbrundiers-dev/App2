@@ -68,6 +68,14 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
         ) { ConversationRecord(it.string(0)!!, CharacterId(it.string(1)!!), it.string(2)!!, it.string(3)!!, it.long(4)!!.toInt(), it.long(5)!!) }
             .firstOrNull() ?: newConversation(characterId, defaultKind)
 
+    /** Ein bestimmtes Gespräch (Szenario 1.0 Paket 4: das Gespräch eines Treffens). */
+    fun conversation(conversationId: String): ConversationRecord? =
+        db.query(
+            "SELECT conversation_id, character_id, kind, scene, window_start, updated_at FROM conversations WHERE conversation_id = ?",
+            conversationId,
+        ) { ConversationRecord(it.string(0)!!, CharacterId(it.string(1)!!), it.string(2)!!, it.string(3)!!, it.long(4)!!.toInt(), it.long(5)!!) }
+            .firstOrNull()
+
     fun newConversation(characterId: CharacterId, kind: String, scene: String = ""): ConversationRecord {
         val id = UUID.randomUUID().toString()
         val now = clock()
