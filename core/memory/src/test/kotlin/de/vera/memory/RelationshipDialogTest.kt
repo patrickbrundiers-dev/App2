@@ -47,7 +47,7 @@ class RelationshipDialogTest {
 
     private class Run(val phases: List<String>, val kinds: Set<RelationshipKind>, val maxFeelingLines: Int, val maxChars: Int, val conflictOpened: Boolean, val conflictStatusEnd: String?, val reloadEqual: Boolean)
 
-    private fun run(e: RelationshipEngine, id: CharacterId): Run {
+    private fun run(e: RelationshipEngine, legacy: RelationshipRepository, id: CharacterId): Run {
         val phases = mutableListOf<String>()
         val kinds = mutableSetOf<RelationshipKind>()
         var maxFeel = 0
@@ -66,6 +66,8 @@ class RelationshipDialogTest {
         }
         val end = e.store.load(id)
         val last = e.current(id, romanceAllowed = true, today = LocalDate.of(2026, 12, 10)).model
+        // Audit T04: Der Chat liest den letzten Gesprächstag jetzt aus dem Modell; er muss der alten Anzeige-Tabelle entsprechen.
+        assertEquals(legacy.get(id).lastDay, end.lastDay, "letzter Gesprächstag Modell = Tabelle")
         val reloadEqual = end.phase == last.phase && end.kind == last.kind && end.dims == last.dims && end.conflicts == last.conflicts
         return Run(phases, kinds, maxFeel, maxChars, opened, end.conflicts.lastOrNull()?.status?.name, reloadEqual)
     }
@@ -76,10 +78,11 @@ class RelationshipDialogTest {
         val figures = listOf("lena" to "Lena", "mara" to "Mara", "daniel" to "Daniel").map { (k, n) ->
             CharacterId(k).also { chat.upsertCharacter(CharacterRecord(it, n, "x", null, null, 30, 0)) }
         }
-        val e = RelationshipEngine(db, RelationshipRepository(db) { now }, { now }, ZoneOffset.UTC)
+        val legacy = RelationshipRepository(db) { now }
+        val e = RelationshipEngine(db, legacy, { now }, ZoneOffset.UTC)
         val untouched = CharacterId("unbeteiligt").also { chat.upsertCharacter(CharacterRecord(it, "Uli", "x", null, null, 30, 0)) }
         val before = e.store.load(untouched)
-        val runs = figures.associate { it.value to run(e, it) }
+        val runs = figures.associate { it.value to run(e, legacy, it) }
 
         runs.forEach { (name, r) ->
             assertEquals(100, r.phases.size)
