@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Chatverlauf 2.0, Messfälle (Phase E)
+- Messen-Tab, Karte „Konsistenz“: zwei neue Messfälle, „Natürlichkeit“ (12 Züge Alltag) und „Pause & Termin“ (14 Züge mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Mit dem Schalter „Gesprächsfluss aus / an / Vergleich“ läuft derselbe Fall ohne und mit den neuen Bausteinen, damit Vorher und Nachher vergleichbar sind.
+- Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.
+- Gefunden mit dem neuen Messfall: Vorhaben in umgestellter Wortfolge („Am Samstag gehe ich klettern“) wurden nicht notiert. Behoben.
+
 ### 2026-12-10 – Chatverlauf & Ereignisse 2.0 (ADR-048)
 - VERA weiß jetzt, welcher Tag und welche Tageszeit ist und wie lange ihr nicht geschrieben habt. „Gestern“, „morgen“ oder „am Montag“ versteht sie anhand der echten Uhrzeit. Nach einer Pause begrüßt sie dich nicht jedes Mal neu.
 - Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.

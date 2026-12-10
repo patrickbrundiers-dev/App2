@@ -96,6 +96,18 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
                 FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text(label) })
             }
         }
+        // Chatverlauf 2.0 Phase E: Natürlichkeit (Stil) und Pause & Termin (Zeit, offene Punkte), mit Gesprächsfluss an/aus.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ConsistencyScripts.FLOW.forEach { sc ->
+                val label = when (sc.id) { "N12" -> "Natürlichkeit"; "NP" -> "Pause & Termin"; else -> sc.id }
+                FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text(label) })
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("aus" to "Gesprächsfluss aus", "an" to "an", "vergleich" to "Vergleich").forEach { (k, l) ->
+                FilterChip(selected = ui.consistencyFlow == k, onClick = { vm.setConsistencyFlow(k) }, label = { Text(l) })
+            }
+        }
         container.lastPromptParts.collectAsState().value?.let { lp ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {

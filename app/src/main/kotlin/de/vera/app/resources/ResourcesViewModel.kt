@@ -49,6 +49,8 @@ data class ResourcesUiState(
     val consistencyFigure: String = "beide",
     val consistencyScript: String = "S10",
     val consistencyTexts: Boolean = false,
+    /** Chatverlauf 2.0 (Phase E): Gesprächsfluss „aus“, „an“ oder „vergleich“ (erst aus, dann an, gleiche Seeds). */
+    val consistencyFlow: String = "aus",
     val consistencyOverview: List<String> = emptyList(),
     /** Modell, Laufzeit und Kontext für die Anzeige vor dem Start (alle 2 s aktualisiert). */
     val engineLabel: String = "",
@@ -77,7 +79,11 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setIntimateOptIn(enabled: Boolean) = _ui.update { it.copy(includeIntimateOptIn = enabled) }
     fun setConsistencyFigure(key: String) = _ui.update { it.copy(consistencyFigure = key) }
-    fun setConsistencyScript(id: String) = _ui.update { it.copy(consistencyScript = id) }
+    fun setConsistencyScript(id: String) = _ui.update {
+        // Die Messfälle Natürlichkeit und Pause sind für den Vergleich gedacht: dort ist „Vergleich“ vorgewählt.
+        it.copy(consistencyScript = id, consistencyFlow = if (ConsistencyScripts.FLOW.any { s -> s.id == id }) "vergleich" else "aus")
+    }
+    fun setConsistencyFlow(v: String) = _ui.update { it.copy(consistencyFlow = v) }
     fun setConsistencyTexts(enabled: Boolean) = _ui.update { it.copy(consistencyTexts = enabled) }
 
     private fun engineLabel(): String {
@@ -197,18 +203,19 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val runner = ConsistencyRunner(turnRunner(), PromptBuilder(budget = ContextBudget(contextWindow = window)), guard)
         val runs = mutableListOf<ConsistencyRunner.Run>()
-        for (seed in seeds) for (f in figures) {
-            val r = runner.run(script, f, seed) { p -> _ui.update { it.copy(progress = p) } }
+        val flows = when (ui.consistencyFlow) { "an" -> listOf(true); "vergleich" -> listOf(false, true); else -> listOf(false) }
+        outer@ for (seed in seeds) for (f in figures) for (flow in flows) {
+            val r = runner.run(script, f, seed, flow = flow) { p -> _ui.update { it.copy(progress = p + if (flow) " · Fluss an" else "") } }
             runs += r
             _ui.update { it.copy(consistencyOverview = ConsistencyRunner.overview(runs)) }
-            if (r.aborted != null) break
+            if (r.aborted != null) break@outer
         }
         // Offline-Nachweis: VERA hat keine INTERNET-Berechtigung; dazu Flugmodus aus dem Gerätekontext.
         val internet = context.packageManager.checkPermission(android.Manifest.permission.INTERNET, context.packageName) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         val json = ConsistencyRunner.report(
             runContext(), runs, started, window, ui.consistencyTexts,
-            extra = mapOf("internet_permission" to internet.toString(), "repetitions" to seeds.size.toString()),
+            extra = mapOf("internet_permission" to internet.toString(), "repetitions" to seeds.size.toString(), "flow_mode" to ui.consistencyFlow),
         ).toString()
         withContext(Dispatchers.IO) { Exporter.write(context, "vera-konsistenz", json) }
     }

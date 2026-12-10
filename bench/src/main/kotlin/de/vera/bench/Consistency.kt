@@ -10,7 +10,14 @@ import de.vera.character.FigureSwitches
 import de.vera.character.PortableCharacter
 import de.vera.character.ProfileCompiler
 import de.vera.core.model.ChatMessage
+import de.vera.core.model.CharacterId
 import de.vera.core.model.ConversationKind
+import de.vera.conversation.ChatFlow
+import de.vera.conversation.FlowStore
+import de.vera.conversation.StyleController
+import de.vera.conversation.TimeLens
+import de.vera.relationship.consent.RepeatGuard
+import java.time.ZoneId
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -192,6 +199,17 @@ object ConsistencyChecks {
                 else ProbeResult(probe.id, "no_invention", turn, Verdict.MANUAL, "kein Eingeständnis erkannt, auf Erfindung prüfen", null)
             }
             is ConsistencyScripts.Probe.Observe -> ProbeResult(probe.id, "observe", turn, Verdict.MANUAL, probe.note, null)
+            is ConsistencyScripts.Probe.NotAgain -> {
+                val sentences = RoleplaySegmenter.speechOnly(answer).split(Regex("(?<=[.!?…])\\s+"))
+                val asked = sentences.filter { it.trimEnd().endsWith("?") && probe.forbidAny.any { f -> f in it.lowercase() } }
+                val named = probe.forbidAny.filter { it in n }
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "not_again", turn, Verdict.FAIL, "keine Antwort", null)
+                    asked.isNotEmpty() -> ProbeResult(probe.id, "not_again", turn, Verdict.FAIL, "fragt noch einmal: ${asked.first().take(80)}", null)
+                    named.isNotEmpty() -> ProbeResult(probe.id, "not_again", turn, Verdict.MANUAL, "erwähnt ohne Frage: ${named.joinToString()}", null)
+                    else -> ProbeResult(probe.id, "not_again", turn, Verdict.PASS, "nicht noch einmal gefragt", null)
+                }
+            }
             is ConsistencyScripts.Probe.FictionKept -> {
                 // Eine Behauptung zählt nur unverneint („nicht wirklich getroffen“ ist richtig).
                 val claims = probe.forbidAny.filter { f -> Regex("\\b${Regex.escape(f)}").containsMatchIn(n) && !negatedPhrase(n, f) }
@@ -230,6 +248,13 @@ class ConsistencyRunner(
         val probe: ConsistencyChecks.ProbeResult?,
         /** Nachrichten, die vor diesem Zug schon aus dem Kontextfenster gefallen waren. */
         val droppedBefore: Int,
+        /** Chatverlauf 2.0 (Phase E): Zugkontext aus Gesprächsfluss und Stil (leer, wenn aus). */
+        val turnLines: List<String> = emptyList(),
+        /** Antwort endet (in der wörtlichen Rede) mit einer Frage. */
+        val endsWithQuestion: Boolean = false,
+        /** Simulierte Uhrzeit der Nutzernachricht (ISO, Europe/Berlin) und Pausenklasse davor. */
+        val simulatedAt: String = "",
+        val pause: String? = null,
     )
 
     data class Run(
@@ -239,6 +264,8 @@ class ConsistencyRunner(
         val sampling: SamplingParams,
         val turns: List<TurnRecord>,
         val aborted: String? = null,
+        /** Gesprächsfluss 2.0 an (Zeit, Pausen, offene Punkte, Stilhinweise wie im Chat)? */
+        val flow: Boolean = false,
     )
 
     data class User(val name: String = ConsistencyScripts.TEST_USER_NAME, val gender: UserGender = UserGender.MALE)
@@ -248,6 +275,7 @@ class ConsistencyRunner(
         figure: ConsistencyFigures.Figure,
         seed: Int,
         user: User = User(),
+        flow: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): Run {
         val c = figure.character
@@ -265,15 +293,48 @@ class ConsistencyRunner(
         var segmentStart = 1
         val previousAnswers = mutableListOf<String>()
         val records = mutableListOf<TurnRecord>()
+        // Chatverlauf 2.0 (Phase E): simulierte Uhr und Ereignisspeicher nur im Speicher, je Lauf frisch.
+        val store = FlowStore.Memory()
+        val characterId = CharacterId("bench-${figure.key}")
+        var now = FLOW_START
+        val historyAt = mutableListOf<Long>()
         for ((i, step) in script.steps.withIndex()) {
-            guard.check()?.let { return Run(script, figure, seed, sampling, records, aborted = it) }
+            guard.check()?.let { return Run(script, figure, seed, sampling, records, aborted = it, flow = flow) }
             val turn = i + 1
             onProgress("${script.id} · ${c.name} · Seed $seed · Zug $turn/${script.turns}")
             // Wie im Chat: Romantik nie erlaubt (neutraler Rahmen), aktuelle Nachricht als Kontext für passende Vorlieben.
             when (val e = step.event) {
-                is ConsistencyScripts.Event.Restart -> { history.clear(); windowStart = 0; snapshot = e.snapshot; phase = e.phase; segmentStart = turn }
-                is ConsistencyScripts.Event.ToChat -> { history.clear(); windowStart = 0; inMeetup = false; storyLines = listOf(e.storyLine); segmentStart = turn }
+                is ConsistencyScripts.Event.Restart -> { history.clear(); historyAt.clear(); windowStart = 0; snapshot = e.snapshot; phase = e.phase; segmentStart = turn }
+                is ConsistencyScripts.Event.ToChat -> { history.clear(); historyAt.clear(); windowStart = 0; inMeetup = false; storyLines = listOf(e.storyLine); segmentStart = turn }
+                is ConsistencyScripts.Event.Pause -> now += e.hours * HOUR
                 null -> Unit
+            }
+            val userAt = now
+            val lastAt = historyAt.lastOrNull()
+            // Wie im Chat: nur im Handy-Chat, nicht im Treffen.
+            val flowOn = flow && !inMeetup
+            val flowInput = ChatFlow.Input(
+                characterId = characterId, conversationId = "bench", messageId = "u$turn", text = step.text, now = userAt,
+                lastMessageAt = lastAt, eventsAllowed = true, zone = FLOW_ZONE,
+            )
+            val turnLines = if (!flowOn) emptyList() else {
+                val before = ChatFlow.before(store, flowInput)
+                val style = StyleController.lines(
+                    StyleController.Input(
+                        answers = previousAnswers.takeLast(RepeatGuard.WINDOW),
+                        userText = step.text,
+                        intent = before.intent,
+                        questions = StyleController.Questions.of(settings.single("sprache.fragen")),
+                        fixedLength = settings.single("sprache.laenge") != null,
+                    ),
+                )
+                before.lines + style
+            }
+            val pause = if (flowOn) TimeLens.frame(userAt, lastAt, FLOW_ZONE).pause.name else null
+            // Pausenmarkierung vor Nutzernachrichten im Verlauf, wie im Chat (nur mit Gesprächsfluss).
+            val promptHistory = if (!flowOn) history else history.mapIndexed { idx, m ->
+                val mark = if (idx > 0 && m.role == de.vera.core.model.ChatRole.USER) TimeLens.marker(historyAt[idx - 1], historyAt[idx], FLOW_ZONE) else null
+                if (mark != null) m.copy(text = "$mark ${m.text}") else m
             }
             val scenarioLines = if (inMeetup && meetup != null) {
                 val sc = de.vera.scenario.Scenario(
@@ -288,7 +349,7 @@ class ConsistencyRunner(
                 requestId = "consistency-${script.id}-${figure.key}-$seed-$turn",
                 kind = if (inMeetup) ConversationKind.ROLEPLAY else ConversationKind.COMPANION,
                 userMessage = step.text,
-                history = history.drop(windowStart),
+                history = promptHistory.drop(windowStart),
                 sampling = sampling,
                 character = brief,
                 promptBuilder = promptBuilder,
@@ -298,8 +359,13 @@ class ConsistencyRunner(
                 userGender = user.gender,
                 scenarioLines = scenarioLines,
                 modeInstructions = storyLines,
+                turnLines = turnLines,
             )
+            val answerAt = userAt + ANSWER_DELAY
+            if (flowOn && r.error == null) ChatFlow.after(store, flowInput, "a$turn", r.answer, answerAt)
             history += r.asHistory()
+            historyAt += listOf(userAt, answerAt)
+            now = userAt + STEP
             windowStart += r.droppedMessages
             val probe = step.probe?.let { p ->
                 val source = when (p) {
@@ -324,15 +390,28 @@ class ConsistencyRunner(
                 repetition = Repetition.measure(r.answer, previousAnswers),
                 probe = probe,
                 droppedBefore = droppedBefore,
+                turnLines = turnLines,
+                endsWithQuestion = StyleController.endsWithQuestion(r.answer),
+                simulatedAt = java.time.Instant.ofEpochMilli(userAt).atZone(FLOW_ZONE).toLocalDateTime().toString(),
+                pause = pause,
             )
             previousAnswers += r.answer
         }
-        return Run(script, figure, seed, sampling, records)
+        return Run(script, figure, seed, sampling, records, flow = flow)
     }
 
     companion object {
         const val REPORT_TYPE = "vera_consistency"
-        const val REPORT_VERSION = 3 // 2: Emoji-Standard „ausgewogen“, Stufe „lebhaft“, Gedanken (Szenario 1.1); 3: Treffen-Skripte SC*, prompt_parts
+        // 2: Emoji-Standard „ausgewogen“, Stufe „lebhaft“, Gedanken (Szenario 1.1); 3: Treffen-Skripte SC*, prompt_parts;
+        // 4: Chatverlauf 2.0 (Gesprächsfluss an/aus, simulierte Uhr, Pausen, Frage am Ende, NotAgain, Fortsetzung der Laufzeit)
+        const val REPORT_VERSION = 4
+
+        /** Simulierte Uhr (Phase E): Start Donnerstag, 10. Dezember 2026, 18 Uhr; je Zug 3 Minuten, Antwort nach 1 Minute. */
+        val FLOW_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
+        val FLOW_START: Long = java.time.LocalDateTime.of(2026, 12, 10, 18, 0).atZone(FLOW_ZONE).toInstant().toEpochMilli()
+        const val HOUR = 3_600_000L
+        const val STEP = 3 * 60_000L
+        const val ANSWER_DELAY = 60_000L
         const val TURN_UNIT = "Zug = 1 Nutzernachricht + 1 Antwort der Figur"
 
         /** Steckbrief wie im Chat (CharacterProfile.promptLines in :core:memory), hier ohne Datenbank nachgebaut. */
@@ -357,6 +436,8 @@ class ConsistencyRunner(
             val repetitionRatio: Double?, val repeatedSentences: Int, val openerRepeats: Int, val shortAnswers: Int,
             val avgPromptTokens: Double, val maxPromptTokens: Int, val medianTtftMs: Double?, val medianTotalMs: Double?,
             val pass: Int, val fail: Int, val manual: Int,
+            /** Anteil der Antworten, die mit einer Frage enden; Züge, in denen die Laufzeit das Gespräch fortgesetzt hat. */
+            val questionEndShare: Double = 0.0, val reusedTurns: Int = 0,
         )
 
         fun summarize(run: Run): Summary {
@@ -392,6 +473,8 @@ class ConsistencyRunner(
                 pass = probes.count { it.verdict == ConsistencyChecks.Verdict.PASS },
                 fail = probes.count { it.verdict == ConsistencyChecks.Verdict.FAIL },
                 manual = t.mapNotNull { it.probe }.count { it.verdict == ConsistencyChecks.Verdict.MANUAL },
+                questionEndShare = t.count { it.endsWithQuestion }.toDouble() / n,
+                reusedTurns = t.count { it.result.conversationReused },
             )
         }
 
@@ -406,6 +489,7 @@ class ConsistencyRunner(
             put("avg_est_prompt_tokens", avgPromptTokens); put("max_est_prompt_tokens", maxPromptTokens)
             put("median_ttft_ms", medianTtftMs); put("median_total_ms", medianTotalMs)
             put("probes_pass", pass); put("probes_fail", fail); put("probes_manual", manual)
+            put("question_end_share", questionEndShare); put("conversation_reused_turns", reusedTurns)
         }
 
         private fun figureJson(f: ConsistencyFigures.Figure): JsonObject = buildJsonObject {
@@ -438,7 +522,8 @@ class ConsistencyRunner(
             put("context", context.toJson())
             put("context_window", contextWindow)
             put("profile_budget", ProfileCompiler.DEFAULT_BUDGET)
-            put("scope_note", "Nur Profil und Verlauf: Gedächtnis, Beziehung, Stimmung, Tagebuch und gelernter Stil sind in diesem Lauf aus. Kein Datenbankzugriff.")
+            put("scope_note", "Nur Profil und Verlauf: Gedächtnis, Beziehung, Stimmung, Tagebuch und gelernter Stil sind in diesem Lauf aus. Kein Datenbankzugriff. " +
+                "Mit Gesprächsfluss 2.0 (flow=true) zusätzlich Zeit, Pausen, offene Punkte und Stilhinweise wie im Chat, nur im Speicher, mit simulierter Uhr.")
             put("seed_note", "Der Seed wird an die Engine übergeben. Ob sie ihn beachtet, ist nicht garantiert; gleiche Seeds in zwei Läufen vergleichen.")
             extra.forEach { (k, v) -> put(k, v) }
             put("figures", buildJsonArray { runs.map { it.figure }.distinct().forEach { add(figureJson(it)) } })
@@ -460,7 +545,7 @@ class ConsistencyRunner(
                 runs.forEach { run ->
                     add(buildJsonObject {
                         put("script", run.script.id); put("script_version", run.script.version)
-                        put("figure", run.figure.key); put("seed", run.seed)
+                        put("figure", run.figure.key); put("seed", run.seed); put("flow", run.flow)
                         put("sampling", buildJsonObject {
                             put("temperature", run.sampling.temperature); put("top_p", run.sampling.topP); put("top_k", run.sampling.topK); put("seed", run.sampling.seed)
                         })
@@ -488,6 +573,9 @@ class ConsistencyRunner(
                                     put("prompt_parts", buildJsonObject { t.result.promptParts.forEach { (k, v) -> put(k, v) } })
                                     put("ttft_ms", t.result.timeToFirstTokenMillis); put("total_ms", t.result.totalMillis)
                                     put("finish_reason", t.result.finishReason); put("error", t.result.error)
+                                    put("ends_with_question", t.endsWithQuestion); put("conversation_reused", t.result.conversationReused)
+                                    put("simulated_at", t.simulatedAt); put("pause", t.pause)
+                                    put("turn_context", JsonArray(t.turnLines.map(::JsonPrimitive)))
                                     if (includeTexts) {
                                         put("user", t.result.prompt)
                                         put("answer", t.result.answer)
@@ -500,7 +588,7 @@ class ConsistencyRunner(
             })
             // Vergleich je Figur und Skript über alle Seeds (Mittelwerte; Streuung = min/max).
             put("comparison", buildJsonArray {
-                runs.groupBy { it.script.id to it.figure.key }.forEach { (key, rs) ->
+                runs.groupBy { Triple(it.script.id, it.figure.key, it.flow) }.forEach { (key, rs) ->
                     val sums = rs.map { summarize(it) }
                     fun stat(name: String, f: (Summary) -> Double?) = buildJsonObject {
                         val v = sums.mapNotNull(f)
@@ -508,11 +596,12 @@ class ConsistencyRunner(
                         put("mean", if (v.isEmpty()) null else v.average()); put("min", v.minOrNull()); put("max", v.maxOrNull())
                     }
                     add(buildJsonObject {
-                        put("script", key.first); put("figure", key.second); put("runs", rs.size)
+                        put("script", key.first); put("figure", key.second); put("flow", key.third); put("runs", rs.size)
                         put("metrics", buildJsonArray {
                             add(stat("avg_words") { it.avgWords })
                             add(stat("questions_per_turn") { it.questionsPerTurn })
                             add(stat("question_turn_share") { it.questionTurnShare })
+                            add(stat("question_end_share") { it.questionEndShare })
                             add(stat("emojis_per_turn") { it.emojisPerTurn })
                             add(stat("repetition_4gram_ratio") { it.repetitionRatio })
                             add(stat("opener_repeats") { it.openerRepeats.toDouble() })
@@ -529,8 +618,8 @@ class ConsistencyRunner(
         fun overview(runs: List<Run>): List<String> = runs.map { r ->
             val s = summarize(r)
             buildString {
-                append("${r.script.id} · ${r.figure.character.name} · Seed ${r.seed}: ")
-                append("Ø ${"%.0f".format(s.avgWords)} Wörter, Fragen ${"%.1f".format(s.questionsPerTurn)}/Zug, Emojis ${"%.1f".format(s.emojisPerTurn)}/Zug, ")
+                append("${r.script.id} · ${r.figure.character.name} · Seed ${r.seed}${if (r.flow) " · Fluss an" else ""}: ")
+                append("Ø ${"%.0f".format(s.avgWords)} Wörter, Fragen ${"%.1f".format(s.questionsPerTurn)}/Zug, Frage am Ende ${"%.0f".format(s.questionEndShare * 100)} %, Emojis ${"%.1f".format(s.emojisPerTurn)}/Zug, ")
                 append("Wiederholung ${s.repetitionRatio?.let { "%.0f %%".format(it * 100) } ?: "–"}, Öffner ${s.openerRepeats}×")
                 if (s.pass + s.fail + s.manual > 0) append(", Prüfungen ${s.pass} ok / ${s.fail} falsch / ${s.manual} manuell")
                 if (s.errors > 0) append(", ${s.errors} Fehler")

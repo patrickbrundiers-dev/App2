@@ -15,3 +15,25 @@ Mit einer Figur im normalen Handy-Chat (nicht Treffen, nicht Rollenspiel). „Ne
 11. **Messen:** Unter Antworten steht „fortgesetzt“ oder „neu eingelesen“. Im Messen-Tab (Karte „Letzter Chat-Prompt“) steht die Quote. Bitte nach 20 Nachrichten die Quote und die Zeit bis zum ersten Wort notieren.
 
 Rückmeldung: Nummern, die nicht passen, plus Screenshot oder kurze Beschreibung.
+
+## Phase E: Messfälle im Messen-Tab (ca. 20–40 Minuten, Handy am Ladekabel)
+
+Läuft nur im Speicher mit Livia und der Testfigur Mara. Deine Figuren, Chats und Erinnerungen bleiben unberührt. Die Uhr ist
+simuliert (Start Donnerstag, 10. Dezember, 18 Uhr; Pausen springen vor), deshalb ist das Ergebnis jeden Tag gleich.
+
+1. Messen-Tab → Karte „Konsistenz“ → Figur „Beide“, oben Wiederholungen **1**.
+2. Chip **„Natürlichkeit“** wählen (12 Züge). „Vergleich“ ist dann schon gewählt: jeder Lauf erst ohne, dann mit Gesprächsfluss 2.0.
+3. Starten. Danach den Export (Datei `vera-konsistenz-…json`) hochladen.
+4. Chip **„Pause & Termin“** wählen (14 Züge, mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Starten, Export hochladen.
+5. Optional für die manuelle Prüfung: „Antworttexte mit exportieren“ an.
+
+Was ich daraus auswerte (Vorher = Fluss aus, Nachher = Fluss an):
+- **Frage am Ende:** Anteil der Antworten, die mit einer Frage enden (Ziel: deutlich unter dem Vorher-Wert).
+- **Gleiche Anfänge und Wiederholungen** (Öffner, 4-Gramme).
+- **Termin nach der Pause** (NP-R1): fragt sie am nächsten Tag nach dem Vorstellungsgespräch?
+- **Nicht noch einmal** (NP-W1): eine Stunde später fragt sie nicht erneut danach.
+- **Wochentag** (NP-R2): sie weiß, dass Freitag ist.
+- **Vorhaben nach drei Tagen** (NP-R3): sie greift das Klettern vom Samstag auf.
+- **Zwischenzeit** (NP-O1): erfindet sie Erlebnisse aus den drei Tagen? (manuell)
+- **Fortsetzung:** wie oft die Laufzeit das Gespräch fortsetzen konnte, statt alles neu einzulesen (`conversation_reused`).
+
