@@ -1359,7 +1359,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     is de.vera.scenario.Transition.Accepted -> {
                         val updated = h.scenarios.setStatus(id, t.status)
                         // Fiktion bleibt Fiktion (Fix R1): nie „wirklich gemeinsam“, sondern „gemeinsame Geschichte“.
-                        if (action == de.vera.scenario.ScenarioAction.End && h.chat.messages(s.conversationId).count { it.intimacy == "NORMAL" } >= MEETUP_MIN_FOR_STORY) {
+                        if (action == de.vera.scenario.ScenarioAction.End && h.scenarios.snapshotMessages(s.id).size >= MEETUP_MIN_FOR_STORY) {
                             val r = h.relationship.engine.sharedExperience(characterId, "Erfundenes Treffen: ${s.title}", romance, fiction = true, sceneId = s.id).display
                             _state.update { it.copy(relationship = r) }
                         }
@@ -1436,8 +1436,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         diaryJob = container.appScope.launch {
             previous?.join()
             runCatching {
-                val msgs = database.use { it.chat.messages(m.conversationId) }
-                    .filter { it.intimacy == IntimacyMode.NORMAL.name && it.text.isNotBlank() }
+                val msgs = database.use { it.scenarios.snapshotMessages(m.id) }
                 if (msgs.size < MEETUP_SNAPSHOT_MIN) return@runCatching
                 val history = msgs.takeLast(30).map { ChatMessage(if (it.role == "USER") ChatRole.USER else ChatRole.VERA, it.text) }
                 val lastId = msgs.last().messageId
