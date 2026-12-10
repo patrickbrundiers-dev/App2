@@ -126,6 +126,11 @@ class Proactive(private val context: Context) {
         schedule()
     }
 
+    /** Marktvergleich M2: höchstens eine Nachricht pro Tag mit Bezug auf einen offenen Punkt. */
+    fun eventAllowed(day: LocalDate): Boolean = prefs.getString("event_day", null) != day.toString()
+    fun markEventDay(day: LocalDate) { prefs.edit().putString("event_day", day.toString()).apply() }
+    val lastUserMessage: Long get() = prefs.getLong("last_user_message", 0L)
+
     fun noteUserMessage() { prefs.edit().putLong("last_user_message", System.currentTimeMillis()).apply() }
 
     /** Beim Öffnen über die Benachrichtigung: Text als Nachricht des Charakters in den Chat übernehmen. */
@@ -181,11 +186,13 @@ class Proactive(private val context: Context) {
         const val EXTRA_FROM_NOTIFICATION = "vera_from_notification"
 
         /** Anweisung an das Modell für die vorbereitete Nachricht. */
-        fun instruction(slot: String, romantic: Boolean = false): String =
+        fun instruction(slot: String, romantic: Boolean = false, event: String? = null): String =
             "(Hinweis der App, nicht von deinem Gegenüber:) Ihr schreibt gerade nicht miteinander. Schreib jetzt schon die Nachricht, " +
                 "mit der du dich am ${if (slot == "morgen") "nächsten Morgen" else "Abend"} von selbst meldest, so wie eine Freundin, die an jemanden denkt. " +
                 "1 bis 2 kurze Sätze, natürlich und warm. Greif etwas aus eurem Gespräch auf, wenn es passt. Keine Handlung in Sternchen, kein Markdown, höchstens eine Frage." +
-                if (romantic) " " + de.vera.relationship.domain.RomanticNotifications.INSTRUCTION else ""
+                (if (romantic) " " + de.vera.relationship.domain.RomanticNotifications.INSTRUCTION else "") +
+                // Marktvergleich M2 (ADR-048): Bezug auf einen fälligen offenen Punkt aus dem Chat.
+                (event?.let { " $it" } ?: "")
     }
 }
 

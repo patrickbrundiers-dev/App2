@@ -88,6 +88,8 @@ class AppContainer(context: Context) {
     /** Kürzungsdiagnose (Szenario 1.0 Paket 6): Teile des letzten Chat-Prompts, Anzeige im Messen-Tab. Nur Zahlen. */
     data class PromptParts(val parts: Map<String, Int>, val dropped: Int, val window: Int)
     val lastPromptParts = kotlinx.coroutines.flow.MutableStateFlow<PromptParts?>(null)
+    /** Chatverlauf 2.0 (ADR-048, A1): (fortgesetzt, alle) Antworten seit App-Start. Fortgesetzt = Verlauf nicht neu eingelesen. */
+    val engineReuse = kotlinx.coroutines.flow.MutableStateFlow(0 to 0)
 
     /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
     @Volatile var lastLoadInfo: Map<String, String> = emptyMap()
