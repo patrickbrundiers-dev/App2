@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · **Es liegen noch keine Messwerte vor.** Dieses Dokument enthält in Phase 1 nur den Plan. Messergebnisse werden ab Phase 2 mit Datum, Build, Gerätezustand und Rohdaten eingetragen.
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md) · Messwerte: [docs/VERA_SMARTPHONE_KI_BENCHMARK.md](docs/VERA_SMARTPHONE_KI_BENCHMARK.md)
+
 ## 1. Hardware-Profil (vor erstem Benchmark zu erfassen)
 
 | Feld | Quelle | Wert |

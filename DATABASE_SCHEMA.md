@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Entwurf v1, nicht implementiert)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 ## 1. Technik
 
 | Baustein | Wahl | Begründung / Status |

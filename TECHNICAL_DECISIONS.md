@@ -358,3 +358,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
   - Das Format hat keine Felder für Zustimmung, Rolle oder 18+. Unbekannte Felder werden ignoriert.
 - **Folgen:** Kein stilles Überschreiben und kein Teilimport. Eine Sperre entfernt nur, wer die Exportdatei von Hand bearbeitet und sie als **neue** Figur importiert. Beim Ersetzen bleibt die Sperre der bestehenden Figur.
 
+
+## ADR-047 – Gesprächssteuerung schrittweise aus dem ChatViewModel lösen (Audit 2026-12, WP1a)
+
+- **Kontext:** Das Audit (docs/audit/) fand die ganze Reihenfolge eines Chat-Zugs (Stopp vor dem Modell, Alters- und Themenprüfung, Gedächtnis, Prompt, Anzeige, Speichern) nur in `ChatViewModel.send()`. `:app` hat keine Tests, das Zusammenspiel war damit ungesichert (Befund T01, sieben Nebenwege zum Modell T02).
+- **Entscheidung:**
+  - Neues JVM-Modul `:conversation` (hängt von `:core:memory`, `:relationship:consent`, `:ai:response-parser` ab). Es enthält die Regeln eines Zugs; das ViewModel ruft sie auf und erledigt nur Oberfläche, Datenbank-Aufrufe und Nebenläufigkeit.
+  - Verschoben wird **ohne Verhaltensänderung**, Schritt für Schritt, jeder Schritt mit Tests. Texte und Reihenfolge bleiben wortgleich.
+  - Schritt 1 (erledigt): `TurnGate` (Prüfungen vor dem Modell) und `TurnFinisher` (Zurückhalten während des Streams, endgültiger Antworttext).
+  - Schritt 2a (erledigt): `TurnContext` (alle Zeilen eines Zugs nach Block) und `TurnPrompt.assemble` (fester Platz je Block, wortgleich). Schritt 2b (offen): das Sammeln der Zeilen über eine Schnittstelle `TurnSources` statt `VeraDatabase.Handle`.
+  - Schritt 3 (erledigt): `SidePrompts` für alle sieben Nebenwege zum Modell. Sichtbare Wege tragen denselben Identitätsblock wie der Chat, interne Zusammenfassungen nur den Steckbrief.
+- **Folgen:** Mehr Dateien, aber jede Regel eines Zugs ist ohne Android testbar. Das ViewModel wird mit jedem Schritt kleiner.

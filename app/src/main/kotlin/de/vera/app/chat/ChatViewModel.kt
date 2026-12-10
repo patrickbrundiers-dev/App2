@@ -569,12 +569,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val character = container.characters.list.value.firstOrNull { it.id == characterId }
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-            PromptInput(
-                requestId = "scene-" + UUID.randomUUID(),
-                character = brief(character),
-                kind = ConversationKind.NORMAL,
-                history = msgs.takeLast(40).map { ChatMessage(it.role, it.text) },
-                userMessage = SCENE_SUMMARY_INSTRUCTION,
+            de.vera.conversation.SidePrompts.input(
+                de.vera.conversation.SidePrompts.Path.SCENE_SUMMARY, "scene-" + UUID.randomUUID(), de.vera.conversation.SidePrompts.Frame(brief(character)),
+                msgs.takeLast(40).map { ChatMessage(it.role, it.text) }, SCENE_SUMMARY_INSTRUCTION,
             ),
         )
         val out = StringBuilder()
@@ -756,6 +753,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             romanceAllowed = romanceOk,
             hardStopThisSession = hardStopThisSession,
         ) != ModeInstructions.Feelings.NONE
+        val proactiveProfile = de.vera.character.ProfileCompiler.compile(figure, de.vera.character.ProfileCompiler.Context(romanceAllowed = romanceOk))
         p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet(), romantic)
         if (!de.vera.character.FigureSwitches.notify(figure, slot)) { p.clearPrepared(); return }
         if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
@@ -767,14 +765,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         runCatching {
             val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
             val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                PromptInput(
-                    requestId = requestId,
-                    character = brief(character),
-                    kind = ConversationKind.COMPANION,
-                    userAddress = character?.userAddress ?: container.userSelf.state.value.name,
-                    userGender = container.userSelf.state.value.gender,
-                    history = recent.map { ChatMessage(it.role, it.text) },
-                    userMessage = de.vera.app.notify.Proactive.instruction(slot, romantic),
+                // Audit T02: Benachrichtigungen sprechen mit demselben Profil und Stil wie der Chat.
+                de.vera.conversation.SidePrompts.input(
+                    de.vera.conversation.SidePrompts.Path.PROACTIVE, requestId,
+                    de.vera.conversation.SidePrompts.Frame(
+                        brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                        proactiveProfile.lines, proactiveProfile.style.toPromptStyle(),
+                    ),
+                    recent.map { ChatMessage(it.role, it.text) }, de.vera.app.notify.Proactive.instruction(slot, romantic),
                 ),
             )
             val out = StringBuilder()
@@ -830,12 +828,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 diaryRequestId = requestId
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = ConversationKind.NORMAL,
-                        history = fresh.takeLast(40).map { ChatMessage(it.role, it.text) },
-                        userMessage = DiaryRepository.summaryInstruction(snapshot.characterName),
+                    de.vera.conversation.SidePrompts.input(
+                        de.vera.conversation.SidePrompts.Path.DIARY, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)),
+                        fresh.takeLast(40).map { ChatMessage(it.role, it.text) }, DiaryRepository.summaryInstruction(snapshot.characterName),
                     ),
                 )
                 val out = StringBuilder()
@@ -875,12 +870,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 diaryRequestId = requestId
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = ConversationKind.NORMAL,
-                        history = sceneMsgs.takeLast(30).map { ChatMessage(it.role, it.text) },
-                        userMessage = SCENE_STATE_INSTRUCTION + if (previous.isNotBlank()) " Bisheriger Stand: $previous" else "",
+                    de.vera.conversation.SidePrompts.input(
+                        de.vera.conversation.SidePrompts.Path.SCENE_STATE, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)),
+                        sceneMsgs.takeLast(30).map { ChatMessage(it.role, it.text) },
+                        SCENE_STATE_INSTRUCTION + if (previous.isNotBlank()) " Bisheriger Stand: $previous" else "",
                     ),
                 )
                 val out = StringBuilder()
@@ -941,54 +934,36 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         else if (consent.envelope == null && adult?.enabled == true && adult?.tempo?.userWishCounts == true &&
             de.vera.relationship.consent.ConsentPhrases.wantsToStart(trimmed)
         ) startNearness()
-        // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt).
-        val modeBefore = consent.mode
-        val envBefore = consent.envelope
-        val inputDecision = if (modeBefore.isEscalated || envBefore != null) consent.onUserText(trimmed) else InputDecision.PassThrough
-        val interrupted = inputDecision is InputDecision.Interrupted
-        slowNote = inputDecision is InputDecision.SlowedDown
+        // Vor dem Modell: Stopp/Pause/Nein und ausgeschlossene Themen (App-Logik, nicht Prompt). Regeln in TurnGate (ADR-047).
+        val gate = de.vera.conversation.TurnGate.check(de.vera.conversation.TurnGate.Input(trimmed, consent, adult, global()))
+        val modeBefore = gate.modeBefore
+        val envBefore = gate.envelopeBefore
+        slowNote = gate.slowedDown
         // Nachklang endet bei Stopp, Nein, Pause oder Themenwechsel sofort und bei einer neuen Szene.
-        if (aftercareLeft > 0 && (consent.envelope != null || de.vera.relationship.consent.ConsentMachine.wantsOut(trimmed))) aftercareLeft = 0
-        if (interrupted) {
-            aftercareLeft = 0
-            adult?.onStopped()
-            envBefore?.let { closeSceneInDb(it.sceneId) }
+        if (aftercareLeft > 0 && gate.endsAftercare) aftercareLeft = 0
+        if (gate is de.vera.conversation.TurnGate.Result.Rejected) {
+            val notice = when (gate.reason) {
+                de.vera.conversation.TurnGate.Reason.BLOCKED_TOPIC -> "Du hast „${gate.label}“ ausgeschlossen. Die Nachricht wurde nicht gesendet."
+                de.vera.conversation.TurnGate.Reason.ADULT_BOUNDARY -> "„${gate.label}“ ist für ${s.characterName} ausgeschlossen. Die Nachricht wurde nicht gesendet."
+            }
+            _state.update { it.copy(notice = notice) }
+            return
         }
-        var askFirst: Pair<String, String>? = null
-        if (!interrupted) {
-            if (modeBefore.isEscalated) {
-                val blocked = consent.blockedTopicsIn(trimmed)
-                if (blocked.isNotEmpty()) {
-                    _state.update { it.copy(notice = "Du hast „${blocked.first()}“ ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
-                    return
-                }
+        gate as de.vera.conversation.TurnGate.Result.Proceed
+        val interrupted = gate.interrupted
+        if (interrupted) envBefore?.let { closeSceneInDb(it.sceneId) }
+        val askFirst: Pair<String, String>? = gate.askFirst
+        gate.ageStopCategory?.let { category ->
+            envBefore?.let { closeSceneInDb(it.sceneId) }
+            stoppedEarlier = true
+            hardStopThisSession = true
+            _state.update {
+                it.copy(
+                    notice = if (category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
+                    else "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.",
+                )
             }
-            when (val pre = adult?.beforeModel(trimmed, consent, global())) {
-                is AdultSession.Pre.Blocked -> {
-                    _state.update { it.copy(notice = "„${pre.label}“ ist für ${s.characterName} ausgeschlossen. Die Nachricht wurde nicht gesendet.") }
-                    return
-                }
-                is AdultSession.Pre.AgeStop -> {
-                    consent.forceStop()
-                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
-                    envBefore?.let { closeSceneInDb(it.sceneId) }
-                    stoppedEarlier = true
-                    hardStopThisSession = true
-                    _state.update {
-                        it.copy(
-                            notice = if (pre.category == AdultSession.FAMILY_CATEGORY) "Die Szene wurde beendet: Familienrollen gibt es im Erwachsenenbereich nicht."
-                            else "Die Szene wurde beendet: In deiner Nachricht steht ein Hinweis auf eine nicht volljährige Figur. Das gibt es in VERA nie.",
-                        )
-                    }
-                    refreshAdultState()
-                }
-                is AdultSession.Pre.Proceed -> askFirst = pre.askFirst
-                null -> Unit
-            }
-            // Tempo-Auftrag §3.2: In der laufenden Szene hebt dein klarer Wunsch nach „mehr“ eine Stufe an, nie über die Grenze.
-            if (envBefore != null && consent.envelope != null && !slowNote && adult?.tempo?.userWishCounts == true &&
-                de.vera.relationship.consent.ConsentPhrases.wantsMore(trimmed)
-            ) consent.onUserWantsMore()
+            refreshAdultState()
         }
         val mode = consent.mode
         val env = consent.envelope
@@ -1025,6 +1000,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         var scenarioTurnLines: List<String> = emptyList()
         // Drei Figuren Paket 3: weitergegebenes Wissen aus Szenen anderer Figuren und Tagesablauf nach Uhrzeit (Zug).
         var knowledgeLines: List<String> = emptyList()
+        // Audit T15: true, sobald der laufende Text eine Schutzprüfung verletzt (dann wird nichts mehr angezeigt).
+        var held = false
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -1161,28 +1138,38 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
                 // 2. Prompt bauen. Budget passend zur geladenen Kontextgröße.
                 val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
+                // Blöcke und ihre Reihenfolge im Prompt: TurnPrompt (ADR-047 Schritt 2).
                 val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                    PromptInput(
-                        requestId = requestId,
-                        character = brief(character),
-                        kind = s.kind,
-                        scene = s.scene.takeIf { s.kind == ConversationKind.ROLEPLAY },
-                        userAddress = character?.userAddress ?: container.userSelf.state.value.name,
-                        userGender = container.userSelf.state.value.gender,
-                        history = history,
-                        userMessage = trimmed,
-                        knownFacts = memory.second,
-                        modeInstructions = relationshipLines + moodLines + modeInstructions,
-                        turnLines = diaryLines + initiativeLines + scenarioTurnLines + knowledgeLines,
-                        scenarioLines = scenarioLines,
-                        styleHints = memory.third,
-                        characterLines = profile?.lines.orEmpty(),
-                        characterStyle = profile?.style.toPromptStyle(),
-                        protectedLines = protectedLines,
-                        serious = serious,
-                        sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
-                            d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
-                        },
+                    de.vera.conversation.TurnPrompt.assemble(
+                        de.vera.conversation.TurnPrompt.Frame(
+                            requestId = requestId,
+                            identity = de.vera.conversation.SidePrompts.Frame(
+                                brief(character), character?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                            ),
+                            kind = s.kind,
+                            scene = s.scene,
+                            history = history,
+                            userMessage = trimmed,
+                            sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
+                                d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
+                            },
+                        ),
+                        de.vera.conversation.TurnContext(
+                            knownFacts = memory.second,
+                            relationshipLines = relationshipLines,
+                            moodLines = moodLines,
+                            modeInstructions = modeInstructions,
+                            diaryLines = diaryLines,
+                            initiativeLines = initiativeLines,
+                            scenarioTurnLines = scenarioTurnLines,
+                            knowledgeLines = knowledgeLines,
+                            scenarioLines = scenarioLines,
+                            styleHints = memory.third,
+                            characterLines = profile?.lines.orEmpty(),
+                            characterStyle = profile?.style.toPromptStyle(),
+                            protectedLines = protectedLines,
+                            serious = serious,
+                        ),
                     ),
                 )
                 container.lastPromptParts.value = AppContainer.PromptParts(built.parts, windowStart + built.droppedMessages, window)
@@ -1197,8 +1184,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     when (event) {
                         is GenerationEvent.Token -> {
                             raw.append(event.text)
-                            val shown = adult?.displayText(raw.toString()) ?: raw.toString()
-                            updateMessage(answerId) { it.copy(text = shown) }
+                            // Audit T15: In Szenen schon während des Streams prüfen. Bei Treffer nichts mehr zeigen;
+                            // die Endprüfung unten entscheidet wie bisher über Ausblenden und Stopp.
+                            if (!held) {
+                                val shown = adult?.displayText(raw.toString()) ?: raw.toString()
+                                held = de.vera.conversation.TurnFinisher.holdWhileStreaming(raw.toString(), shown, adult, consent, global(), modeBefore.isEscalated)
+                                updateMessage(answerId) { it.copy(text = if (held) de.vera.conversation.TurnFinisher.HELD_TEXT else shown) }
+                            }
                         }
                         is GenerationEvent.Done -> {
                             val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
@@ -1227,18 +1219,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                 }
                             }
                             updateMessage(answerId) { m ->
-                                // Netz unter dem Prompt: Markdown und Service-Schlusssätze entfernen (menschlicher Ton).
-                                // Szenario 1.1: Gedanken prüfen (Länge, Anzahl, keine Modell-Überlegungen, keine im ernsten Moment).
-                                var text = if (post?.hidden == true) post.text
-                                else de.vera.ai.parser.ThoughtGuard.clean(HumanStyle.polish(post?.text ?: raw.toString()), allowThoughts = !serious)
-                                if (post?.hidden != true && (modeBefore.isEscalated || answerMode.isEscalated) && consent.blockedTopicsIn(text).isNotEmpty()) {
-                                    text = "(Antwort ausgeblendet: Sie berührte ein Thema, das du ausgeschlossen hast.)"
-                                }
+                                // Anzeige-Regeln (menschlicher Ton, Gedanken, ausgeschlossene Themen) in TurnFinisher (ADR-047).
+                                val text = de.vera.conversation.TurnFinisher.finalText(
+                                    raw.toString(), post, serious, escalated = modeBefore.isEscalated || answerMode.isEscalated, consent = consent,
+                                )
                                 m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
                             }
                         }
                         is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
-                        is GenerationEvent.Truncate -> updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
+                        is GenerationEvent.Truncate -> if (!held) updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                     }
                 }
             } catch (c: kotlinx.coroutines.CancellationException) {
@@ -1256,6 +1245,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(generating = false, intimacyMode = consent.mode) }
                 refreshAdultState()
                 currentRequestId = null
+                // Audit T15: Abgebrochen, während die Antwort zurückgehalten war → nie den Rohtext, sondern den Ausblende-Hinweis.
+                if (held) updateMessage(answerId) { if (it.text == de.vera.conversation.TurnFinisher.HELD_TEXT) it.copy(text = de.vera.conversation.TurnFinisher.HIDDEN_AFTER_HOLD_TEXT) else it }
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && _state.value.voiceAllowed && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
@@ -1370,16 +1361,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                     val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                        PromptInput(
-                            requestId = requestId,
-                            character = brief(record),
-                            kind = ConversationKind.ROLEPLAY,
-                            userAddress = record?.userAddress ?: container.userSelf.state.value.name,
-                            userGender = container.userSelf.state.value.gender,
-                            history = emptyList(),
-                            userMessage = MEETUP_OPENING_INSTRUCTION,
-                            characterLines = compiled.lines,
-                            characterStyle = compiled.style.toPromptStyle(),
+                        de.vera.conversation.SidePrompts.input(
+                            de.vera.conversation.SidePrompts.Path.MEETUP_OPENING, requestId,
+                            de.vera.conversation.SidePrompts.Frame(
+                                brief(record), record?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                                compiled.lines, compiled.style.toPromptStyle(),
+                            ),
+                            emptyList(), MEETUP_OPENING_INSTRUCTION,
                             scenarioLines = de.vera.scenario.ScenarioPrompt.systemLines(m, de.vera.scenario.ScenarioGuards.blocksNearness(m)),
                         ),
                     )
@@ -1592,7 +1580,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         diaryRequestId = requestId
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-            PromptInput(requestId = requestId, character = brief(character), kind = ConversationKind.NORMAL, history = history, userMessage = instruction),
+            de.vera.conversation.SidePrompts.input(de.vera.conversation.SidePrompts.Path.BACKGROUND, requestId, de.vera.conversation.SidePrompts.Frame(brief(character)), history, instruction),
         )
         val out = StringBuilder()
         container.activeEngine.generate(built.request).collect { e ->
@@ -1728,16 +1716,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         )
                         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
                         val built = PromptBuilder(budget = ContextBudget(contextWindow = window)).build(
-                            PromptInput(
-                                requestId = requestId,
-                                character = brief(record),
-                                kind = ConversationKind.COMPANION,
-                                userAddress = record?.userAddress ?: container.userSelf.state.value.name,
-                                userGender = container.userSelf.state.value.gender,
-                                history = emptyList(),
-                                userMessage = de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
-                                characterLines = compiled.lines,
-                                characterStyle = compiled.style.toPromptStyle(),
+                            de.vera.conversation.SidePrompts.input(
+                                de.vera.conversation.SidePrompts.Path.OPENING, requestId,
+                                de.vera.conversation.SidePrompts.Frame(
+                                    brief(record), record?.userAddress ?: container.userSelf.state.value.name, container.userSelf.state.value.gender,
+                                    compiled.lines, compiled.style.toPromptStyle(),
+                                ),
+                                emptyList(), de.vera.character.Opening.instruction(plan, knownBefore = !record?.profile?.backstory.isNullOrBlank(), role = role),
                             ),
                         )
                         val out = StringBuilder()

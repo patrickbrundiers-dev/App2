@@ -202,6 +202,20 @@ class AdultSession(
     /** Markierungen entfernen (auch während des Streamings). */
     fun displayText(raw: String): String = ModelMarkers.parse(raw).text
 
+    /**
+     * Prüft den bisher gestreamten Text schon während der Ausgabe (Audit 2026-12, T15).
+     * true = ab jetzt nichts mehr davon anzeigen; [afterModel] entscheidet am Ende wie bisher über Ausblenden und Stopp.
+     * Gleiche Prüfungen und Bedingungen wie in [afterModel], ohne Zustand zu ändern.
+     */
+    fun streamBlocked(raw: String, consent: ConsentMachine, global: IntimacySettings): Boolean {
+        val inScene = consent.envelope != null
+        if (!inScene && !consent.mode.isEscalated) return false
+        val text = ModelMarkers.parse(raw).text
+        if (inScene && (AgeGuard.checkText(text) is AgeGuard.Result.Hit || FamilyGuard.checkTurn(text))) return true
+        if (boundaries(global).check(text, consent.envelope?.confirmedAskFirst.orEmpty()) is BoundaryChecker.Result.Blocked) return true
+        return consent.blockedTopicsIn(text).isNotEmpty()
+    }
+
     fun afterModel(raw: String, consent: ConsentMachine, global: IntimacySettings, initiativeOffered: Boolean): Post {
         val parsed = ModelMarkers.parse(raw)
         if (consent.envelope != null && AgeGuard.checkText(parsed.text) is AgeGuard.Result.Hit) {

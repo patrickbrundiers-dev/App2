@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Konzept, nicht implementiert, nichts geprüft am Gerät)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 ## 1. Ziele
 
 Alle Kernfunktionen im Flugmodus; nachweislich keine Netzwerkkommunikation im Release; persönliche Daten nur verschlüsselt und nur lokal; keine Telemetrie, Werbung, Crash-Reporter oder Cloud-Backups.
