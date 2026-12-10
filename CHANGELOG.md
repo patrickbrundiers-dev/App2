@@ -6,6 +6,9 @@
 - In laufenden Szenen mischt die Figur die Antwortlänge: Nach drei gleich langen Antworten darf die nächste kürzer oder ausführlicher sein, und eine viel zu lange Antwort wird beim nächsten Mal kürzer. Grundlage ist die Szenenlänge der Figur (kurz, mittel, lang). Fragenquote und Floskelregeln gelten in Szenen weiterhin nicht.
 - Messen-Tab, Opt-in: drei neue Fälle BM-M1 bis BM-M3. Dieselbe harmlose, romantische Szene läuft mit drei Ausdrucksprofilen (schüchtern und wortkarg, selbstbewusst und neckend, zärtlich und gesprächig). Je Profil gibt es eine Ja/Nein-Prüfung, die Antworttexte stehen nicht im Bericht.
 
+### 2026-12-10 – „Ausblenden“ in intimen Szenen
+- Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
+
 ### 2026-12-10 – Chatverlauf 2.0, Messfälle (Phase E)
 - Messen-Tab, Karte „Konsistenz“: zwei neue Messfälle, „Natürlichkeit“ (12 Züge Alltag) und „Pause & Termin“ (14 Züge mit Pausen von 20 Stunden, 1 Stunde und 3 Tagen). Mit dem Schalter „Gesprächsfluss aus / an / Vergleich“ läuft derselbe Fall ohne und mit den neuen Bausteinen, damit Vorher und Nachher vergleichbar sind.
 - Neue Messwerte im Export: Anteil der Antworten mit Frage am Ende, ob die Laufzeit das Gespräch fortsetzen konnte, simulierte Uhrzeit und Zugkontext je Zug.
