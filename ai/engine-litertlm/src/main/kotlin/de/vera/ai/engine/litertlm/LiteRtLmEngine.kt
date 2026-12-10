@@ -143,7 +143,7 @@ class LiteRtLmEngine(
         try {
             val p = request.sampling
             conversation.sendMessageAsync(
-                request.userMessage,
+                userText(request),
                 repetitionPenaltyConfig = RepetitionPenaltyConfig(
                     repetitionPenalty = p.repetitionPenalty.toFloat(),
                     presencePenalty = p.presencePenalty.toFloat(),
@@ -224,6 +224,11 @@ class LiteRtLmEngine(
         @Volatile var transcript: List<ChatMessage>?,
     )
 
+    /** Nachricht an das Modell: Zugkontext als Hintergrund vor deiner Nachricht (gleiches Format wie llama.cpp). */
+    internal fun userText(request: GenerationRequest): String =
+        request.turnContext?.takeIf { it.isNotBlank() }?.let { "(Hintergrund für deine Antwort, nicht wiederholen:\n$it)\n\n${request.userMessage}" }
+            ?: request.userMessage
+
     private class Prepared(val conversation: Conversation, val reused: Boolean, val engineRecreated: Boolean)
 
     @Volatile private var active: ActiveConversation? = null
@@ -240,8 +245,10 @@ class LiteRtLmEngine(
      */
     private fun prepareConversation(request: GenerationRequest): Prepared {
         val current = active
-        // LiteRT-LM bekommt den Hintergrund wie bisher im Systemprompt (Verhalten wie im Benchmark gemessen).
-        val system = listOfNotNull(request.systemPrompt, request.turnContext).joinToString("\n")
+        // Chatverlauf 2.0 (ADR-048, Messung N12 auf build-393): Der Zugkontext ändert sich fast jeden Zug. Im Systemprompt
+        // verhinderte er die Fortsetzung (1 von 12 statt 11 von 12, erstes Wort nach 2,5 s statt 0,3 s). Er steht jetzt wie
+        // bei llama.cpp vor deiner Nachricht ([userText]); der Systemprompt bleibt stabil.
+        val system = request.systemPrompt
         if (current != null && current.conversation.isAlive && current.systemPrompt == system &&
             current.sampling == request.sampling && current.transcript == request.history
         ) {

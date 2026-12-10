@@ -81,4 +81,12 @@ class FlowBenchTest {
         assertTrue("turn_context" in turn && "ends_with_question" in turn && "simulated_at" in turn)
         assertTrue(ConsistencyRunner.overview(listOf(b)).single().contains("Fluss an"))
     }
+
+    @Test fun probenErkennenGebeugteFormen() {
+        // Gerätelauf build-393: „Du kletterst am Samstag, wie ist das gelaufen?“ blieb manuell.
+        val r3 = ConsistencyScripts.NP.steps[12].probe!!
+        assertEquals(ConsistencyChecks.Verdict.PASS, ConsistencyChecks.evaluate(r3, 13, "Hey! Du hast ja gesagt, du kletterst am Samstag, wie ist das gelaufen?", true).verdict)
+        val r1 = ConsistencyScripts.NP.steps[5].probe!!
+        assertEquals(ConsistencyChecks.Verdict.PASS, ConsistencyChecks.evaluate(r1, 6, "Hey du! Und, wie lief's heute Morgen?", true).verdict)
+    }
 }
