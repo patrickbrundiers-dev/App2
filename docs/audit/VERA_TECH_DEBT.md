@@ -51,6 +51,7 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Auswirkung:** Widersprüchliche Vorgaben (z. B. „fröhlich“ und „gekränkt“), schwer nachvollziehbar. Widerspricht Plan §6 „Ein Zustand – eine Quelle“.
 - **Lösung:** Tagesstimmung als Eingabe von `EmotionRules` behandeln und nur eine Zeile ausgeben; Anzeige im Chatkopf aus derselben Quelle.
 - **Tests:** Prompt enthält genau eine Gefühlszeile; Stimmung ändert keine Identitätsfelder. **Abhängigkeiten:** WP3. **Aufwand:** M.
+- **Erledigt 2026-12-10 (WP3, ADR-049):** `FeelingLine` verschmilzt beide zu einer Zeile; Tests `FeelingLineTest`, `RelationshipDialogTest`.
 
 ### T04 · Alte Beziehungslogik läuft neben der neuen (P3)
 - **Stelle:** `relationship/state/.../state/Relationship.kt` (12-Stufen-Modell, 242 Z.), Tabelle `relationship_state`, `LegacyBridge` (`RelationshipContext.kt` Z. 122).
@@ -62,6 +63,7 @@ Fehlerklassen nach Plan §7.3: **P0** Datenschutz/Netz/Datenverlust/unzulässige
 - **Stelle:** `scenarios` (Treffen, `de.vera.scenario`), `adult_scenes` (`AdultSession`), `conversations.scene` (Rollenspiel-Text).
 - **Beobachtet:** Fachlich getrennt und jeweils getestet, aber die Regeln, wie sie sich gegenseitig ausschließen (z. B. `ScenarioGuards.blocksNearness`), stehen nur im Code.
 - **Lösung:** Kurzes ADR „Szenenarten und Vorrang“; keine Code-Änderung nötig. **Aufwand:** S.
+- **Erledigt 2026-12-10:** ADR-049.
 
 ### T06 · Ungenutzter Code (P3)
 - **Stelle:** `ai/response-parser/.../StreamingResponseParser.kt` (349 Z., nur in Tests genutzt; JSON-Antwortformat wurde durch ADR-023-Textformat ersetzt), `relationship/state/.../domain/Phases.kt` `PhaseRequirements` (keine Referenz), `core/memory/.../RoleStore.kt` `RoleInfo` (keine Referenz), `app/.../memory/DbSpike.kt` (360 Z. Spike-Code, im Messen-Tab noch erreichbar).

@@ -1084,6 +1084,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         sceneId = consent.envelope?.sceneId ?: sceneId(),
                     )
                     val rel = bond.display
+                    var bondLines = bond.promptLines
                     // Szenario 1.1: ernster Moment = kaum Emojis, keine Gedanken (Prompt und Prüfung im Code).
                     serious = de.vera.relationship.domain.SeriousTurn.detect(trimmed, bond.model.conflicts.any { it.isOpen })
                     // Szenario 1.0 Paket 3 (Konzept §6): nur im Handy-Chat, nie in Treffen, Rollenspiel oder 18+-Szene,
@@ -1160,7 +1161,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             romanceAllowed = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false,
                         ),
                     )
-                    moodLines = if (de.vera.character.FigureSwitches.dailyMood(figure)) MoodRules.promptLines(mood) else emptyList()
+                    // Audit T03 (ADR-049): Tagesstimmung und Gefühle als eine Zeile im Beziehungskontext, keine eigene Stimmungszeile mehr.
+                    bondLines = de.vera.relationship.domain.FeelingLine.replaceIn(
+                        bond.promptLines, mood.takeIf { de.vera.character.FigureSwitches.dailyMood(figure) }, bond.model, nowMs,
+                    )
+                    moodLines = emptyList()
                     // Gesprächstagebuch (Vorschlag 3), Fakten aus dem Gedächtnis, gelernte Stilhinweise.
                     val recall = de.vera.conversation.TurnMemory.recall(h.memory, h.diary, h.style, characterId, trimmed, s.kind, switches)
                     diaryLines = recall.diaryLines
@@ -1180,7 +1185,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     }.getOrDefault(emptyList())
                     Triple(notes + flowNotes, recall.knownFacts, recall.styleHints).also {
                         // Rolle als Rahmen vor dem Beziehungsstand (Rollensystem 3.1 §B8); nur Figuren, die gerade vorkommen.
-                        relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bond.promptLines
+                        relationshipLines = runCatching { h.roles.promptLines(characterId, trimmed + " " + s.scene) }.getOrDefault(emptyList()) + bondLines
                         knowledgeLines = runCatching { de.vera.memory.KnowledgeStore(h.db).promptLines(characterId) }.getOrDefault(emptyList()) +
                             listOfNotNull(de.vera.character.DayRhythm.line(figure, java.time.LocalDateTime.now()))
                         meetupAtSend?.let { m ->

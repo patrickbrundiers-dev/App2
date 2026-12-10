@@ -5,6 +5,11 @@
 ### 2026-12-10 – „Ausblenden“ in intimen Szenen
 - Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
 
+### 2026-12-10 – WP3 Beziehung und Szenen, Schritt 1
+- Die Figur bekommt nur noch eine Angabe zu ihrer Stimmung statt zwei. Vorher konnte im Hintergrund gleichzeitig „gut gelaunt“ und „gekränkt“ stehen. Jetzt gehen Gefühle mit Anlass vor, die Tagesstimmung bleibt im Hintergrund.
+- Neue Tests: 100 Nachrichten über 10 Tage je Figur, ohne Modell. Geprüft wird: Die Beziehung fällt nicht zurück, wird nicht ohne deine Zustimmung zur Partnerschaft, Streit heilt in Schritten, der Stand übersteht einen Neustart, andere Figuren bleiben unberührt.
+- Die Regeln für Rollenspiel, Treffen und Nähe-Szenen und ihr Vorrang stehen jetzt in ADR-049.
+
 ### 2026-12-10 – Chatverlauf & Ereignisse 2.0 (ADR-048)
 - VERA weiß jetzt, welcher Tag und welche Tageszeit ist und wie lange ihr nicht geschrieben habt. „Gestern“, „morgen“ oder „am Montag“ versteht sie anhand der echten Uhrzeit. Nach einer Pause begrüßt sie dich nicht jedes Mal neu.
 - Sie merkt sich, worüber ihr gerade redet. „Und dann?“, „Nein, ich meinte das andere“ oder „Wie war das noch mal mit …?“ beziehen sich auf das Richtige; weiß sie es nicht sicher, fragt sie nach, statt etwas zu erfinden.
