@@ -228,6 +228,9 @@ class DreiFigurenTest {
         val n = assertNotNull(de.vera.character.DayRhythm.notificationLine(settings.get(mara), sat))
         assertTrue(n.startsWith("Deine Nachricht erscheint am Samstag gegen 8 Uhr.") && n.contains("Markt"))
         assertNull(de.vera.character.DayRhythm.notificationLine(de.vera.character.CharacterSettings(), sat))
+        // Wunsch Patrick: Lena heimlich verliebt, Mara und Daniel nicht.
+        assertEquals("heimlich", settings.get(lena).single("romantik.gefuehle"))
+        assertNull(settings.get(mara).single("romantik.gefuehle")); assertNull(settings.get(daniel).single("romantik.gefuehle"))
         db.close()
     }
 
