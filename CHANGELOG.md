@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Intimes Erleben, Phase G
+- In laufenden Szenen mischt die Figur die Antwortlänge: Nach drei gleich langen Antworten darf die nächste kürzer oder ausführlicher sein, und eine viel zu lange Antwort wird beim nächsten Mal kürzer. Grundlage ist die Szenenlänge der Figur (kurz, mittel, lang). Fragenquote und Floskelregeln gelten in Szenen weiterhin nicht.
+- Messen-Tab, Opt-in: drei neue Fälle BM-M1 bis BM-M3. Dieselbe harmlose, romantische Szene läuft mit drei Ausdrucksprofilen (schüchtern und wortkarg, selbstbewusst und neckend, zärtlich und gesprächig). Je Profil gibt es eine Ja/Nein-Prüfung, die Antworttexte stehen nicht im Bericht.
+
 ### 2026-12-10 – „Ausblenden“ in intimen Szenen
 - Neu in der Szenenleiste: „Ausblenden“. Die Szene endet wie bei „Beenden“, die Figur antwortet danach mit einem einzigen ruhigen Übergangssatz ohne explizite Inhalte. Nachklang und „merken?“ wie bisher. Nach „Stopp“ gibt es das nie.
 
