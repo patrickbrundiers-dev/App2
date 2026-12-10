@@ -150,6 +150,22 @@ class MemoryRepository(
         return hits.map { it.second }
     }
 
+    /**
+     * WP1 G1: Suchwörter je Fakt-Art auch für ältere Einträge nachtragen (nur `search_text`, der Suchindex folgt per
+     * Trigger). Idempotent, ändert nur Zeilen, deren Suchtext abweicht. Gibt die Zahl geänderter Zeilen zurück.
+     */
+    fun refreshSearchText(): Int = db.transaction {
+        val rows = db.query(
+            "SELECT id, normalized_key, content, search_text FROM memory_items WHERE normalized_key LIKE 'user.%'",
+        ) { Triple(it.long(0)!!, it.string(1)!! to it.string(2)!!, it.string(3)) }
+        var n = 0
+        rows.forEach { (id, kc, old) ->
+            val want = SearchTerms.searchText(kc.first, kc.second)
+            if (want != old) { db.execute("UPDATE memory_items SET search_text = ? WHERE id = ?", want, id); n++ }
+        }
+        n
+    }
+
     // ---------------------------------------------------------------- Lesen
 
     /** Abruf für den Prompt (Detailplan §6): harte Filter zuerst, dann Ranking. Nie intime Inhalte. */
@@ -259,7 +275,7 @@ class MemoryRepository(
             """INSERT INTO $table(memory_id, character_id, memory_type, scope, content, search_text, normalized_key, source_type, origin,
                  source_conversation_id, source_message_id, created_at, updated_at, confidence, confirmation_status, sensitivity, importance, status)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE')""",
-            id, c.characterId.value, c.type.name, c.scope.name, c.content.trim(), TextNormalizer.searchText(c.content), key,
+            id, c.characterId.value, c.type.name, c.scope.name, c.content.trim(), SearchTerms.searchText(key, c.content), key,
             c.sourceType.name, c.origin.wire, c.sourceConversationId, c.sourceMessageId, now, now, c.confidence,
             c.confirmation.name, c.sensitivity.name, c.importance,
         )

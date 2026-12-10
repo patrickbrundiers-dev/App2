@@ -32,11 +32,17 @@ object TurnMemory {
         kind: ConversationKind,
         escalated: Boolean,
         switches: Switches,
+        diary: DiaryRepository? = null,
     ): List<String> {
         if (!switches.remember || kind == ConversationKind.ROLEPLAY || escalated) return emptyList()
         val notes = mutableListOf<String>()
         val found = FactExtractor.extract(characterId, text, conversationId, messageId)
-        found.forget.forEach { q -> memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" } }
+        found.forget.forEach { q ->
+            memory.forgetMatching(characterId, q).forEach { notes += "Vergessen: $it" }
+            // WP1 G2: auch aus dem Tagebuch, sonst taucht es dort weiter im Prompt auf.
+            val inDiary = diary?.forgetMention(characterId, q) ?: 0
+            if (inDiary > 0) notes += "Aus dem Tagebuch entfernt: $inDiary ${if (inDiary == 1) "Stelle" else "Stellen"}"
+        }
         found.candidates.forEach { c ->
             when (memory.propose(c)) {
                 is ProposalResult.Inserted -> notes += "Gemerkt: ${c.content}"

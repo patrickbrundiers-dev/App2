@@ -64,6 +64,8 @@ class VeraDatabase(private val context: Context) {
         val chat = ChatRepository(db)
         val memory = MemoryRepository(db)
         seed(chat)
+        // WP1 G1: Suchwörter je Fakt-Art für ältere Erinnerungen nachtragen (nur Suchtext, idempotent).
+        runCatching { memory.refreshSearchText() }
         // Szenario 1.0 (Konzept E3): Nach App-Start oder wiederhergestellter Sicherung läuft kein Treffen ungefragt weiter.
         val scenarios = de.vera.memory.ScenarioStore(db)
         runCatching { scenarios.pauseAllActive() }
