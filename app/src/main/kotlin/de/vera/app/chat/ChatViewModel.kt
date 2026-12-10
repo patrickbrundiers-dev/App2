@@ -832,7 +832,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             val text = de.vera.ai.parser.RoleplaySegmenter.speechOnly(HumanStyle.polish(out.toString())).trim()
-            if (text.length in 8..400) {
+            // Conversation Integrity P4: keine Meldung, die nur eine frühere Antwort wiederholt.
+            val repeats = de.vera.conversation.RepeatCheck.isRepeat(text, recent.filter { it.role == ChatRole.VERA }.map { it.text })
+            if (repeats) p.clearPrepared()
+            if (text.length in 8..400 && !repeats) {
                 p.prepare(characterId.value, s.characterName, text, slot)
                 eventPick?.let { (e, _) ->
                     p.markEventDay(slotTime.toLocalDate())
@@ -853,7 +856,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val (charId, text) = container.proactive.takePending() ?: return
         if (charId != null && charId != characterId.value) return
         val id = UUID.randomUUID().toString()
-        _state.update { it.copy(messages = it.messages + UiMessage(id, ChatRole.VERA, text)) }
+        _state.update { it.copy(messages = it.messages + UiMessage(id, ChatRole.VERA, text, at = System.currentTimeMillis())) }
         viewModelScope.launch { database.use { it.chat.appendMessage(conv, "ASSISTANT", text, id, IntimacyMode.NORMAL.name) } }
     }
 
@@ -1097,6 +1100,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         var knowledgeLines: List<String> = emptyList()
         // Audit T15: true, sobald der laufende Text eine Schutzprüfung verletzt (dann wird nichts mehr angezeigt).
         var held = false
+        // Conversation Integrity P2: frühere Antworten (normaler Chat) und gelobte Beispiele für die Doppelt-Prüfung.
+        var earlierAnswers: List<String> = emptyList()
         val flowActive = s.kind != ConversationKind.ROLEPLAY && meetupAtSend == null && !modeBefore.isEscalated && !mode.isEscalated && envBefore == null
         val flowInput = de.vera.conversation.ChatFlow.Input(
             characterId, conversationId, userMsgId, trimmed, sentAt,
@@ -1199,6 +1204,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
                             (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
                     }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text }
+                    earlierAnswers = ownAnswers + runCatching { h.style.likedExcerpts(characterId) }.getOrDefault(emptyList())
                     styleLines = if (sceneNow != null || mode.isEscalated) listOfNotNull(
                         de.vera.relationship.consent.RepeatGuard.line(ownAnswers),
                         // Intimes Erleben L6: in Szenen nur Längenmischung nach der Szenenlänge der Figur.
@@ -1297,7 +1303,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             history = history,
                             userMessage = trimmed,
                             sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
-                                d.copy(temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature))
+                                // Conversation Integrity P3: Startwert je Gespräch und Tag statt immer 0.
+                                d.copy(
+                                    temperature = de.vera.character.FigureSwitches.temperature(figure, d.temperature),
+                                    seed = de.vera.conversation.ChatSeed.of(conversationId, LocalDate.now()),
+                                )
                             },
                         ),
                         de.vera.conversation.TurnContext(
@@ -1328,60 +1338,105 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 saveConversation()
 
                 // 3. Antwort streamen.
+                // Conversation Integrity P6: Protokoll ohne Texte (Messen-Tab).
+                val diag = container.turnDiagnostics
+                diag.add(
+                    de.vera.conversation.TurnDiagnostics.Entry(
+                        at = sentAt, requestId = requestId,
+                        conversation = de.vera.conversation.TurnDiagnostics.hash(conversationId) ?: "",
+                        characterId = characterId.value, userMessageId = userMsgId, answerId = answerId,
+                        previousMessageId = visible.lastOrNull()?.id,
+                        historyCount = built.request.history.size, historyDropped = windowStart,
+                        systemHash = de.vera.conversation.TurnDiagnostics.hash(built.request.systemPrompt) ?: "",
+                        turnHash = de.vera.conversation.TurnDiagnostics.hash(built.request.turnContext),
+                        seed = built.request.sampling.seed,
+                    ),
+                )
                 val raw = StringBuilder()
-                engine.generate(built.request).collect { event ->
-                    when (event) {
-                        is GenerationEvent.Token -> {
-                            raw.append(event.text)
-                            // Audit T15: In Szenen schon während des Streams prüfen. Bei Treffer nichts mehr zeigen;
-                            // die Endprüfung unten entscheidet wie bisher über Ausblenden und Stopp.
-                            if (!held) {
-                                val shown = adult?.displayText(raw.toString()) ?: raw.toString()
-                                held = de.vera.conversation.TurnFinisher.holdWhileStreaming(raw.toString(), shown, adult, consent, global(), modeBefore.isEscalated)
-                                updateMessage(answerId) { it.copy(text = if (held) de.vera.conversation.TurnFinisher.HELD_TEXT else shown) }
-                            }
-                        }
-                        is GenerationEvent.Done -> {
-                            val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
-                            if (post != null) {
-                                answerMode = post.mode
-                                if (post.ageStop) {
-                                    consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
-                                    stoppedEarlier = true
-                                    hardStopThisSession = true
-                                    _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
-                                }
-                                // Fragt die Figur ohne Marke nach mehr Nähe, gibt es die Ja-Chips trotzdem (Tempo-Auftrag R4). Gestartet wird nur mit deinem Ja.
-                                val asksWithoutMarker = initiativeOffered && consent.envelope == null && post.text.trimEnd().endsWith("?") &&
-                                    adult?.settings?.initiativeKinds.orEmpty().any {
-                                        it == de.vera.relationship.consent.InitiativeKind.SUGGEST_SCENE || it == de.vera.relationship.consent.InitiativeKind.SUGGEST_ROMANCE
-                                    }
-                                if (post.suggestsScene || asksWithoutMarker) _state.update { it.copy(sceneSuggested = true) }
-                                // Dazulernen (C7): nur in der laufenden Szene, nur mit Beleg aus deiner Nachricht, Grenzen nie.
-                                val sc = consent.envelope?.sceneId
-                                val learner = adult
-                                if (sc != null && learner != null && !post.ageStop && learner.settings?.learningEnabled == true) {
-                                    val learned = learner.learn(trimmed, sc, post.proposals, System.currentTimeMillis()) { UUID.randomUUID().toString() }
-                                    if (learned.isNotEmpty()) container.appScope.launch {
-                                        runCatching { database.use { it.adult.upsertItems(learned, fromSettingsScreen = false) } }
-                                    }
+                var request = built.request
+                var attempt = 1
+                // Conversation Integrity P2: Ist die Antwort fast gleich einer früheren, wird sie einmal neu erzeugt.
+                while (true) {
+                    var repeatHit = false
+                    raw.setLength(0)
+                    engine.generate(request).collect { event ->
+                        when (event) {
+                            is GenerationEvent.Token -> {
+                                raw.append(event.text)
+                                // Audit T15: In Szenen schon während des Streams prüfen. Bei Treffer nichts mehr zeigen;
+                                // die Endprüfung unten entscheidet wie bisher über Ausblenden und Stopp.
+                                if (!held) {
+                                    val shown = adult?.displayText(raw.toString()) ?: raw.toString()
+                                    held = de.vera.conversation.TurnFinisher.holdWhileStreaming(raw.toString(), shown, adult, consent, global(), modeBefore.isEscalated)
+                                    updateMessage(answerId) { it.copy(text = if (held) de.vera.conversation.TurnFinisher.HELD_TEXT else shown) }
                                 }
                             }
-                            updateMessage(answerId) { m ->
-                                // Anzeige-Regeln (menschlicher Ton, Gedanken, ausgeschlossene Themen) in TurnFinisher (ADR-047).
-                                val text = de.vera.conversation.TurnFinisher.finalText(
-                                    raw.toString(), post, serious, escalated = modeBefore.isEscalated || answerMode.isEscalated, consent = consent,
-                                )
-                                m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
+                            is GenerationEvent.Done -> {
+                                // Conversation Integrity P2: nur im normalen Gespräch, nicht nach Stopp, nicht bei zurückgehaltenem Text.
+                                val similarity = if (consent.envelope == null && !modeBefore.isEscalated && !mode.isEscalated && !held &&
+                                    event.stats.finishReason != "cancelled"
+                                ) de.vera.conversation.RepeatCheck.similarity(raw.toString(), earlierAnswers) else 0.0
+                                diag.update(requestId) {
+                                    it.similarity = maxOf(it.similarity, similarity); it.reused = event.stats.conversationReused
+                                    it.finish = event.stats.finishReason; it.ttftMillis = event.stats.timeToFirstTokenMillis; it.totalMillis = event.stats.totalMillis
+                                }
+                                if (attempt == 1 && similarity >= de.vera.conversation.RepeatCheck.THRESHOLD) { repeatHit = true; return@collect }
+                                val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
+                                if (post != null) {
+                                    answerMode = post.mode
+                                    if (post.ageStop) {
+                                        consent.onUserAction(UserAction.Resume(IntimacyMode.NORMAL))
+                                        stoppedEarlier = true
+                                        hardStopThisSession = true
+                                        _state.value.messages.firstOrNull { it.id == answerId }?.sceneId?.let { closeSceneInDb(it) }
+                                    }
+                                    // Fragt die Figur ohne Marke nach mehr Nähe, gibt es die Ja-Chips trotzdem (Tempo-Auftrag R4). Gestartet wird nur mit deinem Ja.
+                                    val asksWithoutMarker = initiativeOffered && consent.envelope == null && post.text.trimEnd().endsWith("?") &&
+                                        adult?.settings?.initiativeKinds.orEmpty().any {
+                                            it == de.vera.relationship.consent.InitiativeKind.SUGGEST_SCENE || it == de.vera.relationship.consent.InitiativeKind.SUGGEST_ROMANCE
+                                        }
+                                    if (post.suggestsScene || asksWithoutMarker) _state.update { it.copy(sceneSuggested = true) }
+                                    // Dazulernen (C7): nur in der laufenden Szene, nur mit Beleg aus deiner Nachricht, Grenzen nie.
+                                    val sc = consent.envelope?.sceneId
+                                    val learner = adult
+                                    if (sc != null && learner != null && !post.ageStop && learner.settings?.learningEnabled == true) {
+                                        val learned = learner.learn(trimmed, sc, post.proposals, System.currentTimeMillis()) { UUID.randomUUID().toString() }
+                                        if (learned.isNotEmpty()) container.appScope.launch {
+                                            runCatching { database.use { it.adult.upsertItems(learned, fromSettingsScreen = false) } }
+                                        }
+                                    }
+                                }
+                                updateMessage(answerId) { m ->
+                                    // Anzeige-Regeln (menschlicher Ton, Gedanken, ausgeschlossene Themen) in TurnFinisher (ADR-047).
+                                    val text = de.vera.conversation.TurnFinisher.finalText(
+                                        raw.toString(), post, serious, escalated = modeBefore.isEscalated || answerMode.isEscalated, consent = consent,
+                                    )
+                                    m.copy(streaming = false, stats = event.stats, text = text, intimacy = answerMode, sceneId = m.sceneId?.takeIf { post?.ageStop != true })
+                                }
+                                val shownText = _state.value.messages.firstOrNull { it.id == answerId }?.text
+                                diag.update(requestId) { it.rawEqualsShown = shownText == raw.toString().trim() }
+                                // Chatverlauf 2.0 (ADR-048, A1): wie oft die Engine das Gespräch fortsetzen konnte (Messen-Tab).
+                                container.engineReuse.value = container.engineReuse.value.let { (r, t) ->
+                                    (if (event.stats.conversationReused) r + 1 else r) to t + 1
+                                }
                             }
-                            // Chatverlauf 2.0 (ADR-048, A1): wie oft die Engine das Gespräch fortsetzen konnte (Messen-Tab).
-                            container.engineReuse.value = container.engineReuse.value.let { (r, t) ->
-                                (if (event.stats.conversationReused) r + 1 else r) to t + 1
+                            is GenerationEvent.Error -> {
+                                diag.update(requestId) { it.error = true }
+                                updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
                             }
+                            is GenerationEvent.Truncate -> if (!held) updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                         }
-                        is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
-                        is GenerationEvent.Truncate -> if (!held) updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                     }
+                    if (!repeatHit) break
+                    attempt++
+                    updateMessage(answerId) { it.copy(text = "", streaming = true, error = null) }
+                    request = request.copy(
+                        requestId = "$requestId-2",
+                        sampling = request.sampling.copy(seed = de.vera.conversation.ChatSeed.retry(request.sampling.seed)),
+                        turnContext = listOfNotNull(request.turnContext, de.vera.conversation.RepeatCheck.HINT).joinToString("\n\n"),
+                    )
+                    currentRequestId = request.requestId
+                    diag.update(requestId) { it.attempts = attempt }
                 }
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -1413,6 +1468,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     container.appScope.launch {
                         database.use { h ->
                             h.chat.appendMessage(conversationId, "ASSISTANT", answer.text, answerId, answer.intimacy.name, sc)
+                            container.turnDiagnostics.update(requestId) { it.savedAnswerId = answerId }
                             if (flowActive && answer.intimacy == IntimacyMode.NORMAL && sc == null) runCatching {
                                 de.vera.conversation.ChatFlow.after(
                                     de.vera.memory.ConversationStateStore(h.db), de.vera.memory.ChatEventStore(h.db),

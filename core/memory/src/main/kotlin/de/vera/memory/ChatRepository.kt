@@ -154,6 +154,8 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     fun updateMessageText(messageId: String, text: String) = db.execute("UPDATE messages SET text = ? WHERE message_id = ?", text, messageId)
 
     fun deleteMessage(messageId: String) = db.transaction {
+        // Conversation Integrity P1: Ein Stilbeispiel verfällt mit seiner Antwort (Bewertung bleibt, Text nicht).
+        db.execute("UPDATE style_feedback SET excerpt = NULL WHERE message_id = ?", messageId)
         db.execute("DELETE FROM messages WHERE message_id = ?", messageId)
         db.execute("INSERT INTO deletion_log(object_type, object_count, at) VALUES ('message', 1, ?)", clock())
     }
@@ -161,6 +163,8 @@ class ChatRepository(private val db: SqlDb, private val clock: () -> Long = Syst
     /** Leert den Verlauf eines Gesprächs. Das Gedächtnis bleibt (eigener Löschweg). */
     fun clearConversation(conversationId: String) = db.transaction {
         val n = db.longValue("SELECT count(*) FROM messages WHERE conversation_id = ?", conversationId)
+        // Conversation Integrity P1: „Neues Gespräch“ nimmt auch die Stilbeispiele aus diesem Verlauf mit.
+        db.execute("UPDATE style_feedback SET excerpt = NULL WHERE message_id IN (SELECT message_id FROM messages WHERE conversation_id = ?)", conversationId)
         db.execute("DELETE FROM messages WHERE conversation_id = ?", conversationId)
         db.execute("UPDATE conversations SET window_start = 0, updated_at = ? WHERE conversation_id = ?", clock(), conversationId)
         // v13: Gesprächszustand gehört zum Verlauf (offene Punkte bleiben wie das Gedächtnis).
