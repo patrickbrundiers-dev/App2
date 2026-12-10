@@ -58,6 +58,8 @@ class RelationshipEngine(
         intimateScene: Boolean = false,
         sceneId: String? = null,
         today: LocalDate = LocalDate.now(zone),
+        /** Tagesstimmung (Audit T03): wird mit den Gefühlen zu einer Prompt-Zeile verschmolzen. Null = nicht verwenden. */
+        dayMood: de.vera.relationship.state.MoodState? = null,
     ): Turn = db.transaction {
         val loaded = store.load(characterId)
         val gap = gapDays(loaded.lastDay, today)
@@ -68,7 +70,7 @@ class RelationshipEngine(
         val r = StateUpdater.turn(m0, proposals, ctx)
         val m = StateUpdater.maybeProposeKind(r.model, romanceAllowed, today)
         store.saveTurn(m, r.accepted)
-        finish(characterId, m, romanceAllowed, today, gap, save = true, userText = text)
+        finish(characterId, m, romanceAllowed, today, gap, save = true, userText = text, dayMood = dayMood)
     }
 
     /**
@@ -156,11 +158,11 @@ class RelationshipEngine(
         finish(characterId, m, romanceAllowed, LocalDate.now(zone), 0, save = true)
     }
 
-    private fun finish(characterId: CharacterId, m: RelationshipModel, romanceAllowed: Boolean, today: LocalDate, gap: Long, save: Boolean, userText: String = ""): Turn {
+    private fun finish(characterId: CharacterId, m: RelationshipModel, romanceAllowed: Boolean, today: LocalDate, gap: Long, save: Boolean, userText: String = "", dayMood: de.vera.relationship.state.MoodState? = null): Turn {
         val display = LegacyBridge.toState(m, romanceAllowed)
         if (save) legacy.save(characterId, display)
         val lines = RelationshipContext.lines(
-            RelationshipContext.Input(m, clock(), today, gap, romanceAllowed, store.timeline(characterId, limit = 10), zone, userText),
+            RelationshipContext.Input(m, clock(), today, gap, romanceAllowed, store.timeline(characterId, limit = 10), zone, userText, dayMood),
         )
         return Turn(m, display, lines)
     }

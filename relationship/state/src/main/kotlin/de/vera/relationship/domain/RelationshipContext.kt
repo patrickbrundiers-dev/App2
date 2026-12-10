@@ -27,6 +27,11 @@ object RelationshipContext {
         val zone: ZoneId = ZoneId.systemDefault(),
         /** Die aktuelle Nachricht (für die Frage, ob ein offenes Thema gerade passt). */
         val userText: String = "",
+        /**
+         * Tagesstimmung der Figur (null = Schalter aus oder nicht übergeben). Wird mit den Gefühlen zu genau einer
+         * Zeile verschmolzen ([FeelingLine], Audit T03); `MoodRules.promptLines` entfällt dann im Prompt.
+         */
+        val dayMood: de.vera.relationship.state.MoodState? = null,
     )
 
     fun lines(i: Input): List<String> {
@@ -54,11 +59,8 @@ object RelationshipContext {
             add(1, "Offen zwischen euch: ${c.description} ($where). Sag ruhig, wie es dir damit geht, aber verlange keine Entschuldigung.")
         }
 
-        val emotions = EmotionRules.active(m.emotions, i.now, m.conflicts).take(3)
-        if (emotions.isNotEmpty()) {
-            add(2, "Deine Gefühle gerade: ${emotions.joinToString(", ") { it.type.label }}. " +
-                (if (emotions.size > 1) "Sie dürfen gemischt sein. " else "") + "Du musst nicht alles aussprechen.")
-        }
+        // Eine Gefühlszeile (Audit T03): Gefühle mit Auslöser vor der Tagesstimmung.
+        FeelingLine.compose(i.dayMood, EmotionRules.active(m.emotions, i.now, m.conflicts)).forEach { add(2, it) }
 
         m.proposedKind?.takeIf { i.romanceAllowed }?.let {
             add(3, "Du wünschst dir, dass aus euch mehr wird (${it.label}). Sprich das höchstens einmal behutsam an. Die Entscheidung liegt bei deinem Gegenüber.")
