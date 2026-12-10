@@ -109,7 +109,11 @@ private fun VeraRoot(container: AppContainer) {
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { container.privacyGuard.onBackground(); container.voice.stop(); chatVm.onAppBackground() }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    container.privacyGuard.onBackground(); container.voice.stop()
+                    // Während eines Messlaufs kein Tagebuch und keine eigene Nachricht vorbereiten: das Modell gehört dem Lauf.
+                    if (container.measureUi.value.running == null) chatVm.onAppBackground()
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     if (container.privacyGuard.shouldRelock() && container.adultLock.unlocked.value) {
                         container.adultLock.lock()
@@ -257,7 +261,7 @@ private fun WithBack(onBack: () -> Unit, content: @Composable () -> Unit) {
 /**
  * Während einer Messung Bildschirm anlassen (ohne zusätzliche Berechtigung) und auf minimale Helligkeit
  * dimmen. Bei ausgeschaltetem Display friert Android bzw. ColorOS die App ein, und die Messung bliebe stehen.
- * Ein Vordergrunddienst bräuchte eine zusätzliche Berechtigung, die VERA bewusst nicht anfordert.
+ * Seit 2026-12-10 hält zusätzlich MeasureService (Vordergrunddienst) den Lauf am Leben, wenn VERA minimiert ist.
  */
 @Composable
 private fun KeepAwakeWhileMeasuring(active: Boolean) {
