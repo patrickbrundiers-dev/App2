@@ -617,7 +617,12 @@ private fun RelationshipSection(container: AppContainer, id: CharacterId) {
     androidx.compose.runtime.LaunchedEffect(id) { rel = container.database.use { it.relationship.engine.current(id, romance).display } }
     // Beziehungssystem 2.0 (ADR-042): Startstufe setzt Phase, Beziehungsart und Grundwerte; null = zurücksetzen.
     fun set(stage: de.vera.relationship.state.Stage?) = scope.launch {
-        rel = container.database.use { h -> h.relationship.engine.startAt(id, stage, romance).display }
+        rel = container.database.use { h ->
+            // Erwachsenenmodus 2.0 M5: offen oder heimlich verliebt startet mit höherer Anziehung (nur bei erlaubter Romantik).
+            val figure = h.characterSettings.get(id)
+            val feelings = figure.single("romantik.gefuehle").takeIf { de.vera.character.FigureSwitches.romance(figure) }
+            h.relationship.engine.startAt(id, stage, romance, feelings).display
+        }
     }
     Text("Beziehung", style = MaterialTheme.typography.titleMedium)
     val name = container.characters.list.collectAsState().value.firstOrNull { it.id == id }?.name ?: "Sie"

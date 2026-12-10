@@ -38,6 +38,9 @@ class RelationshipEngineTest {
         assertEquals(5, e.store.load(id).dims[de.vera.relationship.domain.Dimension.ATTRACTION])
         val start = e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = true)
         assertEquals(50, start.model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        assertEquals(65, e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = true, feelings = "offen").model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
+        // Ohne erlaubte Romantik zählt das Gefühl nicht (Freundschaft, 0).
+        assertEquals(0, e.startAt(id, de.vera.relationship.state.Stage.IN_LOVE, romanceAllowed = false, feelings = "offen").model.dims[de.vera.relationship.domain.Dimension.ATTRACTION])
         db.close()
     }
 

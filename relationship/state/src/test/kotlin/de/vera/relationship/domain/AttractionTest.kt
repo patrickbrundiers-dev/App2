@@ -29,5 +29,9 @@ class AttractionTest {
     @Test fun startValueByKind() {
         assertEquals(0, Dimension.attractionStart(RelationshipKind.FRIENDSHIP))
         assertTrue(Dimension.attractionStart(RelationshipKind.COUPLE) > Dimension.attractionStart(RelationshipKind.ROMANCE))
+        // Verliebt (offen oder heimlich) startet höher, „unklar“ nicht.
+        assertEquals(65, Dimension.attractionStart(RelationshipKind.ROMANCE, "heimlich"))
+        assertEquals(35, Dimension.attractionStart(RelationshipKind.FRIENDSHIP, "offen"))
+        assertEquals(50, Dimension.attractionStart(RelationshipKind.ROMANCE, "unklar"))
     }
 }

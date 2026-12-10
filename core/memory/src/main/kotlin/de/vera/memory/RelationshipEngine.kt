@@ -129,7 +129,7 @@ class RelationshipEngine(
         update(characterId, romanceAllowed) { StateUpdater.declineKind(it, today) }
 
     /** Startstufe aus dem Profil (oder null = zurücksetzen): Phase, Beziehungsart und Grundwerte neu setzen. */
-    fun startAt(characterId: CharacterId, stage: Stage?, romanceAllowed: Boolean): Turn = db.transaction {
+    fun startAt(characterId: CharacterId, stage: Stage?, romanceAllowed: Boolean, feelings: String? = null): Turn = db.transaction {
         store.reset(characterId)
         legacy.reset(characterId)
         if (stage != null) {
@@ -142,7 +142,7 @@ class RelationshipEngine(
                     phase = phase,
                     phaseSinceDay = stage.days,
                     dims = Dimensions.fromLegacy(stage.familiarity, stage.trust, stage.affection, phase).let { d ->
-                        d.copy(values = d.values + (Dimension.ATTRACTION to DimensionValue(Dimensions.clamp(Dimension.attractionStart(effectiveKind)), Confidence.MEDIUM)))
+                        d.copy(values = d.values + (Dimension.ATTRACTION to DimensionValue(Dimensions.clamp(Dimension.attractionStart(effectiveKind, feelings.takeIf { romanceAllowed })), Confidence.MEDIUM)))
                     },
                     conversationDays = stage.days,
                 ),
