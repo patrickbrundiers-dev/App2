@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Keine verbogenen Wörter mehr bei Gemma
+- Mit Gemma schreiben die Figuren schon benutzte Wörter wieder normal („Kuscheln“ statt „Kuschelnen“). Die Wiederholungsstrafen im Modell sind für Gemma aus; Schleifen fängt weiter die Schleifenerkennung ab, wortgleiche Antworten die Doppelt-Prüfung. Qwen bleibt wie bisher.
+
 ### 2026-12-10 – Ausgemachte Uhrzeit richtig wiedergeben, Geheimnisse, Absprachen merken (ADR-053, Nachtrag)
 - Nennt die Figur eine andere Uhrzeit als ausgemacht (etwa „um vier“ statt „ab 14 Uhr“), stellt sie das in der nächsten Antwort richtig. Ausgemachte Uhrzeiten bekommt sie zusätzlich in Worten („zwei Uhr nachmittags“).
 - Sagst du „Das verrate ich dir noch nicht“, reagiert die Figur neugierig darauf, statt so zu tun, als hätte sie selbst das Geheimnis.

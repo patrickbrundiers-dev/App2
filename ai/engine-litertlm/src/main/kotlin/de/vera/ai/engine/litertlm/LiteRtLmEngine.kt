@@ -98,6 +98,7 @@ class LiteRtLmEngine(
                         lrtConfig = cfg
                         // Befund 2026-12-08: Die App speichert Modelle unter einer ID, daher den Originalnamen prüfen.
                         freshEnginePerConversation = needsFreshEngine(config.modelName ?: config.modelPath)
+                        modelLabel = config.modelName ?: config.modelPath
                         val ready = EngineState.Ready(config.modelPath, backend)
                         loaded = ready
                         _state.value = ready
@@ -141,7 +142,8 @@ class LiteRtLmEngine(
         var loopCut: Int? = null
         var completedCleanly = false
         try {
-            val p = request.sampling
+            // Strafen je Modell (Gemma ohne, siehe SamplingParams.forModel). Ändert nur das Senden, nicht den Fortsetzungs-Schlüssel.
+            val p = request.sampling.forModel(modelLabel)
             conversation.sendMessageAsync(
                 userText(request),
                 repetitionPenaltyConfig = RepetitionPenaltyConfig(
@@ -238,6 +240,7 @@ class LiteRtLmEngine(
     @Volatile private var lrtConfig: LrtEngineConfig? = null
     @Volatile private var conversationsOnEngine = 0
     @Volatile private var freshEnginePerConversation = false
+    @Volatile private var modelLabel: String? = null
 
     /**
      * Setzt das laufende Gespräch fort, wenn Systemprompt, Sampler und Verlauf exakt passen; sonst neues Gespräch.
