@@ -128,12 +128,19 @@ class Characters(private val context: Context, private val database: VeraDatabas
     suspend fun addBuiltIn(figure: de.vera.character.BuiltInFigures.Figure): CharacterId {
         val newId = draft().id
         val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
-        database.use { h ->
-            h.characterSettings.create(newId, figure.character, order, h.chat)
-            figure.roleId?.let { runCatching { h.roles.setUserRole(newId, it, figure.roleLabel) } }
-        }
+        database.use { h -> de.vera.memory.BuiltInSetup(h.db, h.chat, h.characterSettings, h.roles).install(figure, newId, order) }
         refresh()
         return newId
+    }
+
+    /** Legt ein mitgeliefertes Paar (Mara und Daniel) neu an, mit Partnerschaft im Rollennetz. Gibt die erste Figur zurück. */
+    suspend fun addBuiltInPair(a: de.vera.character.BuiltInFigures.Figure, b: de.vera.character.BuiltInFigures.Figure): CharacterId {
+        val aId = draft().id
+        val bId = generateSequence { draft().id }.first { it != aId }
+        val order = (_list.value.maxOfOrNull { it.sortOrder } ?: 0) + 1
+        database.use { h -> de.vera.memory.BuiltInSetup(h.db, h.chat, h.characterSettings, h.roles).installPair(a, aId, b, bId, order) }
+        refresh()
+        return aId
     }
 
     /** Kopie ohne Bild, Verlauf, Gedächtnis und Beziehung. */

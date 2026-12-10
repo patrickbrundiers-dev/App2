@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Drei neue mitgelieferte Figuren: Lena, Mara und Daniel (Paket 2)
+- Unter Charaktere → „＋“: „Mitgeliefert: Lena, 29“ und „Mitgeliefert: Mara und Daniel (Paar)“. Mara und Daniel lassen sich auch einzeln anlegen. Jede Figur ist neu, mit eigenem Chat und eigenem Gedächtnis.
+- Mara und Daniel sind im Rollennetz als Paar verbunden (Partnerschaft, seit sechs Jahren). Ihre Beziehung zu dir bleibt je Figur getrennt.
+- Neues Feld „Geschlecht der Figur“ (Standard weiblich). Daniel ist die erste männliche Figur: Der Prompt sagt bei ihm „Begleiter“ statt „Begleiterin“. Für alle bisherigen Figuren bleibt der Prompt wortgleich.
+- Männliche Figuren lesen nicht vor, weil es nur Frauenstimmen gibt.
+- Daniel hat keine eigene erste Nachricht, nur eine Startszene, und meldet sich nicht von selbst. Romantik ist bei ihm aus, im Editor aber änderbar.
+
 ### 2026-12-10 – Szenario 1.0, Paket 4: gemeinsame Erlebnisse in der App
 - Chatmenü: „Gemeinsames Erlebnis starten …“ mit Vorlagen (Café, Restaurant, Spaziergang, Stadtbummel, Ausflug, Film-/Spieleabend, ruhiger Abend, frei). Jedes Treffen ist ein eigenes, als erfunden markiertes Gespräch.
 - Im Treffen zeigt eine Leiste Titel, Ort und Phase, mit „Pause“ und „Beenden“. Ein pausiertes Treffen erscheint als Karte im Hauptchat zum Fortsetzen.

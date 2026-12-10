@@ -216,3 +216,31 @@ class ScenarioBlockPromptTest {
         assertTrue("erfundenes gemeinsames Erlebnis" !in p)
     }
 }
+
+/** Drei Figuren Paket 2: Wortwahl nach Geschlecht der Figur. */
+class FigureGenderPromptTest {
+    private fun base() = PromptInput(requestId = "r", character = CharacterBrief("VERA", "Test."), kind = ConversationKind.COMPANION, history = emptyList(), userMessage = "neu")
+
+    /** Drei Figuren Paket 2: weibliche Figuren (Standard) unverändert, männliche Figur mit „Begleiter“. */
+    @Test
+    fun maleFigureWordingOnlyWhenMale() {
+        val female = PromptBuilder().systemPrompt(base())
+        assertTrue(female.contains("eine fiktive KI-Begleiterin"))
+        assertTrue(female.contains("wie eine echte Freundin im Chat"))
+        assertTrue(female.contains("Gesprächsart: Begleiterin."))
+        assertFalse(female.contains("Du bist ein Mann."))
+        val male = PromptBuilder().systemPrompt(base().let { it.copy(character = it.character.copy(male = true)) })
+        assertTrue(male.contains("Du bist ein Mann."))
+        assertTrue(male.contains("ein fiktiver KI-Begleiter und"))
+        assertTrue(male.contains("wie ein echter Freund im Chat"))
+        assertTrue(male.contains("Gesprächsart: Begleiter."))
+        assertFalse(male.contains("Begleiterin"))
+        assertFalse(male.contains("echte Freundin"))
+        // Ohne das Wort für das Geschlecht ist alles andere gleich.
+        val norm = { t: String ->
+            t.replace("Du bist ein Mann.\n", "").replace("ein fiktiver KI-Begleiter", "eine fiktive KI-Begleiterin")
+                .replace("ein echter Freund", "eine echte Freundin").replace("Gesprächsart: Begleiter.", "Gesprächsart: Begleiterin.")
+        }
+        assertEquals(female, norm(male))
+    }
+}

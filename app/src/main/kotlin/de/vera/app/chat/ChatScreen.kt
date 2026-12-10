@@ -221,7 +221,7 @@ fun ChatScreen(
                     onCopy = { copyToClipboard(context, m.text, sensitive = m.intimacy != IntimacyMode.NORMAL) },
                     onRate = { reason -> vm.rate(m.id, reason) },
                     speaking = voiceState.speakingMessageId == m.id,
-                    canSpeak = voiceState.voices.isNotEmpty(),
+                    canSpeak = state.voiceAllowed && voiceState.voices.isNotEmpty(),
                     onSpeak = { vm.toggleSpeak(m.id) },
                 )
             }
