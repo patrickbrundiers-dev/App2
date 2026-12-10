@@ -31,6 +31,8 @@ object StyleController {
         /** Figur hat eine feste Längeneinstellung: dann keinen Längenhinweis geben. */
         val fixedLength: Boolean = false,
         val serious: Boolean = false,
+        /** Rollenspiel oder Treffen: erzählerisch, dort keine Situationszeile (Natural Chat N1). */
+        val story: Boolean = false,
     )
 
     /** Bestätigungs- und Mitgefühlsfloskeln, die schnell maschinenhaft wirken, wenn sie sich häufen. */
@@ -41,6 +43,10 @@ object StyleController {
         "das freut mich" to Regex("""\bdas freut mich\b""", RegexOption.IGNORE_CASE),
         "erzähl mal" to Regex("""\berzähl (?:mal|mir|doch)\b""", RegexOption.IGNORE_CASE),
         "magst du erzählen" to Regex("""\b(?:magst|willst|möchtest) du (?:mir )?(?:mehr )?(?:davon )?erzählen\b""", RegexOption.IGNORE_CASE),
+        // Natural Chat (Akkuschrauber-Fall): überschwängliche Kurzreaktionen.
+        "oh, echt?" to Regex("""\boh,? (?:echt|wirklich)\?""", RegexOption.IGNORE_CASE),
+        "mega lieb" to Regex("""\b(?:mega|voll|total|so|super|echt) lieb(?: von dir)?\b""", RegexOption.IGNORE_CASE),
+        "wie süß" to Regex("""\bwie (?:süß|cool|toll|schön)(?: von dir)?!""", RegexOption.IGNORE_CASE),
         "ich bin für dich da" to Regex("""\bich bin (?:immer )?(?:für dich )?da\b""", RegexOption.IGNORE_CASE),
     )
 
@@ -59,6 +65,8 @@ object StyleController {
     fun lines(i: Input): List<String> {
         val recent = i.answers.filter { it.isNotBlank() }
         val out = mutableListOf<String>()
+        // 0. Natural Chat (N1): Art des Moments, Länge und Ton; steht vorn, weil sie am meisten bewirkt.
+        if (!i.story) SituationLens.read(SituationLens.Input(i.userText, recent.lastOrNull(), i.intent, i.serious, i.fixedLength)).line?.let { out += it }
         // 1. Frage am Ende: Schwelle nach Einstellung der Figur.
         val window = recent.takeLast(4)
         val asked = window.count(::endsWithQuestion)
@@ -75,21 +83,8 @@ object StyleController {
         val last6 = recent.takeLast(6)
         STOCK_PHRASES.map { (label, rx) -> label to last6.count { rx.containsMatchIn(it) } }.filter { it.second >= 2 }
             .maxByOrNull { it.second }?.let { (label, _) -> out += "Lass Wendungen wie „$label“ diesmal weg." }
-        // 4. Länge: kurze Nachricht = kurze Antwort; nur ohne feste Einstellung der Figur.
-        if (!i.fixedLength) lengthLine(i)?.let { out += it }
         // Wiederholte Wortgruppen (Erwachsenenmodus 2.0 M7) kommen wie bisher immer dazu.
         return out.take(MAX_LINES) + listOfNotNull(RepeatGuard.line(recent.takeLast(RepeatGuard.WINDOW)))
-    }
-
-    private fun lengthLine(i: Input): String? {
-        val n = words(i.userText)
-        return when {
-            i.serious -> null
-            i.intent == DialogueStateTracker.Intent.FAREWELL -> "Kurz verabschieden, ein bis zwei Sätze."
-            n <= 4 && i.intent != DialogueStateTracker.Intent.ASK && i.intent != DialogueStateTracker.Intent.CONTINUE ->
-                "Die Nachricht ist kurz: Antworte kurz, ein bis zwei Sätze reichen."
-            else -> null
-        }
     }
 
     /**

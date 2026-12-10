@@ -30,6 +30,8 @@ object ChatFlow {
         /** Die Beziehung greift in diesem Zug schon ein offenes Versprechen auf. */
         val promiseChosen: Boolean = false,
         val zone: ZoneId = ZoneId.systemDefault(),
+        /** Letzte Antwort der Figur vor dieser Nachricht (Natural Chat N4: worum es bei einer Ankündigung geht). */
+        val lastAnswer: String? = null,
     )
 
     data class Before(
@@ -115,7 +117,7 @@ object ChatFlow {
         val prev = store.state(i.conversationId) ?: DialogueStateTracker.State()
         store.putState(i.conversationId, DialogueStateTracker.onCharacter(prev, answer, at))
         if (!i.eventsAllowed) return
-        EventDetector.fromCharacter(answer, at, i.zone).forEach { f ->
+        EventDetector.fromCharacter(answer, at, i.zone, listOfNotNull(i.lastAnswer, i.text)).forEach { f ->
             store.insert(event(i.copy(messageId = answerId), "$answerId:${f.type.name}", f, ChatEventStore.Origin.CHARACTER_STATED, 0.7))
         }
     }
@@ -148,7 +150,8 @@ object ChatFlow {
     fun notificationPick(events: ChatEventStore, characterId: CharacterId, now: Long, slotAt: Long, lastUserAt: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<ChatEventStore.Event, String>? {
         if (slotAt - lastUserAt < 6 * 3_600_000L) return null
         events.expire(characterId, now)
-        val e = events.open(characterId).filter { e -> e.lastMentionedAt.let { it == null || slotAt - it >= DAY } }.filter { e ->
+        // Kurzfristige Ankündigungen („bin gleich da“) taugen nicht für eine Benachrichtigung Stunden später.
+        val e = events.open(characterId).filter { it.participants != EventDetector.ERRAND }.filter { e -> e.lastMentionedAt.let { it == null || slotAt - it >= DAY } }.filter { e ->
             when (e.type) {
                 ChatEventStore.Type.NEWS -> slotAt - e.recordedAt >= DAY / 2 && slotAt - e.recordedAt < 7 * DAY && e.mentionCount == 0
                 ChatEventStore.Type.APPOINTMENT, ChatEventStore.Type.PLAN, ChatEventStore.Type.PROMISE_CHARACTER ->
@@ -202,7 +205,7 @@ object ChatFlow {
         ChatEventStore.Event(
             id = id, characterId = i.characterId.value, conversationId = i.conversationId, type = f.type, summary = f.summary, terms = f.terms,
             occursAt = f.occursAt.takeIf { f.precision !in setOf(ChatEventStore.Precision.VAGUE, ChatEventStore.Precision.NONE) },
-            precision = f.precision, recordedAt = i.now, participants = "", sourceMessageId = i.messageId, origin = origin,
+            precision = f.precision, recordedAt = i.now, participants = if (f.errand) EventDetector.ERRAND else "", sourceMessageId = i.messageId, origin = origin,
             confidence = confidence, status = ChatEventStore.Status.OPEN, linkedEventId = linked,
         )
 

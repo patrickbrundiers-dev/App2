@@ -58,6 +58,12 @@ class ConversationStateStore(private val db: SqlDb, private val clock: () -> Lon
  */
 class ChatEventStore(private val db: SqlDb, private val clock: () -> Long = System::currentTimeMillis) {
 
+    companion object {
+        /** Markierung kurzfristiger Fäden in `participants` (Natural Chat N4); gleicher Wert wie `EventDetector.ERRAND`. */
+        const val ERRAND = "kurzfristig"
+        const val ERRAND_HOURS = 12
+    }
+
     enum class Type(val label: String) {
         APPOINTMENT("Termin"), PLAN("Vorhaben"), NEWS("Neuigkeit"), PROMISE_CHARACTER("Zusage der Figur"),
         OPEN_QUESTION("Offene Frage"), RECURRING_TOPIC("Wiederkehrendes Thema"),
@@ -147,8 +153,10 @@ class ChatEventStore(private val db: SqlDb, private val clock: () -> Long = Syst
         val day = 86_400_000L
         db.execute(
             "UPDATE chat_events SET status = 'DISCARDED', updated_at = ? WHERE character_id = ? AND status = 'OPEN' AND (" +
-                "(mention_count >= 2 AND last_mentioned_at < ?) OR (occurs_at IS NOT NULL AND occurs_at < ?) OR (occurs_at IS NULL AND recorded_at < ?))",
-            now, characterId.value, now - 14 * day, now - 21 * day, now - 60 * day,
+                "(mention_count >= 2 AND last_mentioned_at < ?) OR (occurs_at IS NOT NULL AND occurs_at < ?) OR (occurs_at IS NULL AND recorded_at < ?) OR " +
+                // Natural Chat N4: kurzfristige Ankündigungen der Figur („bin gleich da“) verfallen nach 12 Stunden.
+                "(participants = '$ERRAND' AND recorded_at < ?))",
+            now, characterId.value, now - 14 * day, now - 21 * day, now - 60 * day, now - ERRAND_HOURS * 3_600_000L,
         )
     }
 }

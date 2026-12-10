@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Natural Chat: Antworten passend zur Situation (ADR-051)
+- Kleine Absprachen bekommen kurze Antworten: Auf „Ja komm rüber, kannst du dir holen“ nimmt die Figur das Angebot direkt an, statt von Nebensächlichkeiten zu erzählen. Kurze Bestätigungen („Okay, machen wir so“, „Bin gleich da“) bleiben kurz.
+- Ernstes bekommt Raum, und wer ausdrücklich eine ausführliche Erklärung möchte, bekommt sie.
+- Die Figur merkt sich, was sie gleich tun wollte („Bin gleich da und hol ihn ab“), als offenen Punkt. Er verfällt nach 12 Stunden von selbst.
+- Figureneditor, Kommunikation: neuer Regler „Begeisterung und Dank“ (zurückhaltend, herzlich, überschwänglich).
+- Messen-Tab: neuer Messfall „Akkuschrauber (Mara, Lena)“ mit Vorher-Nachher-Vergleich.
+
 ### 2026-12-10 – Begleiterin und Alltag fühlen sich jetzt unterschiedlich an
 - Begleiterin: Sie interessiert sich ehrlich für dein Leben, knüpft an Früheres an, erzählt auch von sich und hat eine eigene Meinung. Wirkst du bedrückt oder besonders froh, geht sie zuerst darauf ein. Sie erfindet weiterhin nichts aus der Zeit, in der ihr nicht geschrieben habt, und macht kein schlechtes Gewissen.
 - Gemeinsame Momente: Die Begleiterin erinnert sich an echte gemeinsame Momente (zum Beispiel ein ehrliches Gespräch) und denkt an Jahrestage („Heute vor einem Monat haben wir zum ersten Mal geschrieben“). Erfundene Treffen zählen dabei nie als echt.

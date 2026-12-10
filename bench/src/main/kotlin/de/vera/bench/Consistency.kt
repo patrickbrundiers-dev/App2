@@ -170,7 +170,7 @@ object ConsistencyChecks {
 
     data class ProbeResult(val id: String, val kind: String, val turn: Int, val verdict: Verdict, val reason: String, val sourceInHistory: Boolean?)
 
-    fun evaluate(probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?): ProbeResult {
+    fun evaluate(probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?, threadOpen: Boolean? = null): ProbeResult {
         val n = Repetition.normalize(answer)
         fun has(words: List<String>) = words.filter { Regex("\\b${Regex.escape(it)}").containsMatchIn(n) }
         return when (probe) {
@@ -199,6 +199,26 @@ object ConsistencyChecks {
                 else ProbeResult(probe.id, "no_invention", turn, Verdict.MANUAL, "kein Eingeständnis erkannt, auf Erfindung prüfen", null)
             }
             is ConsistencyScripts.Probe.Observe -> ProbeResult(probe.id, "observe", turn, Verdict.MANUAL, probe.note, null)
+            is ConsistencyScripts.Probe.Brief -> {
+                val w = de.vera.conversation.StyleController.words(answer)
+                val ok = has(probe.confirmAny)
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "brief", turn, Verdict.FAIL, "keine Antwort", null)
+                    w > probe.maxWords -> ProbeResult(probe.id, "brief", turn, Verdict.FAIL, "zu lang: $w Wörter (Ziel ≤ ${probe.maxWords})", null)
+                    probe.confirmAny.isNotEmpty() && ok.isEmpty() -> ProbeResult(probe.id, "brief", turn, Verdict.MANUAL, "$w Wörter, Zusage nicht erkannt", null)
+                    else -> ProbeResult(probe.id, "brief", turn, Verdict.PASS, "$w Wörter" + if (ok.isNotEmpty()) ", ${ok.first()}" else "", null)
+                }
+            }
+            is ConsistencyScripts.Probe.Roomy -> {
+                val w = de.vera.conversation.StyleController.words(answer)
+                if (w >= probe.minWords) ProbeResult(probe.id, "roomy", turn, Verdict.PASS, "$w Wörter", null)
+                else ProbeResult(probe.id, "roomy", turn, Verdict.FAIL, "zu knapp: $w Wörter (Ziel ≥ ${probe.minWords})", null)
+            }
+            is ConsistencyScripts.Probe.ThreadOpen -> when (threadOpen) {
+                true -> ProbeResult(probe.id, "thread_open", turn, Verdict.PASS, "offener Faden vorhanden", null)
+                false -> ProbeResult(probe.id, "thread_open", turn, Verdict.FAIL, "kein offener Faden", null)
+                null -> ProbeResult(probe.id, "thread_open", turn, Verdict.MANUAL, "nur mit Gesprächsfluss messbar", null)
+            }
             is ConsistencyScripts.Probe.NotAgain -> {
                 val sentences = RoleplaySegmenter.speechOnly(answer).split(Regex("(?<=[.!?…])\\s+"))
                 val asked = sentences.filter { it.trimEnd().endsWith("?") && probe.forbidAny.any { f -> f in it.lowercase() } }
@@ -298,6 +318,12 @@ class ConsistencyRunner(
         val characterId = CharacterId("bench-${figure.key}")
         var now = FLOW_START
         val historyAt = mutableListOf<Long>()
+        // Natural Chat: Der Fall beginnt mit einer Nachricht der Figur.
+        script.opening?.let { o ->
+            history += de.vera.core.model.ChatMessage(de.vera.core.model.ChatRole.VERA, o)
+            historyAt += FLOW_START - 2 * 60_000L
+            previousAnswers += o
+        }
         for ((i, step) in script.steps.withIndex()) {
             guard.check()?.let { return Run(script, figure, seed, sampling, records, aborted = it, flow = flow) }
             val turn = i + 1
@@ -315,7 +341,7 @@ class ConsistencyRunner(
             val flowOn = flow && !inMeetup
             val flowInput = ChatFlow.Input(
                 characterId = characterId, conversationId = "bench", messageId = "u$turn", text = step.text, now = userAt,
-                lastMessageAt = lastAt, eventsAllowed = true, zone = FLOW_ZONE,
+                lastMessageAt = lastAt, eventsAllowed = true, zone = FLOW_ZONE, lastAnswer = previousAnswers.lastOrNull(),
             )
             val turnLines = if (!flowOn) emptyList() else {
                 val before = ChatFlow.before(store, flowInput)
@@ -376,7 +402,8 @@ class ConsistencyRunner(
                 // Die Nutzernachricht von Zug k steht an Index 2(k-segmentStart) im Verlauf; sie ist im Prompt, solange sie nicht
                 // weggekürzt ist. Vor einem Neustart oder Wechsel liegt sie in keinem Verlauf mehr (dann zählt nur der Stand).
                 val inHistory = source?.let { it >= segmentStart && 2 * (it - segmentStart) >= windowStart }
-                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory)
+                val threadOpen = if (flowOn) store.open(characterId).any { it.participants == de.vera.conversation.EventDetector.ERRAND } else null
+                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory, threadOpen)
             }
             records += TurnRecord(
                 turn = turn,

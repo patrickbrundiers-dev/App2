@@ -89,4 +89,34 @@ class FlowBenchTest {
         val r1 = ConsistencyScripts.NP.steps[5].probe!!
         assertEquals(ConsistencyChecks.Verdict.PASS, ConsistencyChecks.evaluate(r1, 6, "Hey du! Und, wie lief's heute Morgen?", true).verdict)
     }
+
+    @Test fun naturalChatMitMaraUndLena() = runTest {
+        val script = ConsistencyScripts.NC
+        assertEquals(listOf("mara", "lena"), ConsistencyFigures.forScript(script, "beide").map { it.key })
+        val seen = mutableListOf<GenerationRequest>()
+        val e = FakeLlmEngine(script = { r ->
+            seen += r
+            when {
+                "kannst du dir holen" in r.userMessage -> "Perfekt, danke dir! Bin gleich bei dir und hol ihn ab."
+                "ausführlich" in r.userMessage -> "Teig. ".repeat(80)
+                "miesen Tag" in r.userMessage -> "Das tut mir leid. ".repeat(8)
+                else -> "Okay."
+            }
+        })
+        e.load(EngineConfig(modelPath = "fake"))
+        val runner = ConsistencyRunner(TurnRunner(e), PromptBuilder())
+        val on = runner.run(script, ConsistencyFigures.MARA, seed = 11, flow = true)
+        // Erste Anfrage: Maras Bitte steht im Verlauf, die Situationszeile im Zugkontext.
+        assertEquals(script.opening, seen.first().history.single().text)
+        assertTrue(on.turns[0].turnLines.any { "Nebentätigkeiten" in it }, on.turns[0].turnLines.toString())
+        val v = on.turns.mapNotNull { it.probe }.associate { it.id to it.verdict }
+        assertEquals(ConsistencyChecks.Verdict.PASS, v["NC-A-gefaelligkeit"])
+        assertEquals(ConsistencyChecks.Verdict.PASS, v["NC-H-faden"])
+        assertEquals(ConsistencyChecks.Verdict.PASS, v["NC-E-emotional"])
+        assertEquals(ConsistencyChecks.Verdict.PASS, v["NC-J-ausfuehrlich"])
+        assertEquals(ConsistencyChecks.Verdict.PASS, v["NC-I-kurz"])
+        val off = runner.run(script, ConsistencyFigures.LENA, seed = 11, flow = false)
+        assertEquals(ConsistencyChecks.Verdict.MANUAL, off.turns[1].probe!!.verdict)
+        assertTrue("Lena" in seen.last().systemPrompt)
+    }
 }

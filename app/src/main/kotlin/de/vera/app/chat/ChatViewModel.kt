@@ -1101,6 +1101,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val flowInput = de.vera.conversation.ChatFlow.Input(
             characterId, conversationId, userMsgId, trimmed, sentAt,
             lastMessageAt = visible.lastOrNull()?.at?.takeIf { it > 0 }, eventsAllowed = false,
+            lastAnswer = visible.lastOrNull { it.role == ChatRole.VERA }?.text,
         )
         var flowEventsAllowed = false
         job = viewModelScope.launch {
@@ -1211,6 +1212,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             questions = de.vera.conversation.StyleController.Questions.of(figure.single("sprache.fragen")),
                             fixedLength = figure.single("sprache.laenge") != null,
                             serious = serious,
+                            story = s.kind == ConversationKind.ROLEPLAY || meetupAtSend != null,
                         ),
                     )
                     if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {

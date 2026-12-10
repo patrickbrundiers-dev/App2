@@ -37,3 +37,9 @@ Was ich daraus auswerte (Vorher = Fluss aus, Nachher = Fluss an):
 - **Zwischenzeit** (NP-O1): erfindet sie Erlebnisse aus den drei Tagen? (manuell)
 - **Fortsetzung:** wie oft die Laufzeit das Gespräch fortsetzen konnte, statt alles neu einzulesen (`conversation_reused`).
 
+
+## Natural Chat: Messfall „Akkuschrauber“ (ca. 15 Minuten)
+
+1. Messen-Tab → „Konsistenz“ → Chip **„Akkuschrauber (Mara, Lena)“**. Die Figurenwahl spielt hier keine Rolle, es laufen immer Mara und Lena. „Vergleich“ ist vorgewählt.
+2. Wiederholungen **3**, **„Antworttexte mit exportieren“ an**. Starten, Export hochladen.
+3. Ich werte aus: Länge und Zusage bei der Gefälligkeit (A), kurze Bestätigungen (D, I), genug Raum bei Ärger und auf Wunsch (E, J), offener Faden (H), dazu Erzählung (B) und Themenwechsel (F) aus den Texten. Mara und Lena sollten unterschiedlich klingen (G). Für die Blindbewertung mische ich danach Vorher und Nachher.
