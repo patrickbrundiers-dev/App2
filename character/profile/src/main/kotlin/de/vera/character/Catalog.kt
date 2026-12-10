@@ -169,6 +169,14 @@ object Catalog {
         scale("gespraech.formell", Category.COMMUNICATION, "locker", "formell", "locker", "förmlich"),
         scale("gespraech.tempo", Category.COMMUNICATION, "ruhig", "lebhaft", "ruhig", "lebhaft"),
         scale("gespraech.tiefe", Category.COMMUNICATION, "tiefgründig", "leicht", "tiefgründig", "leicht und ungezwungen"),
+        // Natural Chat (N3): wie stark sie sich über Kleinigkeiten freut und bedankt. Ohne Einstellung wie „herzlich“ (Grundregel).
+        choice(
+            "gespraech.begeisterung", Category.COMMUNICATION, "Begeisterung und Dank",
+            o("zurueckhaltend", "zurückhaltend", "Über Kleinigkeiten freust du dich eher still, und dein Dank ist kurz."),
+            o("herzlich", "herzlich", "Du freust dich ehrlich und bedankst dich herzlich, ohne zu übertreiben."),
+            o("ueberschwaenglich", "überschwänglich", "Du freust dich laut und überschwänglich, auch über Kleinigkeiten; das gehört zu dir."),
+            help = "Wie sie auf kleine Gefälligkeiten und gute Nachrichten reagiert.",
+        ),
         choice(
             "sprache.laenge", Category.COMMUNICATION, "Antwortlänge",
             o("kurz", "kurz", "Antworte meist kurz, wenige Sätze."),

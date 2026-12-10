@@ -420,3 +420,14 @@ Status-Werte: **vorläufig** (Phase 1, durch Messung zu bestätigen) · **angeno
 - **B4 Menü:** `CompanionMode.label` („Begleiter“ bei männlicher Figur) und `hint` (ein Satz je Art) im Chatmenü; `ChatUiState.figureMale`.
 - **Kosten:** Systemprompt der Begleiterin ~+230 Token, Alltag ~+60. Zugkontext höchstens zwei Zeilen.
 - **Tests:** `CompanionModeTest` (Jahrestage, Momente, Fiktion ausgeschlossen, Datenbank), `CompanionKindPromptTest`.
+
+## ADR-051 – Natural Chat: Situationspassung ohne Zusatz-Modellaufruf (2026-12-10)
+
+- **Kontext:** Auftrag `docs/briefs/VERA_Entwicklungsauftrag_Natural_Chat_Situational_Intelligence.md`, Audit `docs/NATURAL_CHAT_PHASE1.md`. Akkuschrauber-Fall: Maras lebhaftes Profil, „Erzähl auch von dir“ und fehlende Situationsklasse machten aus einer kleinen Absprache eine lange, überschwängliche Antwort.
+- **Entscheidung (Patrick: N1–N4 freigegeben):**
+  - `SituationLens` (`:conversation`) ordnet die Nutzernachricht regelbasiert ein (Angebot/Zusage, Bestätigung/Status, emotional, ausführlich erwünscht, Abschied, kurz, Frage, Alltag) und gibt höchstens eine Zugzeile zu Länge und Ton. Sie steht im `StyleController` vorn und ersetzt dessen Längenhinweis. Nicht im Rollenspiel und nicht im Treffen.
+  - `PromptBuilder`: Die Grundregel „Reagier zuerst auf das, was dein Gegenüber gerade geschrieben hat … keine Nebensächlichkeiten … aus Kleinigkeiten keine große Sache“ ersetzt die vorige Zeile. Begleiterin: „Erzähl auch von dir, wenn es zum Gespräch passt“.
+  - Figureneditor: neuer Regler `gespraech.begeisterung` (zurückhaltend / herzlich / überschwänglich). Ohne Einstellung gilt die Grundregel. Maras Profil bleibt unverändert.
+  - Offene Fäden: `EventDetector.fromCharacter` erkennt kurzfristige Ankündigungen („bin gleich bei dir und hol ihn ab“). Sie werden mit der Frage davor als `PROMISE_CHARACTER` angelegt, mit `participants = 'kurzfristig'`, immer offen. Nach 12 Stunden verfallen sie, und eine Benachrichtigung lösen sie nie aus. Keine Schemaänderung.
+  - Floskeln „oh, echt?“, „mega lieb“, „wie süß!“ zählen im `StyleController` mit.
+- **Bewusst nicht:** keine Nachbearbeitung gestreamter Antworten, kein zweiter Modellaufruf. Gemessen wird im Messen-Tab (Skript `NC`, Mara und Lena, Proben `Brief`, `Roomy`, `ThreadOpen`).

@@ -46,7 +46,8 @@ interface FlowStore {
                 val at = e.occursAt
                 val mentioned = e.lastMentionedAt
                 val gone = (e.mentionCount >= 2 && mentioned != null && mentioned < now - 14 * day) ||
-                    (at != null && at < now - 21 * day) || (at == null && e.recordedAt < now - 60 * day)
+                    (at != null && at < now - 21 * day) || (at == null && e.recordedAt < now - 60 * day) ||
+                    (e.participants == EventDetector.ERRAND && e.recordedAt < now - EventDetector.ERRAND_HOURS * 3_600_000L)
                 if (gone) events[e.id] = e.copy(status = ChatEventStore.Status.DISCARDED)
             }
         }

@@ -203,7 +203,8 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
         val started = Exporter.nowIso()
         val ui = _ui.value
         val script = ConsistencyScripts.byId(ui.consistencyScript)
-        val figures = if (ui.consistencyFigure == "beide") ConsistencyFigures.ALL else listOf(ConsistencyFigures.byKey(ui.consistencyFigure))
+        // Natural Chat: der Akkuschrauber-Fall läuft immer mit Mara und Lena, unabhängig von der Figurenwahl.
+        val figures = ConsistencyFigures.forScript(script, ui.consistencyFigure)
         val seeds = BenchmarkRunner.SEEDS.take(ui.repetitions)
         val window = container.lastLoadConfig?.maxContextTokens ?: ContextBudget().contextWindow
         val runner = ConsistencyRunner(turnRunner(), PromptBuilder(budget = ContextBudget(contextWindow = window)), guard)

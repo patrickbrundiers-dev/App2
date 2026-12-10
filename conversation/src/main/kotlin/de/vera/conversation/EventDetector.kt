@@ -18,6 +18,8 @@ object EventDetector {
         val terms: List<String>,
         val occursAt: Long?,
         val precision: ChatEventStore.Precision,
+        /** Kurzfristige Ankündigung der Figur (Natural Chat N4): verfällt nach [ERRAND_HOURS] Stunden. */
+        val errand: Boolean = false,
     )
 
     /** Was eine Nachricht mit offenen Punkten macht. */
@@ -110,10 +112,41 @@ object EventDetector {
         return out
     }
 
-    /** Antwort der Figur: Zusagen („ich frag dich morgen“). Nur außerhalb von Szenen aufrufen. */
-    fun fromCharacter(answer: String, at: Long, zone: ZoneId = ZoneId.systemDefault()): List<Found> {
+    /**
+     * Natural Chat (N4): kurzfristige Ankündigungen der Figur („Bin gleich bei dir und hol ihn ab“, „Ich bring ihn dir
+     * morgen zurück“). Werden als offener Faden mit [ERRAND] markiert und verfallen nach [ERRAND_HOURS] Stunden.
+     */
+    private val CHARACTER_ERRAND = rx(
+        """\bbin (?:gleich|sofort|in \d+ minuten|kurz) (?:bei dir|da|drüben|rüber|unten|oben|vor deiner tür)\b""",
+        """\b(?:ich )?komm(?:e)? (?:gleich |kurz |schnell |sofort )?(?:rüber|vorbei)\b""",
+        """\bich hol(?:e)? (?:ihn|sie|es|das|den|die|dich)\b.{0,40}\bab\b""", """\bhol(?:e)? (?:ihn|sie|es|das) (?:gleich|nachher|später|morgen|kurz) ab\b""",
+        """\bich bring(?:e)? (?:ihn|sie|es|das|dir)\b.{0,40}\b(?:zurück|vorbei)\b""", """\bbring(?:e)? ich (?:dir )?(?:ihn |sie |es )?(?:\p{L}+ )?(?:zurück|vorbei)\b""",
+        """\bich meld(?:e)? mich (?:gleich|später|nachher|heute abend|morgen)\b""",
+    )
+
+    /** Markierung kurzfristiger Fäden im Feld `participants` (keine Schemaänderung). */
+    const val ERRAND = ChatEventStore.ERRAND
+    const val ERRAND_HOURS = ChatEventStore.ERRAND_HOURS
+
+    /**
+     * Antwort der Figur: Zusagen („ich frag dich morgen“) und kurzfristige Ankündigungen. [context]: die Nachricht davor und
+     * die Frage der Figur davor, damit der Faden weiß, worum es geht („Akkuschrauber“). Nur außerhalb von Szenen aufrufen.
+     * Eine Ankündigung wird immer offen angelegt, nie als erledigt.
+     */
+    fun fromCharacter(answer: String, at: Long, zone: ZoneId = ZoneId.systemDefault(), context: List<String> = emptyList()): List<Found> {
         val speech = answer.replace(Regex("""\(\(.*?\)\)|\*[^*]*\*"""), " ")
-        return sentences(speech).filter { CHARACTER_PROMISE.containsMatchIn(it) && !it.trimEnd().endsWith("?") && !HYPOTHETICAL.containsMatchIn(it) }
+        val sentences = sentences(speech).filter { !it.trimEnd().endsWith("?") && !HYPOTHETICAL.containsMatchIn(it) }
+        sentences.firstOrNull { CHARACTER_ERRAND.containsMatchIn(it) && !CHARACTER_PROMISE.containsMatchIn(it) }?.let { s ->
+            val about = context.flatMap { c -> c.split(SPLIT).map { it.trim() } }.firstOrNull { it.endsWith("?") && eventTerms(it).isNotEmpty() }
+            val terms = (eventTerms(s) + context.flatMap(::eventTerms)).distinct().take(8)
+            if (terms.isNotEmpty()) {
+                val ref = TimeLens.resolve(s, at, zone).firstOrNull { it.day != null }
+                val summary = summaryOf(if (about != null) "$s (zu: $about)" else s)
+                return listOf(Found(ChatEventStore.Type.PROMISE_CHARACTER, summary, terms, ref?.epochMillis(zone) ?: at,
+                    ref?.let { precisionOf(it.precision) } ?: ChatEventStore.Precision.EXACT, errand = true))
+            }
+        }
+        return sentences.filter { CHARACTER_PROMISE.containsMatchIn(it) }
             .take(1).mapNotNull { s ->
                 val ref = TimeLens.resolve(s, at, zone).firstOrNull { it.day != null }
                 val terms = eventTerms(s)

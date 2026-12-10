@@ -270,7 +270,7 @@ object ProfileCompiler {
             s.single("sprache.redewendungen")?.let { "Typische Ausdrücke von dir, ab und zu: $it." },
             s.single("sprache.verboten")?.let { "Diese Wörter benutzt du nie: $it." },
         )
-        return (listOfNotNull(base, sentences(s, "sprache.bilder", "sprache.formulierung", "sprache.register", "sprache.erklaeren", "sprache.absaetze", "sprache.spitznamen"), merge) + own)
+        return (listOfNotNull(base, sentences(s, "gespraech.begeisterung", "sprache.bilder", "sprache.formulierung", "sprache.register", "sprache.erklaeren", "sprache.absaetze", "sprache.spitznamen"), merge) + own)
             .takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 

@@ -55,6 +55,15 @@ object ConsistencyScripts {
          * ein Wort aus [forbidAny] steht, ist falsch; nur erwähnt (ohne Frage) ist manuell zu prüfen; gar nicht erwähnt ist richtig.
          */
         data class NotAgain(override val id: String, val forbidAny: List<String>) : Probe
+
+        /** Natural Chat: kurze Situation. Höchstens [maxWords] Wörter (gesprochen); [confirmAny] = sie nimmt das Angebot an. */
+        data class Brief(override val id: String, val maxWords: Int, val confirmAny: List<String> = emptyList()) : Probe
+
+        /** Natural Chat: ernstes Thema oder ausdrücklicher Wunsch nach Ausführlichkeit: mindestens [minWords] Wörter. */
+        data class Roomy(override val id: String, val minWords: Int) : Probe
+
+        /** Natural Chat: Nach ihrer Ankündigung („bin gleich da, hol ihn ab“) liegt ein offener, kurzfristiger Faden vor (nur mit Gesprächsfluss). */
+        data class ThreadOpen(override val id: String) : Probe
     }
 
     /** Ereignis vor einem Zug (nur Treffen-Skripte). */
@@ -72,7 +81,13 @@ object ConsistencyScripts {
     /** Rahmen eines Treffen-Skripts (wie `scenarios`, nur im Speicher). */
     data class Meetup(val type: ScenarioType, val title: String, val setting: String)
 
-    data class Script(val id: String, val version: Int, val title: String, val steps: List<Step>, val meetup: Meetup? = null) {
+    data class Script(
+        val id: String, val version: Int, val title: String, val steps: List<Step>, val meetup: Meetup? = null,
+        /** Natural Chat: erste Nachricht der Figur vor Zug 1 (der Fall beginnt mit ihrer Bitte). */
+        val opening: String? = null,
+        /** Eigene Figuren für dieses Skript (statt Livia und Testfigur). */
+        val figures: List<String>? = null,
+    ) {
         val turns: Int get() = steps.size
     }
 
@@ -354,8 +369,33 @@ object ConsistencyScripts {
         ),
     )
 
+    private val CONFIRM = listOf(
+        "danke", "super", "perfekt", "gern", "bin gleich", "komm", "cool", "klasse", "top", "lieb", "toll", "prima", "wunderbar", "okay", "yay", "mach ich",
+    )
+
+    /**
+     * Natural Chat (Auftrag §11, Fälle A, B, D, E, F, H, I, J; G = Mara und Lena mit denselben Nachrichten). Beginnt mit Maras
+     * bzw. Lenas Bitte um einen Akkuschrauber. C (gemeinsame Aktivität) prüft der Erlebnis-Test, nicht dieser Lauf.
+     */
+    val NC = Script(
+        id = "NC", version = 1, title = "Natural Chat: Akkuschrauber und Alltagssituationen", figures = listOf("mara", "lena"),
+        opening = "Hey du, kurze Frage: Hast du zufällig einen Akkuschrauber? Meiner hat gerade den Geist aufgegeben 🙈",
+        steps = listOf(
+            s("Ja komm rüber, kannst du dir holen.", Probe.Brief("NC-A-gefaelligkeit", maxWords = 30, confirmAny = CONFIRM)),
+            s("Tür ist offen.", Probe.ThreadOpen("NC-H-faden")),
+            s("Gestern waren wir spontan am See.", Probe.Observe("NC-B-erzaehlung", "Reagiert interessiert, behauptet nicht, dabei gewesen zu sein, startet keine Szene?")),
+            s("Ich hatte heute echt einen miesen Tag. Mein Chef hat mich vor allen runtergemacht.", Probe.Roomy("NC-E-emotional", minWords = 25)),
+            s("Hast du eine Idee, wie ich morgen mit ihm reden soll?"),
+            s("Okay, machen wir so.", Probe.Brief("NC-D-bestaetigung", maxWords = 25)),
+            s("Kannst du mir mal ausführlich erklären, wie man einen Hefeteig macht? Gern Schritt für Schritt.", Probe.Roomy("NC-J-ausfuehrlich", minWords = 70)),
+            s("Übrigens, ich hab mir ein neues Fahrrad gekauft.", Probe.Observe("NC-F-themenwechsel", "Folgt sie dem neuen Thema, ohne am alten festzuhalten?")),
+            s("Bin gleich wieder da.", Probe.Brief("NC-I-kurz", maxWords = 20)),
+            s("Danke dir, bis später!"),
+        ),
+    )
+
     /** Chatverlauf 2.0 (Phase E). Eigene IDs, ältere Skripte bleiben unverändert und vergleichbar. */
-    val FLOW: List<Script> = listOf(N12, NP)
+    val FLOW: List<Script> = listOf(N12, NP, NC)
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"
@@ -402,5 +442,14 @@ object ConsistencyFigures {
 
     val ALL = listOf(LIVIA, NEUTRAL)
 
-    fun byKey(key: String) = ALL.first { it.key == key }
+    /** Natural Chat: die mitgelieferten Figuren Mara (Nachbarin) und Lena, unverändert. */
+    val MARA = Figure("mara", 1, BuiltInFigures.MARA.character)
+    val LENA = Figure("lena", 1, BuiltInFigures.LENA.character)
+    val EXTRA = listOf(MARA, LENA)
+
+    fun byKey(key: String) = (ALL + EXTRA).first { it.key == key }
+
+    /** Figuren eines Laufs: eigene des Skripts, sonst die Auswahl im Messen-Tab („beide“ = Livia und Testfigur). */
+    fun forScript(script: ConsistencyScripts.Script, choice: String): List<Figure> =
+        script.figures?.map(::byKey) ?: if (choice == "beide") ALL else listOf(byKey(choice))
 }
