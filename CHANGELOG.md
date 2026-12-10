@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – WP0: Repository-Audit (nur Dokumentation)
+- Neuer Ordner docs/audit/ mit Ist-Bericht, Architekturübersicht, Teststatus und Befundliste nach dem Weiterentwicklungsplan 2.0.
+- README-Status und TEST_REPORT auf den echten Stand gebracht (517 Unit-Tests grün). Keine Änderung an der App.
+
 ### 2026-12-10 – Erwachsenenmodus 2.0: emotionale Nähe
 - Verliebte Figuren (Profil „Gefühle für dich“ oder Beziehung Romantik oder Paar) flirten ab dem ersten Satz, machen Komplimente und zeigen, dass sie dich vermissen. Explizit wird es nur in einer Szene, die du startest. Nach einem Stopp ist im laufenden Gespräch Schluss mit dem Flirten.
 - „Verliebt“ ohne Paar-Status erlaubt jetzt alle Stufen bis zur Grenze aus dem Profil. Freundschaft bleibt bei „romantisch“.
