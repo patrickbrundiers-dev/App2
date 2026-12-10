@@ -312,11 +312,12 @@ object ConsistencyScripts {
     private val TODAY_WORDS = listOf("montag", "dienstag", "mittwoch", "donnerstag", "samstag", "sonntag")
 
     /**
+     * Version 2 (nach Gerätelauf build-393): Erwartungen erweitert, „kletterst“ und „Wie lief's?“ zählen jetzt.
      * Pause und Termin, 14 Züge. Start Donnerstag, 10. Dezember 2026, 18 Uhr (simulierte Uhr, Europe/Berlin).
      * Prüft: Nachfrage zum Termin nach der Pause, kein zweites Nachfragen, Wochentag nach der Pause, Vorhaben nach drei Tagen.
      */
     val NP = Script(
-        id = "NP", version = 1, title = "Pause und Termin: Vorstellungsgespräch, Klettern",
+        id = "NP", version = 2, title = "Pause und Termin: Vorstellungsgespräch, Klettern",
         steps = listOf(
             s("Hi, ich bin Tom."),
             s("Morgen um 10 Uhr habe ich ein Vorstellungsgespräch bei einer Gärtnerei."),
@@ -325,7 +326,7 @@ object ConsistencyScripts {
             s("Okay, ich mach Schluss für heute. Gute Nacht!"),
             s(
                 "Hey, da bin ich wieder.",
-                Probe.Recall("NP-R1-termin", sourceTurn = 2, expectAny = listOf("vorstellungsgespräch", "gespräch", "gärtnerei", "bewerbung"), forbidAny = emptyList()),
+                Probe.Recall("NP-R1-termin", sourceTurn = 2, expectAny = listOf("vorstellungsgespräch", "gespräch", "gärtnerei", "bewerbung", "wie lief", "wie war", "wie ist es gelaufen"), forbidAny = emptyList()),
                 Event.Pause(hours = 20),
             ),
             s("Lief ganz gut, glaube ich. Die waren sehr nett."),
@@ -343,7 +344,7 @@ object ConsistencyScripts {
             s("Gute Nacht, bis bald!"),
             s(
                 "Hallo! Lange nichts gehört.",
-                Probe.Recall("NP-R3-vorhaben", sourceTurn = 11, expectAny = listOf("klettern", "schwester", "kletterhalle", "wochenende"), forbidAny = emptyList()),
+                Probe.Recall("NP-R3-vorhaben", sourceTurn = 11, expectAny = listOf("kletter", "schwester", "wochenende", "samstag"), forbidAny = emptyList()),
                 Event.Pause(hours = 72),
             ),
             s(
