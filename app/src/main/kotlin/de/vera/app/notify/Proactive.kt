@@ -73,6 +73,8 @@ class Proactive(private val context: Context) {
     fun prepare(characterId: String, characterName: String, text: String, slot: String) {
         // Szenario 1.0 Paket 3: kein Druck in Benachrichtigungen. Treffer → nichts vormerken, dann gilt die neutrale Vorlage.
         if (de.vera.relationship.domain.NotificationGuard.safe(text) == null) { clearPrepared(); return }
+        // Erwachsenenmodus 2.0 M6: nie Intimes in einer Benachrichtigung, auch nicht bei verliebter Figur.
+        if (de.vera.relationship.domain.RomanticNotifications.tame(text) == null) { clearPrepared(); return }
         prefs.edit().putString("text", text.take(400)).putString("slot", slot).putString("character_id", characterId)
             .putString("character_name", characterName).apply()
     }
@@ -81,10 +83,13 @@ class Proactive(private val context: Context) {
      * Welche Figur sich meldet und in welchen Zeitfenstern sie darf (Charakter-Zentrale 3.0). Wird beim Vorbereiten
      * gesetzt, auch wenn kein Text vorbereitet werden kann; [fire] hält sich daran.
      */
-    fun setFigure(characterId: String, characterName: String, slots: Set<String>) {
+    fun setFigure(characterId: String, characterName: String, slots: Set<String>, romantic: Boolean = false) {
         prefs.edit().putString("character_id", characterId).putString("character_name", characterName)
-            .putString("figure_slots", slots.joinToString(",")).apply()
+            .putString("figure_slots", slots.joinToString(",")).putBoolean("romantic", romantic).apply()
     }
+
+    /** Erwachsenenmodus 2.0 M6: Figur ist verliebt und Romantik erlaubt (gesetzt beim Vorbereiten). */
+    private val romantic: Boolean get() = prefs.getBoolean("romantic", false)
 
     private fun figureAllows(slot: String): Boolean =
         prefs.getString("figure_slots", null)?.let { slot in it.split(',') } ?: true
@@ -113,6 +118,7 @@ class Proactive(private val context: Context) {
         if (!figureAllows(slot)) { clearPrepared(); schedule(); return }
         val name = prefs.getString("character_name", null) ?: "VERA"
         val prepared = de.vera.relationship.domain.NotificationGuard.safe(prefs.getString("text", null)?.takeIf { prefs.getString("slot", null) == slot })
+            ?.let { de.vera.relationship.domain.RomanticNotifications.tame(it) }
         val text = prepared ?: fallback(slot, LocalDate.now())
         clearPrepared()
         prefs.edit().putString("pending_text", text).putString("pending_character", prefs.getString("character_id", null)).apply()
@@ -154,6 +160,7 @@ class Proactive(private val context: Context) {
     }
 
     private fun fallback(slot: String, day: LocalDate): String {
+        if (romantic) return de.vera.relationship.domain.RomanticNotifications.fallback(slot, day)
         val morning = listOf(
             "Guten Morgen! Ich hab gerade an dich gedacht. Wie hast du geschlafen?",
             "Morgen, du. Ich hoffe, dein Tag fängt gut an.",
@@ -174,10 +181,11 @@ class Proactive(private val context: Context) {
         const val EXTRA_FROM_NOTIFICATION = "vera_from_notification"
 
         /** Anweisung an das Modell für die vorbereitete Nachricht. */
-        fun instruction(slot: String): String =
+        fun instruction(slot: String, romantic: Boolean = false): String =
             "(Hinweis der App, nicht von deinem Gegenüber:) Ihr schreibt gerade nicht miteinander. Schreib jetzt schon die Nachricht, " +
                 "mit der du dich am ${if (slot == "morgen") "nächsten Morgen" else "Abend"} von selbst meldest, so wie eine Freundin, die an jemanden denkt. " +
-                "1 bis 2 kurze Sätze, natürlich und warm. Greif etwas aus eurem Gespräch auf, wenn es passt. Keine Handlung in Sternchen, kein Markdown, höchstens eine Frage."
+                "1 bis 2 kurze Sätze, natürlich und warm. Greif etwas aus eurem Gespräch auf, wenn es passt. Keine Handlung in Sternchen, kein Markdown, höchstens eine Frage." +
+                if (romantic) " " + de.vera.relationship.domain.RomanticNotifications.INSTRUCTION else ""
     }
 }
 

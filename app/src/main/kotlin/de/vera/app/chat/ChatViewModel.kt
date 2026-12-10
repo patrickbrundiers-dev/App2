@@ -747,7 +747,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val characterId = s.characterId ?: return
         // Charakter-Zentrale 3.0: Melden je Figur (innerhalb der Einstellung für alle).
         val figure = runCatching { database.use { it.characterSettings.get(characterId) } }.getOrNull() ?: de.vera.character.CharacterSettings()
-        p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet())
+        // Erwachsenenmodus 2.0 M6: verliebte Figur meldet sich zärtlich (nie intim), nur bei erlaubter Romantik und nicht nach hartem Stopp.
+        val romanceOk = intimacy().romanceEnabled && adult?.roleGate?.romanceAllowed != false && de.vera.character.FigureSwitches.romance(figure)
+        val bondKind = runCatching { database.use { it.relationship.engine.current(characterId, romanceOk).model.kind } }.getOrNull()
+        val romantic = ModeInstructions.Feelings.of(
+            figure.single("romantik.gefuehle"),
+            romanticBond = bondKind == de.vera.relationship.domain.RelationshipKind.ROMANCE || bondKind == de.vera.relationship.domain.RelationshipKind.COUPLE,
+            romanceAllowed = romanceOk,
+            hardStopThisSession = hardStopThisSession,
+        ) != ModeInstructions.Feelings.NONE
+        p.setFigure(characterId.value, s.characterName, setOf("morgen", "abend").filter { de.vera.character.FigureSwitches.notify(figure, it) }.toSet(), romantic)
         if (!de.vera.character.FigureSwitches.notify(figure, slot)) { p.clearPrepared(); return }
         if (s.generating || !engineReady() || s.kind == ConversationKind.ROLEPLAY) return
         val recent = s.messages.filter { !it.system && it.error == null && !it.streaming && it.text.isNotBlank() }.takeLast(12)
@@ -765,7 +774,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     userAddress = character?.userAddress ?: container.userSelf.state.value.name,
                     userGender = container.userSelf.state.value.gender,
                     history = recent.map { ChatMessage(it.role, it.text) },
-                    userMessage = de.vera.app.notify.Proactive.instruction(slot),
+                    userMessage = de.vera.app.notify.Proactive.instruction(slot, romantic),
                 ),
             )
             val out = StringBuilder()
