@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Szenario 1.0, Paket 5: Treffen und Nähe-Szenen sauber getrennt
+- Pausieren, Beenden oder Starten eines Treffens beendet eine laufende Nähe-Szene sofort; Fortsetzen beginnt immer ohne Nähe.
+- Stand und Rückblick eines Treffens lesen nie Nachrichten aus einer Nähe-Szene, auch nicht solche ohne Stufe.
+- Tests für alle Wechsel zwischen Treffen und Nähe-Szene.
+
 ### 2026-12-10 – Szenario 1.0, Paket 4: gemeinsame Erlebnisse in der App
 - Chatmenü: „Gemeinsames Erlebnis starten …“ mit Vorlagen (Café, Restaurant, Spaziergang, Stadtbummel, Ausflug, Film-/Spieleabend, ruhiger Abend, frei). Jedes Treffen ist ein eigenes, als erfunden markiertes Gespräch.
 - Im Treffen zeigt eine Leiste Titel, Ort und Phase, mit „Pause“ und „Beenden“. Ein pausiertes Treffen erscheint als Karte im Hauptchat zum Fortsetzen.
