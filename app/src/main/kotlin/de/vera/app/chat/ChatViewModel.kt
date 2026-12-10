@@ -1102,6 +1102,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         ),
                     ) + plan?.initiativeLines.orEmpty()
                     if (slowNote) modeInstructions = modeInstructions + SLOW_INSTRUCTION
+                    // Erwachsenenmodus 2.0 M7: wiederholte Formulierungen. Nur Antworten aus demselben Bereich (Szene oder normal).
+                    val sceneNow = consent.envelope?.sceneId
+                    de.vera.relationship.consent.RepeatGuard.line(
+                        _state.value.messages.filter {
+                            it.role == ChatRole.VERA && !it.system && it.error == null && !it.streaming &&
+                                (if (sceneNow != null) it.sceneId == sceneNow else it.intimacy == IntimacyMode.NORMAL && it.sceneId == null)
+                        }.takeLast(de.vera.relationship.consent.RepeatGuard.WINDOW).map { it.text },
+                    )?.let { modeInstructions = modeInstructions + it }
                     if (aftercareLeft > 0 && consent.envelope == null && !consent.mode.isEscalated) {
                         modeInstructions = modeInstructions + aftercareLines
                         aftercareLeft--
