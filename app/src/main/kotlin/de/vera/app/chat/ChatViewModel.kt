@@ -1042,7 +1042,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     val notes = de.vera.conversation.TurnMemory.learn(
                         h.memory, characterId, trimmed, conversationId, userMsgId, s.kind,
-                        escalated = modeBefore.isEscalated || mode.isEscalated, switches = switches,
+                        escalated = modeBefore.isEscalated || mode.isEscalated, switches = switches, diary = h.diary,
                     )
                     // Beziehungssystem 2.0 (ADR-042): Ereignisse aus der Nachricht erkennen, prüfen, speichern, Kontext bauen.
                     val lastDay = h.relationship.get(characterId).lastDay
