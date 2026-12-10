@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-10 – Schutzprüfung schon während der Antwort (Audit T15)
+- In einer Nähe-Szene prüft VERA die Antwort jetzt schon beim Schreiben auf Alters-Hinweise, Familienrollen und ausgeschlossene Themen. Bei einem Treffer erscheint sofort „(Antwort wird geprüft …)“ statt des Textes; vorher war der Text bis zum Ende der Antwort kurz lesbar.
+
 ### 2026-12-10 – WP0: Repository-Audit (nur Dokumentation)
 - Neuer Ordner docs/audit/ mit Ist-Bericht, Architekturübersicht, Teststatus und Befundliste nach dem Weiterentwicklungsplan 2.0.
 - README-Status und TEST_REPORT auf den echten Stand gebracht (517 Unit-Tests grün). Keine Änderung an der App.

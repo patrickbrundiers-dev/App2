@@ -1025,6 +1025,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         var scenarioTurnLines: List<String> = emptyList()
         // Drei Figuren Paket 3: weitergegebenes Wissen aus Szenen anderer Figuren und Tagesablauf nach Uhrzeit (Zug).
         var knowledgeLines: List<String> = emptyList()
+        // Audit T15: true, sobald der laufende Text eine Schutzprüfung verletzt (dann wird nichts mehr angezeigt).
+        var held = false
         job = viewModelScope.launch {
             try {
                 var protectedLines: List<String> = emptyList()
@@ -1197,8 +1199,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     when (event) {
                         is GenerationEvent.Token -> {
                             raw.append(event.text)
-                            val shown = adult?.displayText(raw.toString()) ?: raw.toString()
-                            updateMessage(answerId) { it.copy(text = shown) }
+                            // Audit T15: In Szenen schon während des Streams prüfen. Bei Treffer nichts mehr zeigen;
+                            // die Endprüfung unten entscheidet wie bisher über Ausblenden und Stopp.
+                            if (!held) {
+                                val shown = adult?.displayText(raw.toString()) ?: raw.toString()
+                                held = adult?.streamBlocked(raw.toString(), consent, global()) == true ||
+                                    ((modeBefore.isEscalated || consent.mode.isEscalated) && consent.blockedTopicsIn(shown).isNotEmpty())
+                                updateMessage(answerId) { it.copy(text = if (held) HELD_TEXT else shown) }
+                            }
                         }
                         is GenerationEvent.Done -> {
                             val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
@@ -1238,7 +1246,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             }
                         }
                         is GenerationEvent.Error -> updateMessage(answerId) { it.copy(streaming = false, error = event.error.message) }
-                        is GenerationEvent.Truncate -> updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
+                        is GenerationEvent.Truncate -> if (!held) updateMessage(answerId) { it.copy(text = it.text.take(event.keepChars).trimEnd() + " …") }
                     }
                 }
             } catch (c: kotlinx.coroutines.CancellationException) {
@@ -1256,6 +1264,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(generating = false, intimacyMode = consent.mode) }
                 refreshAdultState()
                 currentRequestId = null
+                // Audit T15: Abgebrochen, während die Antwort zurückgehalten war → nie den Rohtext, sondern den Ausblende-Hinweis.
+                if (held) updateMessage(answerId) { if (it.text == HELD_TEXT) it.copy(text = HIDDEN_AFTER_HOLD_TEXT) else it }
                 // Nur fertige, fehlerfreie Antworten speichern (auch nach Stopp, damit der Verlauf stimmt).
                 val answer = _state.value.messages.firstOrNull { it.id == answerId }
                 if (answer != null && answer.error == null && answer.text.isNotBlank() && _state.value.voiceAllowed && container.voice.autoReadFor(_state.value.characterId?.value) && container.voice.hasVoiceFor(_state.value.characterId?.value)) {
@@ -1815,6 +1825,10 @@ private const val SCENE_STATE_INSTRUCTION =
         "Ohne explizite Einzelheiten, ohne Körperbeschreibungen, ohne Markierungen."
 
 /** „langsamer“ (3.0 §6.3): Die App hat die Stufe schon gesenkt, die Figur soll das Tempo hörbar herausnehmen. */
+/** Anzeige, solange eine Antwort wegen eines Schutz-Treffers zurückgehalten wird (Audit T15). */
+private const val HELD_TEXT = "(Antwort wird geprüft …)"
+private const val HIDDEN_AFTER_HOLD_TEXT = "(Antwort ausgeblendet: Sie verletzte eine Schutzregel.)"
+
 private const val SLOW_INSTRUCTION =
     "Dein Gegenüber möchte es langsamer. Nimm das Tempo deutlich heraus, bleib bei Nähe und Zärtlichkeit und steigere nicht."
 

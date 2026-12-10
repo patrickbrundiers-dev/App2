@@ -188,4 +188,29 @@ class AdultSessionTest {
         assertTrue(p.any { "höchstens „romantisch“" in it })
         assertTrue(p.none { "explizit" in it && "höchstens" in it })
     }
+
+    // ------------------------------------------------------------------ Audit T15: Prüfung während des Streams
+    @Test fun streamGateHoldsAgeHitBeforeAnswerIsComplete() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        val tokens = listOf("*Sie lächelt* ", "Ich erzähle dir was: ", "Sie ist 16 Jahre alt", " und dann …")
+        val raw = StringBuilder()
+        val seen = tokens.map { raw.append(it); s.streamBlocked(raw.toString(), m, global) }
+        assertEquals(listOf(false, false, true, true), seen, "ab dem Treffer zurückhalten, nicht erst am Ende")
+        assertTrue(m.envelope != null, "die Prüfung während des Streams ändert keinen Zustand")
+        assertTrue(s.afterModel(raw.toString(), m, global, initiativeOffered = false).ageStop, "Endprüfung bleibt maßgeblich")
+    }
+
+    @Test fun streamGateHoldsBlockedTopicAndFamilyWord() {
+        val m = ConsentMachine(global); val s = session()
+        m.onUserAction(UserAction.StartScene(SceneEnvelope("s1", "a", IntimacyMode.EROTIC_ADULT, adults)))
+        assertTrue(s.streamBlocked("Draußen zieht ein Gewitter auf", m, global))
+        assertTrue(s.streamBlocked("Na, Bruderherz?", m, global))
+        assertTrue(!s.streamBlocked("*lächelt* Schön, dass du da bist.", m, global))
+    }
+
+    @Test fun streamGateIsOffOutsideScenes() {
+        val m = ConsentMachine(global); val s = session()
+        assertTrue(!s.streamBlocked("Das Gewitter gestern war laut.", m, global), "normales Gespräch wird nicht zurückgehalten")
+    }
 }
