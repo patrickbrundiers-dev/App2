@@ -7,6 +7,10 @@
 - Was gelernt wurde, steht unter „Gemeinsame Erlebnisse“, mit „Gelerntes vergessen“.
 - Messen-Tab: „Chatsteuerung: Erkennung“ misst 63 Beispielsätze (Fehlstarts, verpasste Wünsche, Zeit je Entscheidung). Mit „Satz prüfen“ testest du eigene Sätze.
 
+### 2026-12-10 – Chatverlauf 2.0, Nachbesserung nach deiner Messung
+- Antworten starten wieder schnell: Die neuen Hinweise (Uhrzeit, Stil, offene Punkte) ließen die KI bei jeder Nachricht den ganzen Verlauf neu lesen (erstes Wort nach 2,5 s statt 0,3 s). Sie stehen jetzt direkt vor deiner Nachricht, so kann das Gespräch fortgesetzt werden.
+- Weniger falsche Hinweise: VERA hielt eine Antwort auf ihre eigene Frage oft für einen Themenwechsel. Das passiert nur noch, wenn du ausdrücklich das Thema wechselst („übrigens …“).
+
 ### 2026-12-10 – Erlebnisse direkt aus dem Chat (intuitive Chatsteuerung)
 - Schreibst du „Lass uns ins Café gehen“ oder sagst Ja auf einen Treffen-Vorschlag der Figur, beginnt das erfundene Treffen sofort, ohne Menü. Die Figur greift deine Worte im Einstieg auf.
 - Bei „Ich hätte Lust auf einen Kaffee“ fragt die Figur kurz nach, statt direkt zu starten. Erzählungen („Gestern war ich im Café“) starten nie etwas.

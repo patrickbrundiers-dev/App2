@@ -41,6 +41,12 @@ class AppContainer(context: Context) {
     val privacyGuard = de.vera.app.data.PrivacyGuard(appContext)
     val proactive = de.vera.app.notify.Proactive(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
+    /**
+     * Zustand und Job der Messläufe leben im Prozess, nicht im ViewModel: So läuft ein Messlauf weiter, auch wenn
+     * Android die Activity beim Minimieren schließt (MeasureService hält den Prozess wach).
+     */
+    val measureUi = MutableStateFlow(de.vera.app.resources.ResourcesUiState())
+    @Volatile var measureJob: kotlinx.coroutines.Job? = null
     /** Sprachausgabe (Piper über sherpa-onnx) und Spracheingabe (Whisper), beide offline (ADR-032). */
     val voice by lazy { de.vera.app.voice.VoiceManager(appContext) }
     val speechInput by lazy { de.vera.app.voice.SpeechInput(appContext) }

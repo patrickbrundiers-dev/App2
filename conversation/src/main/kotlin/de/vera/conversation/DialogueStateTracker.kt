@@ -176,14 +176,14 @@ object DialogueStateTracker {
                     else -> listOf("Dein Gegenüber bezieht sich auf etwas Früheres, das du nicht sicher weißt. Gib nicht vor, dich zu erinnern; frag ehrlich nach.")
                 }
             }
-            Intent.TOPIC_SWITCH -> listOf("Neues Thema. Lass das alte ruhen und geh auf das neue ein.")
-            else -> buildList {
-                if (turn.topicChanged && s.previousLabel.isNotEmpty()) {
-                    add("Das Thema hat gewechselt; das vorige („${s.previousLabel}“) musst du nicht weiterführen.")
-                    // VERAs Frage blieb unbeantwortet, weil dein Gegenüber das Thema gewechselt hat: nicht gleich noch einmal stellen.
-                    prev.openCharacterQuestion?.let { add("Deine letzte Frage („$it“) ist offen geblieben; stell sie nicht gleich noch einmal.") }
-                }
-            }
+            // Nur ein ausdrücklicher Wechsel („übrigens“, „anderes Thema“) bekommt eine Zeile. Ein Wechsel, der nur aus fehlenden
+            // gemeinsamen Wörtern geschlossen wird, war im Gerätelauf (N12, build-393) meist keiner („langer Tag“ → „Drucker
+            // ausgefallen“) und kostete die Fortsetzung der Laufzeit. Der Zustand merkt sich das Thema trotzdem (für Rückbezüge).
+            Intent.TOPIC_SWITCH -> listOfNotNull(
+                "Neues Thema. Lass das alte ruhen und geh auf das neue ein.",
+                prev.openCharacterQuestion?.let { "Deine letzte Frage („$it“) ist offen geblieben; stell sie nicht gleich noch einmal." },
+            )
+            else -> emptyList()
         }
     }
 

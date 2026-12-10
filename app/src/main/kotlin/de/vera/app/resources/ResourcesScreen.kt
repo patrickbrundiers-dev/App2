@@ -33,6 +33,15 @@ import de.vera.bench.ConsistencyScripts
 fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer) {
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current
+    // Beim ersten Messlauf einmal nach Benachrichtigungen fragen: dort stehen Fortschritt und „Abbrechen“, wenn VERA minimiert ist.
+    val notifyPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    androidx.compose.runtime.LaunchedEffect(ui.running != null) {
+        if (ui.running != null && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Ressourcen", style = MaterialTheme.typography.headlineSmall)
@@ -52,7 +61,8 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
         Text("Messen", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Vor dem Messen: Akku über 50 %, Energiesparmodus aus, andere Apps schließen, Handy nicht am Ladegerät. " +
-                "Bei knappem RAM oder starker Hitze bricht der Test von selbst ab.",
+                "Bei knappem RAM oder starker Hitze bricht der Test von selbst ab. " +
+                "Du kannst VERA während des Laufs minimieren: Fortschritt und „Abbrechen“ stehen dann in der Benachrichtigung.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

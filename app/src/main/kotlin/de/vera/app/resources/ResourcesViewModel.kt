@@ -22,9 +22,7 @@ import de.vera.bench.SafetyAbort
 import de.vera.bench.SafetyGuard
 import de.vera.bench.TurnRunner
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -58,10 +56,9 @@ data class ResourcesUiState(
 
 /** Ressourcenanzeige und alle Messläufe (Benchmark-Auftrag). */
 class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
-    private val _ui = MutableStateFlow(ResourcesUiState())
+    // Zustand liegt im AppContainer, damit ein Messlauf das Schließen der Activity übersteht (MeasureService).
+    private val _ui = container.measureUi
     val ui: StateFlow<ResourcesUiState> = _ui.asStateFlow()
-
-    private var runJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.Default) {
@@ -235,7 +232,8 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         _ui.update { it.copy(running = name, progress = null, message = null) }
-        runJob = viewModelScope.launch {
+        // Im Prozess-Scope statt viewModelScope: Minimieren oder Schließen der Activity beendet den Lauf nicht.
+        container.measureJob = container.appScope.launch(Dispatchers.Main) {
             try {
                 val file = block()
                 _ui.update { it.copy(lastReport = file, message = "$name fertig: ${file.name}") }
@@ -250,10 +248,12 @@ class ResourcesViewModel(private val container: AppContainer) : ViewModel() {
                 _ui.update { it.copy(running = null, progress = null) }
             }
         }
+        // Vordergrunddienst mit Benachrichtigung: hält den Lauf am Leben, wenn VERA minimiert ist.
+        MeasureService.start(container.appContext)
     }
 
     fun cancelRun() {
-        runJob?.cancel()
+        container.measureJob?.cancel()
     }
 
     fun share(context: Context) {
