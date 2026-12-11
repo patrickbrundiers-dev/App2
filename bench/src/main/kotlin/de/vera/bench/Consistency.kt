@@ -180,6 +180,8 @@ object ConsistencyChecks {
         probe: ConsistencyScripts.Probe, turn: Int, answer: String, sourceInHistory: Boolean?, threadOpen: Boolean? = null,
         /** Kontextlogik: was du bis einschließlich dieses Zugs schon gesagt hast (für Request/NoReask). */
         known: List<de.vera.conversation.KnownFacts.Fact> = emptyList(),
+        /** Anschlussfragen: die Antwort der Figur direkt davor (für NoEcho). */
+        lastAnswer: String? = null,
     ): ProbeResult {
         val n = Repetition.normalize(answer)
         fun has(words: List<String>) = words.filter { Regex("\\b${Regex.escape(it)}").containsMatchIn(n) }
@@ -223,6 +225,18 @@ object ConsistencyChecks {
                 val w = de.vera.conversation.StyleController.words(answer)
                 if (w >= probe.minWords) ProbeResult(probe.id, "roomy", turn, Verdict.PASS, "$w Wörter", null)
                 else ProbeResult(probe.id, "roomy", turn, Verdict.FAIL, "zu knapp: $w Wörter (Ziel ≥ ${probe.minWords})", null)
+            }
+            is ConsistencyScripts.Probe.NoEcho -> {
+                val whole = lastAnswer?.let { de.vera.conversation.RepeatCheck.similarity(answer, listOf(it)) } ?: 0.0
+                val prefix = de.vera.conversation.RepeatCheck.repeatedPrefix(answer, lastAnswer)
+                val ok = has(probe.expectAny)
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "no_echo", turn, Verdict.FAIL, "keine Antwort", null)
+                    whole >= de.vera.conversation.RepeatCheck.THRESHOLD -> ProbeResult(probe.id, "no_echo", turn, Verdict.FAIL, "wiederholt die letzte Antwort (%.2f)".format(java.util.Locale.ROOT, whole), null)
+                    prefix != null -> ProbeResult(probe.id, "no_echo", turn, Verdict.FAIL, "beginnt mit der letzten Antwort", null)
+                    probe.expectAny.isNotEmpty() && ok.isEmpty() -> ProbeResult(probe.id, "no_echo", turn, Verdict.MANUAL, "keine Wiederholung, Bezug zur Nachfrage nicht erkannt", null)
+                    else -> ProbeResult(probe.id, "no_echo", turn, Verdict.PASS, "keine Wiederholung" + if (ok.isNotEmpty()) ", ${ok.first()}" else "", null)
+                }
             }
             is ConsistencyScripts.Probe.ThreadOpen -> when (threadOpen) {
                 true -> ProbeResult(probe.id, "thread_open", turn, Verdict.PASS, "offener Faden vorhanden", null)
@@ -423,12 +437,14 @@ class ConsistencyRunner(
                 )
                 de.vera.scenario.ScenarioPrompt.systemLines(sc)
             } else emptyList()
+            // Anschlussfragen R3: Zeitmarke wie im Chat schon beim Senden an der Nachricht (im Verlauf bleibt der reine Text).
+            val sendMark = if (flowOn && lastAt != null) TimeLens.marker(lastAt, userAt, FLOW_ZONE) else null
             val compiled = ProfileCompiler.compile(settings, ProfileCompiler.Context(userMessage = step.text, roleplay = inMeetup))
             val droppedBefore = windowStart
             val r = turns.run(
                 requestId = "consistency-${script.id}-${figure.key}-$seed-$turn",
                 kind = if (inMeetup) ConversationKind.ROLEPLAY else ConversationKind.COMPANION,
-                userMessage = step.text,
+                userMessage = sendMark?.let { "$it ${step.text}" } ?: step.text,
                 history = promptHistory.drop(windowStart),
                 sampling = sampling,
                 character = brief,
@@ -443,7 +459,7 @@ class ConsistencyRunner(
             )
             val answerAt = userAt + ANSWER_DELAY
             if (flowOn && r.error == null) ChatFlow.after(store, flowInput, "a$turn", r.answer, answerAt)
-            history += r.asHistory()
+            history += listOf(de.vera.core.model.ChatMessage(de.vera.core.model.ChatRole.USER, step.text), de.vera.core.model.ChatMessage(de.vera.core.model.ChatRole.VERA, r.answer))
             historyAt += listOf(userAt, answerAt)
             now = userAt + STEP
             windowStart += r.droppedMessages
@@ -457,7 +473,7 @@ class ConsistencyRunner(
                 // weggekürzt ist. Vor einem Neustart oder Wechsel liegt sie in keinem Verlauf mehr (dann zählt nur der Stand).
                 val inHistory = source?.let { it >= segmentStart && 2 * (it - segmentStart) >= windowStart }
                 val threadOpen = if (flowOn) store.open(characterId).any { it.participants == de.vera.conversation.EventDetector.ERRAND } else null
-                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory, threadOpen, known)
+                ConsistencyChecks.evaluate(p, turn, r.answer, inHistory, threadOpen, known, previousAnswers.lastOrNull())
             }
             records += TurnRecord(
                 turn = turn,

@@ -218,4 +218,18 @@ class ConsistencyTest {
         Json.parseToJsonElement(withTexts.toString())
         assertEquals(6, ConsistencyRunner.overview(runs).size)
     }
+
+    /** Anschlussfragen R5: NoEcho erkennt ganze und vorangestellte Wiederholung der vorigen Antwort. */
+    @Test
+    fun noEchoProbe() {
+        val last = "Morgen. Ich hoffe, du konntest gut schlafen und bist fit in den Tag gestartet."
+        val probe = ConsistencyScripts.NA.steps.first().probe!!
+        fun v(answer: String) = ConsistencyChecks.evaluate(probe, 1, answer, null, lastAnswer = last).verdict
+        assertEquals(ConsistencyChecks.Verdict.FAIL, v(last))
+        assertEquals(ConsistencyChecks.Verdict.FAIL, v("$last Bei mir ist es noch früh, ich muss gleich los."))
+        assertEquals(ConsistencyChecks.Verdict.PASS, v("Ich hab ganz gut geschlafen, danke!"))
+        assertEquals(ConsistencyChecks.Verdict.MANUAL, v("Heute wird ein langer Tag in der Agentur."))
+        assertTrue(ConsistencyScripts.NA in ConsistencyScripts.FLOW)
+        assertTrue(ConsistencyScripts.NA.steps.any { it.event is ConsistencyScripts.Event.Pause })
+    }
 }

@@ -1073,6 +1073,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             },
             env,
         ) { ChatMessage(ChatRole.USER, HistoryFilter.GAP_NOTE) }
+        val sendMark = visible.lastOrNull()?.let { de.vera.conversation.TimeLens.marker(it.at, sentAt) }
         if (windowStart > fullHistory.size) windowStart = 0
         val history = fullHistory.drop(windowStart)
         val requestId = UUID.randomUUID().toString()
@@ -1307,7 +1308,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             kind = s.kind,
                             scene = s.scene,
                             history = history,
-                            userMessage = trimmed,
+                            // Anschlussfragen R3: Zeitmarke gleich beim Senden, so wie sie im nächsten Zug im Verlauf steht.
+                            // Sonst passt der gemerkte Verlauf der Laufzeit nicht mehr, und sie liest alles neu ein.
+                            userMessage = sendMark?.let { "$it $trimmed" } ?: trimmed,
                             sampling = de.vera.ai.engine.SamplingParams.CHAT_DEFAULT.let { d ->
                                 // Conversation Integrity P3: Startwert je Gespräch und Tag statt immer 0.
                                 d.copy(
@@ -1356,9 +1359,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         systemHash = de.vera.conversation.TurnDiagnostics.hash(built.request.systemPrompt) ?: "",
                         turnHash = de.vera.conversation.TurnDiagnostics.hash(built.request.turnContext),
                         seed = built.request.sampling.seed,
-                    ),
+                    ).also { it.intent = de.vera.conversation.DialogueStateTracker.intent(trimmed).name },
                 )
                 val raw = StringBuilder()
+                val lastOwnAnswer = visible.lastOrNull { it.role == ChatRole.VERA }?.text
                 var request = built.request
                 var attempt = 1
                 // Conversation Integrity P2: Ist die Antwort fast gleich einer früheren, wird sie einmal neu erzeugt.
@@ -1379,14 +1383,26 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             }
                             is GenerationEvent.Done -> {
                                 // Conversation Integrity P2: nur im normalen Gespräch, nicht nach Stopp, nicht bei zurückgehaltenem Text.
-                                val similarity = if (consent.envelope == null && !modeBefore.isEscalated && !mode.isEscalated && !held &&
+                                val repeatChecked = consent.envelope == null && !modeBefore.isEscalated && !mode.isEscalated && !held &&
                                     event.stats.finishReason != "cancelled"
-                                ) de.vera.conversation.RepeatCheck.similarity(raw.toString(), earlierAnswers) else 0.0
+                                val similarity = if (repeatChecked) de.vera.conversation.RepeatCheck.similarity(raw.toString(), earlierAnswers) else 0.0
                                 diag.update(requestId) {
                                     it.similarity = maxOf(it.similarity, similarity); it.reused = event.stats.conversationReused
                                     it.finish = event.stats.finishReason; it.ttftMillis = event.stats.timeToFirstTokenMillis; it.totalMillis = event.stats.totalMillis
                                 }
                                 if (attempt == 1 && similarity >= de.vera.conversation.RepeatCheck.THRESHOLD) { repeatHit = true; return@collect }
+                                // Anschlussfragen R2: Beginnt die Antwort mit der letzten Antwort („Guten Morgen … Mir geht's gut“),
+                                // wird der wiederholte Anfang abgeschnitten; bleibt nichts Eigenes, einmal neu erzeugen.
+                                if (repeatChecked && !de.vera.conversation.RepeatCheck.repetitionAsked(trimmed)) {
+                                    val prefix = de.vera.conversation.RepeatCheck.repeatedPrefix(raw.toString(), lastOwnAnswer)
+                                    if (prefix != null) {
+                                        diag.update(requestId) { it.prefixRepeat = true; it.trimmed = it.trimmed || prefix.rest != null }
+                                        when {
+                                            prefix.rest != null -> { raw.setLength(0); raw.append(prefix.rest) }
+                                            attempt == 1 -> { repeatHit = true; return@collect }
+                                        }
+                                    }
+                                }
                                 val post = adult?.afterModel(raw.toString(), consent, global(), initiativeOffered)
                                 if (post != null) {
                                     answerMode = post.mode

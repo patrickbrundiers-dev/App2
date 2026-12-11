@@ -472,3 +472,16 @@ Entscheidung (Patrick, Karte 21:30 UTC, P1–P9 mit Empfehlungen):
 - Galerie nutzt den Photo-Picker; „Als Profilbild“ im großen Bild; Duplikate bewusst erlaubt.
 Keine Migration, keine neue Berechtigung, kein Netz.
 
+## ADR-055 – Anschlussfragen: Rückfrage erkennen, Wiederholung am Anfang abschneiden, Zeitmarke beim Senden (2026-12-11)
+Anlass: Mara wiederholte auf „ja und du“ ihre Begrüßung und hängte einen Satz an; beide Antworten zeigten „neu eingelesen“.
+Audit `docs/ANSCHLUSSFRAGEN_PHASE1.md`: keine alte Antwort abgerufen; A1 keine Erkennung von Rückfragen, A2 `RepeatCheck`
+sah nur ganze Wiederholungen, A3 Zeitmarke erst im Folgezug → Verlauf passt nicht → Neu-Einlesen.
+Entscheidung (Patrick, Karte 2026-12-11, R1–R5):
+- `DialogueStateTracker.Intent.ASK_BACK` und `CLARIFY` (nur bis 8 Wörter, nach den bisherigen Mustern geprüft), je eine
+  Zugzeile; `SituationLens` → `DIRECT_QUESTION`; kein Themenwechsel. Kein zweiter Kontextspeicher.
+- `RepeatCheck.repeatedPrefix` (Satzanfang deckt ≥ 0,8 der letzten Antwort und besteht zu ≥ 0,8 daraus): abschneiden,
+  wenn ≥ 3 Wörter bleiben, sonst einmal neu erzeugen; nicht bei ausdrücklichem Wiederholungswunsch.
+- Zeitmarke (`TimeLens.marker`) beim Senden an die Nachricht für die Laufzeit (nicht in DB/Anzeige), auch im Messlauf.
+- `TurnDiagnostics` `ci-3`: `prefix_repeat`, `trimmed`, `intent`. Messskript NA mit Probe `NoEcho`.
+Keine Migration, keine neue Berechtigung, kein Netz.
+

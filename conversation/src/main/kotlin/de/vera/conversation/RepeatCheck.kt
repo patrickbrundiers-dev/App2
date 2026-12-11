@@ -30,4 +30,50 @@ object RepeatCheck {
     }
 
     fun isRepeat(answer: String, earlier: List<String>): Boolean = similarity(answer, earlier) >= THRESHOLD
+
+    // ---- Anschlussfragen R2 (Mara-Fall „ja und du“): Antwort beginnt mit der letzten Antwort und hängt nur etwas an. ----
+
+    /** Kürzere letzte Antworten werden für die Anfangs-Prüfung nicht betrachtet. */
+    const val PREFIX_MIN_WORDS = 5
+    /** So viele Wörter muss der Rest nach dem Abschneiden mindestens haben, sonst wird neu erzeugt. */
+    const val REST_MIN_WORDS = 3
+
+    /** Ergebnis der Anfangs-Prüfung: [rest] ist die Antwort ohne die Wiederholung, oder null, wenn nichts Eigenes bleibt. */
+    data class Prefix(val rest: String?)
+
+    private val SENTENCE = Regex("""[^.!?…\n]+(?:[.!?…]+|\n|$)""")
+
+    private val REPEAT_ASKED = Regex(
+        listOf("""\bwiederhol""", """\bnoch ?mal (?:sagen|schreiben)\b""", """\bsag (?:das|es) noch ?mal\b""", """\bwas hast du (?:gerade |eben )?(?:gesagt|geschrieben)\b""")
+            .joinToString("|") { "(?:$it)" },
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Hat dein Gegenüber ausdrücklich um eine Wiederholung gebeten? Dann ist sie gewollt. */
+    fun repetitionAsked(userText: String): Boolean = REPEAT_ASKED.containsMatchIn(userText)
+
+    /**
+     * Beginnt [answer] mit (fast) der ganzen [last] Antwort? Gesucht wird der kürzeste Satzanfang, der mindestens [THRESHOLD]
+     * der Dreiwortfolgen von [last] enthält und selbst zu mindestens [THRESHOLD] aus ihnen besteht. Null, wenn nicht.
+     */
+    fun repeatedPrefix(answer: String, last: String?): Prefix? {
+        val lw = words(last ?: return null)
+        if (lw.size < PREFIX_MIN_WORDS) return null
+        val ls = shingles(lw)
+        var end = 0
+        for (m in SENTENCE.findAll(answer)) {
+            end = m.range.last + 1
+            val pw = words(answer.substring(0, end))
+            if (pw.size < 3) continue
+            val ps = shingles(pw)
+            val coverage = ls.count { it in ps }.toDouble() / ls.size
+            val purity = ps.count { it in ls }.toDouble() / ps.size
+            if (coverage >= THRESHOLD && purity >= THRESHOLD) {
+                val rest = answer.substring(end).trimStart { !it.isLetterOrDigit() && it !in "*(„\"" }.trim()
+                return Prefix(rest.takeIf { words(it).size >= REST_MIN_WORDS })
+            }
+            if (purity < THRESHOLD) return null
+        }
+        return null
+    }
 }

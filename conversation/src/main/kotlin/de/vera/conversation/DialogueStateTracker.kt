@@ -11,7 +11,14 @@ object DialogueStateTracker {
 
     enum class Intent {
         GREETING, FAREWELL, ASK, FOLLOW_UP, CONTINUE, CORRECTION, REFERENCE_PAST, TOPIC_SWITCH, SHARE, SMALLTALK,
+        /** Anschlussfragen R1: Rückfrage („ja und du?“, „und bei dir?“) – dein Gegenüber fragt dasselbe zurück. */
+        ASK_BACK,
+        /** Anschlussfragen R1: kurze Nachfrage zur letzten Nachricht der Figur („warum denn?“, „wie meinst du das?“). */
+        CLARIFY,
     }
+
+    /** Absichten, die eine Frage an die Figur sind (für offene Fragen und die Situationszeile). */
+    val QUESTIONS: Set<Intent> = setOf(Intent.ASK, Intent.ASK_BACK, Intent.CLARIFY)
 
     /** Gespeicherter Zustand eines Gesprächs (Tabelle `conversation_state`, v13). */
     data class State(
@@ -62,6 +69,23 @@ object DialogueStateTracker {
         ),
     )
 
+    // Anschlussfragen R1: nur kurze Nachrichten (bis MAX_FOLLOW_WORDS Wörter), damit eine lange Erzählung mit „und du?“ am
+    // Ende ihre eigene Einordnung behält.
+    private val ASK_BACK_RX = rx(
+        """\b(?:und|aber) (?:du|dir|dich|bei dir|selbst|selber|du so|bei dir so)\s*[?!.…]*\s*$""",
+        """\bwie (?:war|ist|läuft|lief)(?:'s| es| das)? (?:denn )?bei dir\b""", """\bund wie geht(?:'s| es) dir\b""",
+        """\bund was machst du (?:so|heute|gerade)\b""", """\bwas ist mit dir\b""",
+    )
+    private val CLARIFY_RX = rx(
+        """^\s*(?:und |aber )?(?:warum|wieso|weshalb|wie|wann|wo|wer|was|womit|wohin)(?: denn| genau| das| nicht| so)*\s*\?*\s*$""",
+        """^\s*(?:wie|was) meinst du (?:das|damit|genau)\b""", """^\s*was heißt das\b""", """^\s*inwiefern\b""",
+        """^\s*und was (?:steht|hast du) (?:\p{L}+ ){0,2}(?:an|vor)\b""", """^\s*(?:echt|wirklich|ernsthaft|ach ja|ach so)\s*\?+\s*$""",
+        """^\s*(?:wann|wo|wie|warum|wieso) (?:genau|denn)\b""",
+        // „Warum so früh?“: kurzes Warum (bis drei Wörter) fragt fast immer nach dem eben Gesagten.
+        """^\s*(?:und |aber )?(?:warum|wieso|weshalb)(?:\s+\p{L}+){0,2}\s*\?*\s*$""",
+    )
+    const val MAX_FOLLOW_WORDS = 8
+
     private val STOP = setOf(
         "ich", "du", "er", "sie", "es", "wir", "ihr", "mir", "mich", "dir", "dich", "uns", "euch", "sich", "und", "oder", "aber", "dass", "das",
         "die", "der", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "nicht", "kein", "keine", "auch", "noch", "schon", "mal",
@@ -76,6 +100,9 @@ object DialogueStateTracker {
     fun intent(text: String): Intent {
         INTENTS.firstOrNull { it.second.containsMatchIn(text) }?.let { return it.first }
         val t = text.trim()
+        val short = t.split(Regex("\\s+")).count { it.any(Char::isLetterOrDigit) } <= MAX_FOLLOW_WORDS
+        if (short && ASK_BACK_RX.containsMatchIn(t)) return Intent.ASK_BACK
+        if (short && CLARIFY_RX.containsMatchIn(t)) return Intent.CLARIFY
         return when {
             t.endsWith("?") -> Intent.ASK
             terms(t).size >= 3 -> Intent.SHARE
@@ -113,7 +140,7 @@ object DialogueStateTracker {
         val switch = intent == Intent.TOPIC_SWITCH ||
             (intent in setOf(Intent.SHARE, Intent.ASK) && words.size >= 2 && shared == 0 && prev.topicTerms.isNotEmpty()) ||
             (newSession && words.size >= 2 && shared == 0)
-        val stays = intent in setOf(Intent.FOLLOW_UP, Intent.CONTINUE, Intent.CORRECTION, Intent.REFERENCE_PAST, Intent.FAREWELL, Intent.GREETING, Intent.SMALLTALK)
+        val stays = intent in setOf(Intent.FOLLOW_UP, Intent.CONTINUE, Intent.CORRECTION, Intent.REFERENCE_PAST, Intent.FAREWELL, Intent.GREETING, Intent.SMALLTALK, Intent.ASK_BACK, Intent.CLARIFY)
         val state = when {
             switch && !stays && words.isNotEmpty() -> prev.copy(
                 previousTerms = prev.topicTerms, previousLabel = prev.topicLabel,
@@ -132,7 +159,7 @@ object DialogueStateTracker {
                 lastUserAt = at,
                 sessionStartedAt = if (newSession) at else prev.sessionStartedAt.takeIf { it > 0 } ?: at,
                 // Eine neue Frage von dir ersetzt die alte; jede Antwort auf VERAs Frage erledigt sie.
-                openUserQuestion = if (intent == Intent.ASK || text.trim().endsWith("?")) label(text) else prev.openUserQuestion,
+                openUserQuestion = if (intent in QUESTIONS || text.trim().endsWith("?")) label(text) else prev.openUserQuestion,
                 openCharacterQuestion = null,
             ),
             intent,
@@ -183,9 +210,15 @@ object DialogueStateTracker {
                 "Neues Thema. Lass das alte ruhen und geh auf das neue ein.",
                 prev.openCharacterQuestion?.let { "Deine letzte Frage („$it“) ist offen geblieben; stell sie nicht gleich noch einmal." },
             )
+            // Anschlussfragen R1 (Mara-Fall „ja und du“): ohne diese Zeile wiederholte die Figur ihre letzte Nachricht.
+            Intent.ASK_BACK -> listOf(LINE_ASK_BACK)
+            Intent.CLARIFY -> listOf(LINE_CLARIFY)
             else -> emptyList()
         }
     }
+
+    const val LINE_ASK_BACK = "Dein Gegenüber fragt dich dasselbe zurück. Erzähl kurz von dir, ohne deine letzte Nachricht zu wiederholen."
+    const val LINE_CLARIFY = "Dein Gegenüber fragt zu deiner letzten Nachricht nach. Beantworte genau das, kurz und direkt, ohne sie zu wiederholen."
 
     const val MAX_TERMS = 12
 }

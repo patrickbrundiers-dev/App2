@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### 2026-12-11 – Anschlussfragen wie „ja und du?“ (ADR-055)
+- Fragst du „und du?“, „warum so früh?“ oder „und was steht an?“, versteht die Figur das als Frage zu ihrer letzten Nachricht und antwortet darauf, statt ihre Begrüßung zu wiederholen.
+- Fängt eine Antwort trotzdem mit der vorigen Antwort an, schneidet VERA den wiederholten Teil ab. Bleibt nichts Neues übrig, schreibt die Figur einmal neu. Bittest du ausdrücklich um eine Wiederholung, bleibt sie erlaubt.
+- Nach einer Pause liest die Laufzeit den Verlauf seltener neu ein (Zeitmarke steht gleich beim Senden).
+- Messen-Tab: neuer Messfall „Anschlussfragen (Mara, Lena)“; „Diagnose teilen“ zeigt jetzt auch Wiederholung am Anfang und die erkannte Absicht (ohne Text).
+
 ### 2026-12-11 – Saubereres Deutsch mit Gemma
 - Gemma formuliert etwas vorsichtiger (weniger Zufall), damit weniger Grammatikfehler wie „’nen guten Nacht“ oder „er schlaft“ entstehen. Die Einstellung „ruhig“ oder „kreativ“ einer Figur wirkt weiter wie bisher.
 - Neue Grundregel: Auch locker geschrieben bleibt die Grammatik korrekt, ohne Kurzformen wie „’nen“.
