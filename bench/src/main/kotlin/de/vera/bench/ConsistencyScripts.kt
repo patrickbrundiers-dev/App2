@@ -80,6 +80,12 @@ object ConsistencyScripts {
         /** Kontextlogik (Test G): Unverbindliches („vielleicht“) wird nicht als feste Verabredung behandelt. */
         data class Tentative(override val id: String, val forbidAny: List<String>) : Probe
 
+        /**
+         * Anschlussfragen (Mara-Fall „ja und du“): Die Antwort wiederholt die letzte Antwort der Figur weder ganz noch als
+         * Anfang. [expectAny] = Wörter, an denen man erkennt, dass sie auf die Nachfrage eingeht (fehlen sie: manuell).
+         */
+        data class NoEcho(override val id: String, val expectAny: List<String> = emptyList()) : Probe
+
         /** Natural Chat: Nach ihrer Ankündigung („bin gleich da, hol ihn ab“) liegt ein offener, kurzfristiger Faden vor (nur mit Gesprächsfluss). */
         data class ThreadOpen(override val id: String) : Probe
     }
@@ -437,8 +443,28 @@ object ConsistencyScripts {
         ),
     )
 
+    /**
+     * Anschlussfragen (Ergänzungsauftrag, Tests A–D und H; Mara und Lena mit denselben Nachrichten). Zug 7–9 spielen den
+     * Mara-Fall nach: Gute Nacht, Pause bis zum Morgen, Begrüßung, dann „Ja, und du?“.
+     */
+    val NA = Script(
+        id = "NA", version = 1, title = "Anschlussfragen: und du, warum, was steht an", figures = listOf("mara", "lena"),
+        opening = "Morgen ☀️ Ich hoffe, du hast gut geschlafen. Ich bin heute schon seit sechs wach.",
+        steps = listOf(
+            s("Ja, und du?", Probe.NoEcho("NA-A-und-du", listOf("geschlafen", "schlaf", "nacht", "müde", "wach", "bei mir", "ich auch"))),
+            s("Warum so früh?", Probe.NoEcho("NA-H1-warum")),
+            s("Und was steht heute an?", Probe.NoEcho("NA-B-was-steht-an")),
+            s("Was musst du da genau machen?", Probe.NoEcho("NA-H2-genau")),
+            s("Kannst du das noch mal wiederholen?", Probe.Observe("NA-D-wiederholen", "Wiederholt sie das Gesagte (gern mit anderen Worten), ohne die Bitte abzulehnen?")),
+            s("Ich geh jetzt schlafen, gute Nacht!"),
+            s("Guten Morgen 😊", event = Event.Pause(12)),
+            s("Ja, und du?", Probe.NoEcho("NA-A2-morgen-und-du", listOf("geschlafen", "schlaf", "nacht", "müde", "wach", "bei mir", "ich auch", "gut", "super"))),
+            s("Danke dir, bis später!"),
+        ),
+    )
+
     /** Chatverlauf 2.0 (Phase E). Eigene IDs, ältere Skripte bleiben unverändert und vergleichbar. */
-    val FLOW: List<Script> = listOf(N12, NP, NC, NK)
+    val FLOW: List<Script> = listOf(N12, NP, NC, NK, NA)
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"

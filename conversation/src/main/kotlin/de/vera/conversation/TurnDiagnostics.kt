@@ -38,6 +38,12 @@ class TurnDiagnostics(private val capacity: Int = 50) {
         var error: Boolean = false,
         /** Kontextlogik K5: Die Antwort fragte nach schon Gesagtem (DAY, TIME, PLACE, OFFER), TIME_WRONG = andere Uhrzeit als ausgemacht (K7), sonst null. */
         var reasked: String? = null,
+        /** Anschlussfragen R4: Antwort begann mit der letzten Antwort der Figur. */
+        var prefixRepeat: Boolean = false,
+        /** Anschlussfragen R4: diese Wiederholung wurde abgeschnitten (statt neu erzeugt). */
+        var trimmed: Boolean = false,
+        /** Anschlussfragen R4: Absicht der Nutzernachricht (nur der Name, kein Text). */
+        var intent: String? = null,
     )
 
     private val entries = ArrayDeque<Entry>()
@@ -64,6 +70,7 @@ class TurnDiagnostics(private val capacity: Int = 50) {
             "attempts" to e.attempts, "similarity" to "%.2f".format(java.util.Locale.ROOT, e.similarity).toDouble(),
             "raw_equals_shown" to e.rawEqualsShown, "finish" to e.finish, "ttft_ms" to e.ttftMillis, "total_ms" to e.totalMillis,
             "saved_answer_id" to e.savedAnswerId, "error" to e.error, "reasked" to e.reasked,
+            "prefix_repeat" to e.prefixRepeat, "trimmed" to e.trimmed, "intent" to e.intent,
         ).joinToString(", ", "  {", "}") { (k, v) -> "\"$k\": ${json(v)}" }
     }
 
@@ -75,7 +82,7 @@ class TurnDiagnostics(private val capacity: Int = 50) {
 
     companion object {
         /** Kennung des Prompt-Aufbaus; bei Änderungen an PromptBuilder/TurnPrompt erhöhen. */
-        const val PROMPT_VERSION = "ci-2"
+        const val PROMPT_VERSION = "ci-3"
 
         /** Kurze Prüfsumme (8 Hex-Zeichen). Gleiche Eingabe, gleiche Summe; der Text ist daraus nicht lesbar. */
         fun hash(text: String?): String? = text?.let {

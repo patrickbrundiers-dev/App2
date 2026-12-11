@@ -111,7 +111,7 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
         // Chatverlauf 2.0 Phase E: Natürlichkeit (Stil) und Pause & Termin (Zeit, offene Punkte), mit Gesprächsfluss an/aus.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ConsistencyScripts.FLOW.forEach { sc ->
-                val label = when (sc.id) { "N12" -> "Natürlichkeit"; "NP" -> "Pause & Termin"; "NC" -> "Akkuschrauber (Mara, Lena)"; "NK" -> "Absprachen Kuchen (Mara, Lena)"; else -> sc.id }
+                val label = when (sc.id) { "N12" -> "Natürlichkeit"; "NP" -> "Pause & Termin"; "NC" -> "Akkuschrauber (Mara, Lena)"; "NK" -> "Absprachen Kuchen (Mara, Lena)"; "NA" -> "Anschlussfragen (Mara, Lena)"; else -> sc.id }
                 FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text(label) })
             }
         }

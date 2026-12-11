@@ -68,3 +68,30 @@ Anfragen (Senden gesperrt, solange eine Antwort läuft). Explizite Wiederholungs
 
 Abstimmung: `DialogueStateTracker` und die Rückfrage-Prüfung aus PR #67 gehören dem Thread „Gespräche natürlicher machen“.
 R1 erweitert genau diese Stelle, statt einen eigenen Kontextspeicher aufzubauen.
+
+## 5. Phase 2: umgesetzt (Freigabe Patrick 2026-12-11, R1–R5 wie empfohlen)
+
+In einfachen Worten: Die Figur merkt jetzt, wenn du „und du?“ oder „warum denn?“ fragst, und bekommt dazu einen kurzen
+Hinweis. Fängt eine Antwort trotzdem mit der vorigen Antwort an, schneidet VERA diesen Teil ab (oder lässt die Antwort
+einmal neu schreiben, wenn sonst nichts übrig bliebe). Nach einer Pause muss die Laufzeit den Verlauf seltener neu einlesen.
+
+| Nr | Umgesetzt |
+|---|---|
+| R1 | `DialogueStateTracker`: neue Absichten `ASK_BACK` (Rückfrage: „ja und du“, „und bei dir?“, „und selbst?“, „wie war es bei dir?“, „und wie geht's dir?“) und `CLARIFY` (kurze Nachfrage: „warum denn?“, „warum so früh?“, „wann genau?“, „wie meinst du das?“, „und was steht an?“, „echt?“). Nur bei kurzen Nachrichten (bis 8 Wörter); eine lange Erzählung mit „und du“ am Ende bleibt eine Erzählung. Begrüßung, „und dann?“ und „und?“ behalten ihre Einordnung. Zugzeilen: „Dein Gegenüber fragt dich dasselbe zurück. Erzähl kurz von dir, ohne deine letzte Nachricht zu wiederholen.“ bzw. „Dein Gegenüber fragt zu deiner letzten Nachricht nach. Beantworte genau das, kurz und direkt, ohne sie zu wiederholen.“ `SituationLens` wertet beides als direkte Frage (vorher bekam „ja und du“ die Zeile „Antworte kurz“). Rückfragen wechseln nie das Thema. |
+| R2 | `RepeatCheck.repeatedPrefix`: sucht den kürzesten Satzanfang der Antwort, der ≥ 80 % der letzten Antwort enthält und selbst zu ≥ 80 % daraus besteht. Bleiben danach mindestens 3 Wörter, wird der Anfang abgeschnitten; sonst einmal neu erzeugt (wie bei der ganzen Wiederholung). Ausnahme: „wiederhol“, „nochmal sagen/schreiben“, „sag das nochmal“, „was hast du gesagt“ (Test D). Nur im normalen Chat, wie die bisherige Doppelt-Prüfung. |
+| R3 | `ChatViewModel.send()` setzt die Zeitmarke („[am nächsten Tag]“) schon beim Senden vor die Nachricht an die Laufzeit, genau so, wie sie im nächsten Zug im Verlauf steht. Gespeichert und angezeigt wird weiter nur dein Text. Der Messlauf macht es genauso. |
+| R4 | `TurnDiagnostics` (Version `ci-3`): `prefix_repeat`, `trimmed`, `intent` (nur der Name der Absicht, kein Text). |
+| R5 | Messen-Tab, Chip „Anschlussfragen (Mara, Lena)“ (Skript NA): Begrüßung der Figur, „Ja, und du?“, „Warum so früh?“, „Und was steht heute an?“, „Was musst du da genau machen?“, Wiederholungswunsch, Gute Nacht, 12 Stunden Pause, „Guten Morgen 😊“, „Ja, und du?“. Neue Probe `NoEcho`: FAIL, wenn die Antwort die vorige ganz oder als Anfang wiederholt. Gesprächsfluss-Vergleich wie bei den anderen Fluss-Skripten. |
+
+Grenzen: Das Abschneiden geschieht nach dem Schreiben; während des Schreibens sieht man den wiederholten Anfang kurz.
+Nach dem Abschneiden passt der gemerkte Verlauf der Laufzeit nicht mehr zum gespeicherten Text, der nächste Zug wird dann
+einmal neu eingelesen (wie nach jeder Neuerzeugung). Die Zeitmarke rechnet mit dem Sendezeitpunkt; nach einem
+App-Neustart kommt der Zeitstempel aus der Datenbank (wenige Millisekunden später), was nur genau an einer Tages- oder
+Stundengrenze einen Unterschied machen kann.
+
+Tests: `AnschlussfragenAuditTest` umgedreht (10 Tests, darunter Tests A–D, H als Erkennung), `TurnDiagnosticsTest`.
+Dazu Probe-Test `noEchoProbe` im Messlauf. Alle 741 JVM-Tests grün. ADR-055.
+
+Phase 3 (Gerät, Patrick): Messfall „Anschlussfragen“ mit 3 Startwerten und Texten an, dazu im echten Chat einmal
+„guten Morgen“ → „ja und du“. Unter der Antwort darf nach einer Pause beim ersten Zug weiter „neu eingelesen“ stehen,
+beim Zug danach sollte wieder „fortgesetzt“ stehen.

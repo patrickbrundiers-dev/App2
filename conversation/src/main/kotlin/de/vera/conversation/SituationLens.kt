@@ -102,13 +102,15 @@ object SituationLens {
             i.serious || EMOTION.containsMatchIn(t) -> Kind.EMOTIONAL_SUPPORT
             DETAIL.containsMatchIn(t) -> Kind.DETAIL_WANTED
             i.intent == DialogueStateTracker.Intent.FAREWELL -> Kind.FAREWELL
+            // Anschlussfragen R1: Rückfrage/Nachfrage („ja und du“) ist eine Frage, keine Bestätigung; die Zugzeile kommt vom Tracker.
+            i.intent == DialogueStateTracker.Intent.ASK_BACK || i.intent == DialogueStateTracker.Intent.CLARIFY -> Kind.DIRECT_QUESTION
             SECRET.containsMatchIn(t) -> Kind.SECRET
             REQUEST.containsMatchIn(t) && !USER_OFFER.containsMatchIn(t) -> Kind.REQUEST
             OFFER.containsMatchIn(t) || USER_OFFER.containsMatchIn(t) || (i.lastAnswer?.let(::figureAsked) == true &&
                 words <= 10 && Regex("""^\s*(?:ja|klar|na klar|sicher|gern|gerne|logo|türlich)\b""", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Kind.REQUEST_OR_OFFER
             CONFIRM.containsMatchIn(t) && words <= 6 -> Kind.STATUS_UPDATE
             STATUS.containsMatchIn(t) -> Kind.STATUS_UPDATE
-            t.endsWith("?") || i.intent == DialogueStateTracker.Intent.ASK -> Kind.DIRECT_QUESTION
+            t.endsWith("?") || i.intent in DialogueStateTracker.QUESTIONS -> Kind.DIRECT_QUESTION
             words <= 4 && i.intent != DialogueStateTracker.Intent.CONTINUE -> Kind.SHORT
             else -> Kind.CASUAL_CHAT
         }
