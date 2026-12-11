@@ -282,12 +282,9 @@ class LiteRtLmEngine(
                         ChatRole.VERA -> Message.model(it.text)
                     }
                 },
-                samplerConfig = SamplerConfig(
-                    topK = request.sampling.topK,
-                    topP = request.sampling.topP,
-                    temperature = request.sampling.temperature,
-                    seed = request.sampling.seed,
-                ),
+                samplerConfig = request.sampling.forModel(modelLabel).let { sp ->
+                    SamplerConfig(topK = sp.topK, topP = sp.topP, temperature = sp.temperature, seed = sp.seed)
+                },
             ),
         )
         conversationsOnEngine++

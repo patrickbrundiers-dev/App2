@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 2026-12-11 – Saubereres Deutsch mit Gemma
+- Gemma formuliert etwas vorsichtiger (weniger Zufall), damit weniger Grammatikfehler wie „’nen guten Nacht“ oder „er schlaft“ entstehen. Die Einstellung „ruhig“ oder „kreativ“ einer Figur wirkt weiter wie bisher.
+- Neue Grundregel: Auch locker geschrieben bleibt die Grammatik korrekt, ohne Kurzformen wie „’nen“.
+
 ### 2026-12-10 – Keine verbogenen Wörter mehr bei Gemma
 - Mit Gemma schreiben die Figuren schon benutzte Wörter wieder normal („Kuscheln“ statt „Kuschelnen“). Die Wiederholungsstrafen im Modell sind für Gemma aus; Schleifen fängt weiter die Schleifenerkennung ab, wortgleiche Antworten die Doppelt-Prüfung. Qwen bleibt wie bisher.
 

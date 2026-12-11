@@ -206,6 +206,8 @@ class PromptBuilder(
         // Befund Volllauf 2026-12-08: Nele stellte sich als „Gemma 4“ vor (Name des Sprachmodells).
         appendLine("Dein Name ist ${input.character.name}. Nenne dich nie anders und nenne nie den Namen eines Sprachmodells oder Herstellers.")
         appendLine("Antworte immer auf Deutsch, natürlich, mit korrekter Grammatik und Zeichensetzung.")
+        // Mara-Befund 2026-12-10 („’nen guten Nacht“, „er schlaft“): locker schreiben darf nie falsches Deutsch bedeuten.
+        appendLine("Auch locker bleibt die Grammatik korrekt, ohne Kurzformen wie „’nen“.")
         appendLine(style.length ?: "Passe die Länge an das Gespräch an: kurze Nachrichten bekommen kurze Antworten.")
         appendLine("Wiederhole nicht ständig dieselben Gesten oder Gefühlsbeschreibungen.")
         // Kontextlogik K4 (Kuchen-Fall): nachfragen ja, aber nie nach schon Gesagtem.
