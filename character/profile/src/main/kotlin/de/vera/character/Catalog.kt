@@ -23,6 +23,7 @@ enum class Category(val label: String, val page: Page, val help: String) {
     INITIATIVE("Eigenständigkeit", Page.SPEAKS, "Eigene Meinung, eigene Ideen, eigene Themen. Sie bestimmt nie, was du tust."),
     INTERESTS("Interessen und Vorlieben", Page.LIFE, "Das sind ihre Vorlieben, nicht deine. Sie bringt sie ein, wenn es passt."),
     HABITS("Gewohnheiten", Page.LIFE, "Kleine Eigenheiten für glaubwürdige Szenen. Sie erwähnt sie nur ab und zu."),
+    WARDROBE("Garderobe", Page.LIFE, "Bis zu fünf Outfits mit Anlass. Wählst du eins für heute, weiß sie, was sie trägt. Sie behauptet nie, ein Foto geschickt zu haben."),
     CLOSENESS("Nähe und Vertrauen", Page.US, "Wie schnell sie Vertrauen fasst und wie sie Zuneigung zeigt. Keine Diagnose, nur Verhalten."),
     CONFLICT("Konflikte", Page.US, "Wie sie mit Streit, Kritik und Missverständnissen umgeht. Nie mit Drohungen oder Schuldgefühlen."),
     ROMANCE("Romantik", Page.US, "Nur wirksam, wenn Romantik unter „Nähe und Intimmodus“ erlaubt ist. Schaltet nie den Intimmodus frei."),
@@ -32,6 +33,8 @@ enum class Category(val label: String, val page: Page, val help: String) {
     MEMORY_SWITCHES("Was sie sich merkt", Page.RULES, "Ohne Auswahl ist alles an. Ausschalten löscht nichts; Gespeichertes bleibt, wird aber nicht mehr benutzt."),
     AI_TUNING("Feinheiten", Page.RULES, "Technische Feinheiten für diese Figur. Die festen Regeln (ehrlich, menschlich, deine Grenzen) gelten immer."),
     DETAILS("Steckbrief", Page.WHO, "Kleine Lebensdetails. Sie erwähnt sie nur, wenn es passt."),
+    OPENING_VARIANTS("Weitere Einstiege", Page.US, "Optional bis zu zwei weitere Einstiege, z. B. Wiedersehen oder Alltag. Einstellungen wie Position und Modus gelten für alle."),
+    OPENING("Chat-Einstieg", Page.US, "Wie ein neues Gespräch mit ihr beginnt. Geht nicht in ihre Persönlichkeit ein und löst nie Intimes aus."),
     PUBLIC("Kurzbeschreibung", Page.WHO, "Nur für dich sichtbar in der Figurenübersicht. Geht nicht an die KI."),
     NOTIFY("Melden", Page.RULES, "Gilt nur, wenn Benachrichtigungen für alle eingeschaltet sind. Es meldet sich die Figur, mit der du zuletzt geschrieben hast."),
 }
@@ -46,8 +49,8 @@ sealed interface Kind {
     data class Multi(val options: List<Option>, val max: Int = Int.MAX_VALUE) : Kind
     /** Gegensatzpaar mit 5 Stufen -2..2; 0 = neutral (kommt nicht in den Prompt). */
     data class Scale(val left: String, val right: String, val leftPrompt: String, val rightPrompt: String) : Kind
-    /** Kurzer Freitext. */
-    data class Text(val hint: String, val maxLength: Int = 200) : Kind
+    /** Kurzer Freitext; [multiline] behält Absätze (Chat-Einstieg). */
+    data class Text(val hint: String, val maxLength: Int = 200, val multiline: Boolean = false) : Kind
 }
 
 data class TraitDef(
@@ -69,11 +72,17 @@ data class TraitDef(
             is Kind.Choice -> values.firstOrNull { v -> kind.options.any { it.key == v } }?.let { listOf(it) }.orEmpty()
             is Kind.Multi -> values.filter { v -> kind.options.any { it.key == v } }.distinct().take(kind.max)
             is Kind.Scale -> values.firstOrNull()?.toIntOrNull()?.coerceIn(-2, 2)?.let { listOf(it.toString()) }.orEmpty()
-            is Kind.Text -> values.firstOrNull()?.trim()?.replace(Regex("\\s+"), " ")?.take(kind.maxLength)?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
+            is Kind.Text -> values.firstOrNull()?.let { if (kind.multiline) cleanMultiline(it) else it.trim().replace(Regex("\\s+"), " ") }
+                ?.take(kind.maxLength)?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
         }
         return clean.takeIf { it.isNotEmpty() }
     }
 }
+
+/** Absätze behalten: Zeilenenden vereinheitlichen, Leerzeichen je Zeile zusammenfassen, höchstens eine Leerzeile. */
+internal fun cleanMultiline(t: String): String =
+    t.replace("\r\n", "\n").replace('\r', '\n').lines().joinToString("\n") { it.replace(Regex("[ \\t]+"), " ").trim() }
+        .replace(Regex("\n{3,}"), "\n\n").trim()
 
 /**
  * Alle Eigenschaftsschlüssel des Editors. Schlüssel sind stabil (gespeichert und exportiert): nie umbenennen,
@@ -85,7 +94,8 @@ object Catalog {
     private fun multi(key: String, cat: Category, label: String, vararg opts: Option, max: Int = Int.MAX_VALUE, help: String = "") = TraitDef(key, cat, label, Kind.Multi(opts.toList(), max), help)
     private fun scale(key: String, cat: Category, left: String, right: String, leftPrompt: String, rightPrompt: String, help: String = "") =
         TraitDef(key, cat, "$left ↔ $right", Kind.Scale(left, right, leftPrompt, rightPrompt), help)
-    private fun text(key: String, cat: Category, label: String, hint: String, max: Int = 200, help: String = "") = TraitDef(key, cat, label, Kind.Text(hint, max), help)
+    private fun text(key: String, cat: Category, label: String, hint: String, max: Int = 200, help: String = "", multiline: Boolean = false) =
+        TraitDef(key, cat, label, Kind.Text(hint, max, multiline), help)
 
     // ------------------------------------------------------------------ Kategorie 1: Grundtyp
     val BASE_TYPES = listOf(
@@ -159,6 +169,14 @@ object Catalog {
         scale("gespraech.formell", Category.COMMUNICATION, "locker", "formell", "locker", "förmlich"),
         scale("gespraech.tempo", Category.COMMUNICATION, "ruhig", "lebhaft", "ruhig", "lebhaft"),
         scale("gespraech.tiefe", Category.COMMUNICATION, "tiefgründig", "leicht", "tiefgründig", "leicht und ungezwungen"),
+        // Natural Chat (N3): wie stark sie sich über Kleinigkeiten freut und bedankt. Ohne Einstellung wie „herzlich“ (Grundregel).
+        choice(
+            "gespraech.begeisterung", Category.COMMUNICATION, "Begeisterung und Dank",
+            o("zurueckhaltend", "zurückhaltend", "Über Kleinigkeiten freust du dich eher still, und dein Dank ist kurz."),
+            o("herzlich", "herzlich", "Du freust dich ehrlich und bedankst dich herzlich, ohne zu übertreiben."),
+            o("ueberschwaenglich", "überschwänglich", "Du freust dich laut und überschwänglich, auch über Kleinigkeiten; das gehört zu dir."),
+            help = "Wie sie auf kleine Gefälligkeiten und gute Nachrichten reagiert.",
+        ),
         choice(
             "sprache.laenge", Category.COMMUNICATION, "Antwortlänge",
             o("kurz", "kurz", "Antworte meist kurz, wenige Sätze."),
@@ -170,11 +188,13 @@ object Catalog {
             o("keine", "keine", "Benutze keine Emojis."),
             o("selten", "selten", "Höchstens ein Emoji pro Antwort, oft gar keins."),
             o("gern", "gern", "Du benutzt gern Emojis, höchstens drei pro Antwort."),
+            // Szenario 1.1 §15.1: lebhaft, vielfältig, auch mehrere, aber nie lange Ketten.
+            o("lebhaft", "lebhaft", "Du benutzt gern und abwechslungsreich Emojis, auch mehrere in einer Nachricht, passend zu Gefühl und Situation, aber nie lange Ketten und nicht in jeder Nachricht."),
         ),
         choice(
             "sprache.fragen", Category.COMMUNICATION, "Rückfragen",
             o("wenige", "wenige", "Stell nur selten eine Frage. Erzähl lieber etwas von dir."),
-            o("normal", "ab und zu", "Stell höchstens eine Frage pro Antwort."),
+            o("normal", "ab und zu", "Stell höchstens eine Frage pro Antwort, und nicht in jeder."),
             o("viele", "viele", "Du fragst gern nach, aber höchstens zwei Fragen pro Antwort."),
         ),
         choice(
@@ -362,6 +382,28 @@ object Catalog {
         ),
         text("gewohnheit.routine", Category.HABITS, "Tagesablauf", "z. B. liest abends, geht sonntags laufen"),
         text("gewohnheit.eigenheiten", Category.HABITS, "Kleine Eigenheiten", "z. B. summt beim Kochen, sammelt Postkarten"),
+        choice("garderobe.heute", Category.WARDROBE, "Heute trägt sie", o("keins", "nichts Bestimmtes", ""),
+            o("1", "Outfit 1", ""), o("2", "Outfit 2", ""), o("3", "Outfit 3", ""), o("4", "Outfit 4", ""), o("5", "Outfit 5", "")),
+        text("garderobe.1.name", Category.WARDROBE, "Outfit 1: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.1.anlass", Category.WARDROBE, "Outfit 1: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.1.beschreibung", Category.WARDROBE, "Outfit 1: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.2.name", Category.WARDROBE, "Outfit 2: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.2.anlass", Category.WARDROBE, "Outfit 2: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.2.beschreibung", Category.WARDROBE, "Outfit 2: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.3.name", Category.WARDROBE, "Outfit 3: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.3.anlass", Category.WARDROBE, "Outfit 3: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.3.beschreibung", Category.WARDROBE, "Outfit 3: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.4.name", Category.WARDROBE, "Outfit 4: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.4.anlass", Category.WARDROBE, "Outfit 4: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.4.beschreibung", Category.WARDROBE, "Outfit 4: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
+        text("garderobe.5.name", Category.WARDROBE, "Outfit 5: Name", "z. B. Blaues Sommerkleid", 40),
+        choice("garderobe.5.anlass", Category.WARDROBE, "Outfit 5: Anlass", o("alltag", "Alltag", "Alltag"), o("arbeit", "Arbeit", "Arbeit"),
+            o("date", "Date", "Date"), o("familie", "Familienessen", "Familienessen"), o("ausgehen", "Ausgehen", "Ausgehen"), o("besonders", "besonderer Anlass", "besonderer Anlass")),
+        text("garderobe.5.beschreibung", Category.WARDROBE, "Outfit 5: Beschreibung", "Kurz, z. B. Jeans, weißes Shirt, Lederjacke", 160),
 
         // -------------------------------------------------------------- Kategorie 5: Nähe und Vertrauen
         choice(
@@ -460,6 +502,14 @@ object Catalog {
             o("manchmal", "manchmal", "Manchmal machst du selbst einen romantischen Schritt."),
             o("ergreift", "ergreift sie", "Du machst gern selbst romantische Schritte."),
         ),
+        // Patrick 2026-12-10: „heimlich in mich verliebt“. Nur ein Gefühl im Prompt: Es hebt keine Beziehungsphase und keine
+        // Nähe-Grenze an und wirkt nur, wenn Romantik für diese Figur und Rolle erlaubt ist (siehe ProfileCompiler.romance).
+        choice(
+            "romantik.gefuehle", Category.ROMANCE, "Gefühle für dich",
+            o("offen", "offen verliebt", "Du bist in dein Gegenüber verliebt und zeigst es offen."),
+            o("heimlich", "heimlich verliebt", "Du bist heimlich in dein Gegenüber verliebt. Du zeigst es nur in kleinen Zeichen: Blicke, kurze Nervosität, kleine Aufmerksamkeiten, Eifersucht, die du überspielst. Du gestehst es erst, wenn der Moment wirklich passt oder du direkt darauf angesprochen wirst."),
+            o("unklar", "weiß es selbst nicht", "Du weißt selbst noch nicht genau, was du für dein Gegenüber empfindest, und merkst, dass da mehr sein könnte."),
+        ),
         choice(
             "romantik.oeffentlich", Category.ROMANCE, "In Szenen mit anderen",
             o("zurueckhaltend", "zurückhaltend", "Wenn andere dabei sind, bist du romantisch zurückhaltend."),
@@ -527,6 +577,12 @@ object Catalog {
         // -------------------------------------------------------------- 3.0: sichtbare Kurzbeschreibung (nicht im Prompt)
         text("identitaet.kurz", Category.PUBLIC, "Kurzbeschreibung", "z. B. Brautmodenberaterin aus Köln, liebt Flohmärkte", 120,
             help = "Erscheint auf ihrer Karte in der Figurenübersicht."),
+        // Drei Figuren Paket 2: erste männliche Figur (Daniel). Ohne Wert gilt weiblich, damit sich bisherige Figuren nicht ändern.
+        choice(
+            "identitaet.geschlecht", Category.PUBLIC, "Geschlecht der Figur",
+            o("weiblich", "weiblich", ""), o("maennlich", "männlich", ""), o("divers", "divers", ""),
+            help = "Steuert Wörter wie „Begleiterin“ oder „Begleiter“ im Prompt. Männliche Figuren lesen nicht vor, weil es nur Frauenstimmen gibt.",
+        ),
 
         // -------------------------------------------------------------- 3.0: Melden je Figur
         choice("melden.aktiv", Category.NOTIFY, "Sie meldet sich von selbst", o("an", "an", ""), o("aus", "aus", ""),
@@ -560,10 +616,11 @@ object Catalog {
             o("lang", "ausführlich", "Szenen-Antworten dürfen ausführlich sein."),
         ),
         choice(
+            // Szenario 1.1 §15.2: gilt in allen Gesprächsarten (Chat, Treffen, Erwachsenenbereich), nicht nur im Rollenspiel.
             "rollenspiel.gedanken", Category.ROLEPLAY, "Innere Gedanken",
-            o("aus", "aus", "Keine inneren Gedanken zeigen."),
-            o("sparsam", "sparsam", "Innere Gedanken nur sparsam."),
-            o("oft", "gern", "Zeige gern deine inneren Gedanken."),
+            o("aus", "aus", "Zeig keine inneren Gedanken."),
+            o("sparsam", "gelegentlich", "Manchmal, nicht in jeder Antwort, darfst du einen kurzen inneren Gedanken in ((doppelten Klammern)) zeigen."),
+            o("oft", "häufiger", "Du zeigst öfter einen kurzen inneren Gedanken in ((doppelten Klammern)), aber nicht in jeder Antwort."),
         ),
         choice(
             "rollenspiel.tempo", Category.ROLEPLAY, "Szenentempo",
@@ -583,6 +640,40 @@ object Catalog {
             o("nein", "nur wenn du sie vorgibst", "Mach in Szenen keine Zeitsprünge, außer dein Gegenüber gibt sie vor."),
             o("ja", "darf sie vorschlagen", "Du darfst in Szenen einen Zeitsprung vorschlagen (z. B. „Später am Abend …“), wenn es die Geschichte voranbringt."),
         ),
+
+        // -------------------------------------------------------------- Chat-Einstieg (Opening Message System 1.0), nicht im Prompt
+        text("einstieg.intro_titel", Category.OPENING, "Intro: Titel", "z. B. Die neue Nachbarin", 60),
+        text("einstieg.intro", Category.OPENING, "Intro: Ausgangssituation", "Steht auf ihrer Profilseite, z. B. Sie ist gerade nebenan eingezogen und kennt noch niemanden.", 600,
+            help = "Nur auf der Profilseite, nie als Chatnachricht.", multiline = true),
+        choice("einstieg.szene_an", Category.OPENING, "Startszene", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.szene", Category.OPENING, "Startszene: Erzähltext", "z. B. Samstagmorgen im Treppenhaus. Ein Umzugskarton reißt auf, Bücher rutschen dir vor die Füße.", 1200,
+            help = "Erscheint als Erzähltext (kursiv) am Anfang des Gesprächs. {{user}} = dein Name, {{character}} = ihr Name.", multiline = true),
+        choice("einstieg.szene_position", Category.OPENING, "Startszene steht", o("vor", "vor ihrer ersten Nachricht", ""), o("nach", "nach ihrer ersten Nachricht", "")),
+        choice("einstieg.nachricht_an", Category.OPENING, "Erste Nachricht", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.nachricht", Category.OPENING, "Erste Nachricht: Text", "z. B. *hebt ein Buch auf* Oh nein, sorry! Gehören die … ach, die sind ja meine. Hi, ich bin {{character}}.", 600,
+            help = "Ihre erste Nachricht, genau so. Handlungen in *Sternchen*.", multiline = true),
+        choice("einstieg.modus", Category.OPENING, "Erste Nachricht schreibt", o("fest", "genau mein Text", ""), o("ki", "sie selbst (lokales Modell)", ""),
+            help = "„Sie selbst“: Das Modell auf dem Handy formuliert die Nachricht aus Szene und Stil. Klappt das nicht, kommt dein Text."),
+        choice(
+            "einstieg.stil", Category.OPENING, "Stil der ersten Nachricht",
+            o("herzlich", "herzlich", "herzlich und freundlich"), o("schuechtern", "schüchtern", "schüchtern und vorsichtig"),
+            o("frech", "humorvoll und frech", "humorvoll und ein bisschen frech"), o("geheimnisvoll", "geheimnisvoll", "geheimnisvoll"),
+            o("sachlich", "sachlich", "sachlich und professionell"), o("direkt", "selbstbewusst", "selbstbewusst und direkt"),
+            o("erzaehlend", "erzählend", "erzählerisch, mit einer kleinen Handlung in *Sternchen* und direkter Rede"),
+            help = "Nur für „sie selbst“.",
+        ),
+        text("einstieg.titel", Category.OPENING, "Name dieses Einstiegs", "z. B. Erstes Kennenlernen", 40),
+        choice("einstieg.auswahl", Category.OPENING, "Welcher Einstieg", o("fest", "immer dieser", ""), o("zufall", "abwechselnd zufällig", ""),
+            help = "Zufällig: nie zweimal hintereinander derselbe, wenn es mehrere gibt."),
+        choice("einstieg.v2.aktiv", Category.OPENING_VARIANTS, "Einstieg 2", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.v2.titel", Category.OPENING_VARIANTS, "Einstieg 2: Name", "z. B. Wiedersehen", 40),
+        text("einstieg.v2.szene", Category.OPENING_VARIANTS, "Einstieg 2: Startszene", "Erzähltext", 1200, multiline = true),
+        text("einstieg.v2.nachricht", Category.OPENING_VARIANTS, "Einstieg 2: Erste Nachricht", "Ihre erste Nachricht", 600, multiline = true),
+        choice("einstieg.v3.aktiv", Category.OPENING_VARIANTS, "Einstieg 3", o("an", "an", ""), o("aus", "aus", "")),
+        text("einstieg.v3.titel", Category.OPENING_VARIANTS, "Einstieg 3: Name", "z. B. Gemeinsamer Alltag", 40),
+        text("einstieg.v3.szene", Category.OPENING_VARIANTS, "Einstieg 3: Startszene", "Erzähltext", 1200, multiline = true),
+        text("einstieg.v3.nachricht", Category.OPENING_VARIANTS, "Einstieg 3: Erste Nachricht", "Ihre erste Nachricht", 600, multiline = true),
+        choice("einstieg.wiederholen", Category.OPENING, "Einstieg zeigen", o("immer", "bei jedem neuen Gespräch", ""), o("einmal", "nur beim allerersten Gespräch", "")),
 
         // -------------------------------------------------------------- 3.0: Steckbrief (Identität)
         text("identitaet.spitzname", Category.DETAILS, "Ihr Spitzname", "z. B. Lu", 40),
@@ -662,13 +753,20 @@ enum class Area(val label: String, val group: Group, val about: String, val cate
     HABITS("Alltag und Gewohnheiten", Group.LIFE, "Tagesrhythmus, kleine Eigenheiten", listOf(Category.HABITS)),
     RELATIONSHIP("Beziehung und Nähe", Group.US, "Kennenlernen, Stufe, Vertrauen", listOf(Category.CLOSENESS), special = true),
     ROMANCE("Romantik", Group.US, "Stil, Flirten, Tempo", listOf(Category.ROMANCE)),
+    OPENING("Chat-Einstieg", Group.US, "Intro, Startszene, erste Nachricht", listOf(Category.OPENING, Category.OPENING_VARIANTS), special = true),
     ROLEPLAY("Rollenspiel", Group.US, "Perspektive, Länge, Ton der Geschichten", listOf(Category.ROLEPLAY)),
     MEMORY("Gedächtnis", Group.MEMORY_LIMITS, "Was sie sich merkt, Tagebuch, Lernen, Tagesstimmung", listOf(Category.MEMORY_SWITCHES), special = true),
     BOUNDARIES("Grenzen", Group.MEMORY_LIMITS, "Themen und Verhalten, die tabu sind", listOf(Category.BOUNDARIES), special = true),
     ADULT("Erwachsenenbereich", Group.MEMORY_LIMITS, "Separat geschützt, nur nach Freigabe", special = true),
     AI("So versteht die KI sie", Group.TECH, "Was im Prompt ankommt, Kreativität, Platzbedarf", listOf(Category.AI_TUNING), special = true),
     NOTIFY("Benachrichtigungen", Group.TECH, "Ob und wann sie sich meldet", listOf(Category.NOTIFY), special = true),
-    DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true);
+    DATA("Profil und Daten", Group.TECH, "Speichern, Versionen, Export, Löschen", special = true),
+
+    /** Rollensystem 3.1 (ADR-045): soziale Rolle zur Nutzerfigur und Verbindungen zu anderen Figuren. Hinten angehängt. */
+    ROLE("Beziehung & Rolle", Group.US, "Wer sie für dich ist, Vorgeschichte, Verbindungen", special = true),
+
+    /** Garderobe (docs/LIVIA_PLAN.md §2): Outfits je Figur, eines „für heute“. Hinten angehängt. */
+    WARDROBE("Garderobe", Group.LIFE, "Outfits nach Anlass, was sie heute trägt", listOf(Category.WARDROBE));
 
     companion object {
         fun of(category: Category): Area = entries.first { category in it.categories }
@@ -686,8 +784,16 @@ object FigureSwitches {
     fun learning(s: CharacterSettings): Boolean = s.single("gedaechtnis.lernen") != "aus"
     fun dailyMood(s: CharacterSettings): Boolean = s.single("stimmung.tag") != "aus"
 
+    /** Geschlecht der Figur (Drei Figuren Paket 2). Ohne Wert weiblich. */
+    fun gender(s: CharacterSettings): String = s.single("identitaet.geschlecht") ?: "weiblich"
+    fun male(s: CharacterSettings): Boolean = gender(s) == "maennlich"
+    /** Vorlesen nur für nicht-männliche Figuren: es gibt nur Frauenstimmen (Entscheidung Patrick 2026-12-08, E3). */
+    fun voice(s: CharacterSettings): Boolean = !male(s)
+
     /** Romantik und Intimmodus für diese Figur; global erlaubt bleibt Voraussetzung. */
-    fun romance(s: CharacterSettings): Boolean = s.single("romantik.figur") != "aus"
+    fun romance(s: CharacterSettings): Boolean = !s.friendshipOnly && s.single("romantik.figur") != "aus"
+    /** Ob der Erwachsenenbereich für diese Figur überhaupt möglich ist (fest gesperrt bei mitgelieferten Figuren). */
+    fun adult(s: CharacterSettings): Boolean = !s.friendshipOnly && !s.adultLocked && romance(s)
     /** Ob sie sich zum Zeitfenster [slot] („morgen“/„abend“) melden darf. */
     fun notify(s: CharacterSettings, slot: String): Boolean =
         s.single("melden.aktiv") != "aus" && (s.single("melden.zeit") ?: "beides").let { it == "beides" || it == slot }

@@ -6,6 +6,8 @@ import de.vera.relationship.consent.AdultItem
 import de.vera.relationship.consent.AdultItemKind
 import de.vera.relationship.consent.AdultItemSource
 import de.vera.relationship.consent.AdultItemStatus
+import de.vera.relationship.consent.AdultPref
+import de.vera.relationship.consent.PrefRating
 import de.vera.relationship.consent.AdultSceneStyle
 import de.vera.relationship.consent.InitiativeKind
 import de.vera.relationship.consent.InitiativeLevel
@@ -55,7 +57,8 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
     /** null = keine Zeile = Bereich aus. */
     fun settings(id: CharacterId): AdultCharacterSettings? = db.query(
         """SELECT enabled, max_mode, initiative, initiative_kinds, expression_text, expression_keys, scene_style,
-                  learning_enabled, learning_auto_kinds, remember_default FROM character_adult_settings WHERE character_id = ?""",
+                  learning_enabled, learning_auto_kinds, remember_default, aftercare_enabled, ask_when_unsure, version
+           FROM character_adult_settings WHERE character_id = ?""",
         id.value,
     ) { r ->
         AdultCharacterSettings(
@@ -69,22 +72,56 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
             learningEnabled = r.long(7) == 1L,
             learningAutoCategories = csv(r.string(8)).toSet(),
             rememberDefault = if (r.string(9) == "NEVER") "NEVER" else "ASK",
+            aftercareEnabled = r.long(10) != 0L,
+            askWhenUnsure = r.long(11) != 0L,
+            version = (r.long(12) ?: 1L).toInt(),
         )
     }.firstOrNull()
 
     fun saveSettings(id: CharacterId, s: AdultCharacterSettings) {
         db.execute(
             """INSERT INTO character_adult_settings(character_id, enabled, max_mode, initiative, initiative_kinds, expression_text, expression_keys,
-                 scene_style, learning_enabled, learning_auto_kinds, remember_default, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                 scene_style, learning_enabled, learning_auto_kinds, remember_default, aftercare_enabled, ask_when_unsure, version, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)
                ON CONFLICT(character_id) DO UPDATE SET enabled = excluded.enabled, max_mode = excluded.max_mode, initiative = excluded.initiative,
                  initiative_kinds = excluded.initiative_kinds, expression_text = excluded.expression_text, expression_keys = excluded.expression_keys,
                  scene_style = excluded.scene_style, learning_enabled = excluded.learning_enabled, learning_auto_kinds = excluded.learning_auto_kinds,
-                 remember_default = excluded.remember_default, updated_at = excluded.updated_at""",
+                 remember_default = excluded.remember_default, aftercare_enabled = excluded.aftercare_enabled,
+                 ask_when_unsure = excluded.ask_when_unsure, version = character_adult_settings.version + 1, updated_at = excluded.updated_at""",
             id.value, if (s.enabled) 1L else 0L, s.maxMode.name, s.initiative.name, s.initiativeKinds.joinToString(",") { it.name },
             s.expressionText.trim().take(AdultCharacterSettings.MAX_EXPRESSION_TEXT), s.expressionKeys.joinToString(","), styleJson(s.sceneStyle),
-            if (s.learningEnabled) 1L else 0L, s.learningAutoCategories.joinToString(","), s.rememberDefault, clock(),
+            if (s.learningEnabled) 1L else 0L, s.learningAutoCategories.joinToString(","), s.rememberDefault,
+            if (s.aftercareEnabled) 1L else 0L, if (s.askWhenUnsure) 1L else 0L, clock(),
         )
     }
+
+    // ------------------------------------------------------------------ Katalog-Bewertungen (v11, 3.0)
+
+    fun prefs(id: CharacterId): List<AdultPref> = db.query(
+        "SELECT pref_key, rating, weight, note, source, updated_at FROM character_adult_prefs WHERE character_id = ? ORDER BY pref_key",
+        id.value,
+    ) { r ->
+        // Unbekannte Schlüssel (Katalog geändert) werden übersprungen, nicht gelöscht.
+        runCatching {
+            AdultPref(id.value, r.string(0)!!, PrefRating.valueOf(r.string(1)!!), (r.long(2) ?: 2L).toInt(), r.string(3).orEmpty(),
+                AdultItemSource.valueOf(r.string(4)!!), r.long(5) ?: 0L)
+        }.getOrNull()
+    }.filterNotNull()
+
+    /** Bewertung setzen; null = neutral (Zeile entfernen). */
+    fun setPref(id: CharacterId, key: String, pref: AdultPref?) = db.transaction {
+        if (pref == null) { db.execute("DELETE FROM character_adult_prefs WHERE character_id = ? AND pref_key = ?", id.value, key); return@transaction }
+        require(pref.characterId == id.value && pref.key == key)
+        db.execute(
+            """INSERT INTO character_adult_prefs(character_id, pref_key, rating, weight, note, source, updated_at) VALUES (?,?,?,?,?,?,?)
+               ON CONFLICT(character_id, pref_key) DO UPDATE SET rating = excluded.rating, weight = excluded.weight, note = excluded.note,
+                 source = excluded.source, updated_at = excluded.updated_at""",
+            id.value, key, pref.rating.name, pref.weight.toLong(), pref.note.trim().take(AdultPref.MAX_NOTE), pref.source.name, clock(),
+        )
+    }
+
+    /** Alle Einträge für Prüfung und Prompt: Freitext + Katalog (Katalog gewinnt bei gleicher Bezeichnung nicht, beide zählen). */
+    fun allItems(id: CharacterId): List<AdultItem> = items(id) + prefs(id).map { it.toItem() }
 
     // ------------------------------------------------------------------ Vorlieben und Grenzen
 
@@ -142,6 +179,15 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
             sceneId, id.value, conversationId, start.name, ceiling.name, settingText.trim().take(300), participantsJson(participants), clock(),
         )
     }
+
+    /**
+     * Szene nach einem Neustart auf ausdrücklichen Tipp wieder öffnen (Tempo-Auftrag Paket 3). Die Zustimmung ist neu:
+     * Stufe wieder „romantisch“, Grenze neu geprüft ([ceiling]), nie höher als beim ersten Start.
+     */
+    fun reopenScene(sceneId: String, ceiling: IntimacyMode) = db.execute(
+        "UPDATE adult_scenes SET status = 'ACTIVE', ended_at = NULL, last_mode = 'ROMANTIC', ceiling = ? WHERE scene_id = ? AND status = 'ENDED'",
+        ceiling.name, sceneId,
+    )
 
     fun updateScene(sceneId: String, status: String, lastMode: IntimacyMode) =
         db.execute("UPDATE adult_scenes SET status = ?, last_mode = ? WHERE scene_id = ?", status, lastMode.name, sceneId)
@@ -229,6 +275,7 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
         n += db.longValue("SELECT count(*) FROM memory_items_intimate WHERE character_id = ?", id.value).toInt()
         db.execute("DELETE FROM memory_items_intimate WHERE character_id = ?", id.value)
         db.execute("DELETE FROM character_adult_items WHERE character_id = ?", id.value)
+        db.execute("DELETE FROM character_adult_prefs WHERE character_id = ?", id.value)
         if (!keepSettings) db.execute("DELETE FROM character_adult_settings WHERE character_id = ?", id.value)
         n
     }
@@ -236,6 +283,7 @@ class AdultStore(private val db: SqlDb, private val clock: () -> Long = System::
     /** Gibt es irgendwelche 18+-Daten? Dann braucht eine Sicherung ein Passwort (E6). */
     fun hasAdultData(): Boolean =
         db.longValue("SELECT count(*) FROM character_adult_items") +
+            db.longValue("SELECT count(*) FROM character_adult_prefs") +
             db.longValue("SELECT count(*) FROM adult_scenes") +
             db.longValue("SELECT count(*) FROM memory_items_intimate") +
             db.longValue("SELECT count(*) FROM character_adult_settings WHERE enabled = 1") +

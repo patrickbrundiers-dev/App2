@@ -28,7 +28,14 @@ class AppContainer(context: Context) {
     val modelRegistry = ModelRegistry(appContext)
     /** Verschlüsselte Datenbank (Charaktere, Verläufe, Gedächtnis), wird beim ersten Zugriff geöffnet. */
     val database = VeraDatabase(appContext)
-    val characters = Characters(appContext, database)
+    /** Bildimport 2.0: ein gemeinsamer Lese- und Prüfweg für alle Charakterbilder. */
+    val imageImporter = de.vera.app.data.ImageImporter(appContext)
+    val characters = Characters(appContext, database, imageImporter)
+    /** Navigation 2.0: Favoriten, Anheften, Archiv, gesehen (docs/NAVIGATION_2_PHASE_A_B.md). */
+    val navPrefs = de.vera.app.data.NavPrefs(appContext)
+    val userSelf = de.vera.app.data.UserSelf(appContext)
+    val gallery = de.vera.app.data.Gallery(appContext, imageImporter)
+    val directory by lazy { de.vera.app.data.Directory(characters, database, navPrefs, appScope) }
     val intimacy = de.vera.app.data.IntimacyPrefs(appContext)
     val adultLock = de.vera.app.data.AdultLock(appContext)
     /** Zählt hoch, wenn 18+-Einstellungen einer Figur gespeichert werden; der Chat lädt sie dann neu (ADR-040). */
@@ -36,6 +43,12 @@ class AppContainer(context: Context) {
     val privacyGuard = de.vera.app.data.PrivacyGuard(appContext)
     val proactive = de.vera.app.notify.Proactive(appContext)
     val resourceMonitor = ResourceMonitor(appContext)
+    /**
+     * Zustand und Job der Messläufe leben im Prozess, nicht im ViewModel: So läuft ein Messlauf weiter, auch wenn
+     * Android die Activity beim Minimieren schließt (MeasureService hält den Prozess wach).
+     */
+    val measureUi = MutableStateFlow(de.vera.app.resources.ResourcesUiState())
+    @Volatile var measureJob: kotlinx.coroutines.Job? = null
     /** Sprachausgabe (Piper über sherpa-onnx) und Spracheingabe (Whisper), beide offline (ADR-032). */
     val voice by lazy { de.vera.app.voice.VoiceManager(appContext) }
     val speechInput by lazy { de.vera.app.voice.SpeechInput(appContext) }
@@ -79,6 +92,14 @@ class AppContainer(context: Context) {
 
     /** Zuletzt erfolgreich verwendete Ladekonfiguration (für Neuladen mit anderer Kontextgröße, Test G). */
     @Volatile var lastLoadConfig: de.vera.ai.engine.EngineConfig? = null
+
+    /** Kürzungsdiagnose (Szenario 1.0 Paket 6): Teile des letzten Chat-Prompts, Anzeige im Messen-Tab. Nur Zahlen. */
+    data class PromptParts(val parts: Map<String, Int>, val dropped: Int, val window: Int)
+    val lastPromptParts = kotlinx.coroutines.flow.MutableStateFlow<PromptParts?>(null)
+    /** Chatverlauf 2.0 (ADR-048, A1): (fortgesetzt, alle) Antworten seit App-Start. Fortgesetzt = Verlauf nicht neu eingelesen. */
+    val engineReuse = kotlinx.coroutines.flow.MutableStateFlow(0 to 0)
+    /** Conversation Integrity P6: letzte 50 Chat-Züge ohne Texte (nur IDs, Zahlen, Prüfsummen), Export im Messen-Tab. */
+    val turnDiagnostics = de.vera.conversation.TurnDiagnostics()
 
     /** Messwerte des letzten Ladevorgangs (Kaltstart, RAM vor/nach), gehen in jeden Bericht. */
     @Volatile var lastLoadInfo: Map<String, String> = emptyMap()

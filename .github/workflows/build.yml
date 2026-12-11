@@ -22,9 +22,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -85,8 +85,15 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "APK: $APK ($(du -h "$APK" | cut -f1))"
           unzip -l "$APK" | grep -E "\.so$" || true
-          # Hinweis-Scan (kein harter Fehler): bekannte HTTP-Bibliotheken im DEX.
-          unzip -p "$APK" 'classes*.dex' | strings | grep -E -m 20 "okhttp3|retrofit2|com/google/firebase" && echo "::warning::Netzwerk-Bibliothek im DEX gefunden" || echo "Keine bekannten HTTP-Bibliotheken im DEX."
+          # Audit A01 (2026-12-10): harter Fehler nur bei echten HTTP-Clients. Die frühere Warnung kam von
+          # Firebase-Ausnahmeklassen aus play-services-basement (über LiteRT-LM), das ist kein Netzwerk-Client.
+          DEX=$(mktemp); unzip -p "$APK" 'classes*.dex' | strings > "$DEX"
+          if grep -E -m 20 "Lokhttp3/|Lretrofit2/|Lio/ktor/client/|Lcom/android/volley/|Lorg/chromium/net/" "$DEX"; then
+            echo "::error::HTTP-Client-Bibliothek im DEX gefunden"; exit 1
+          fi
+          echo "Keine HTTP-Client-Bibliothek im DEX."
+          # Nur zur Information: Play-Komponenten, die LiteRT-LM mitbringt (Kontakt nur per IPC zum Play Store, nie direkt ins Netz).
+          grep -oE "Lcom/google/android/play/core/[a-z]+/|Lcom/google/firebase/[A-Za-z]+" "$DEX" | sort | uniq -c || true
 
       - name: Berichte hochladen
         if: always()

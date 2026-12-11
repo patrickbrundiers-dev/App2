@@ -30,8 +30,37 @@ class StyleTest {
     fun likedAnswerBecomesToneExampleOnlyForThatCharacter() {
         val s = setup()
         s.rate(vera, "m1", StyleRepository.Reason.GOOD, "Oh nein, komm her. Erzähl mal, was los war.")
-        assertTrue(s.hints(vera).single().contains("Erzähl mal"))
+        val hint = s.hints(vera).single()
+        // Conversation Integrity P1: nur Merkmale, nie der Wortlaut (Lena-Fall: das Modell schrieb das Beispiel ab).
+        assertTrue(hint.contains("eher kurz") && hint.contains("ohne Emoji") && hint.contains("ohne Frage am Ende"), hint)
+        assertTrue(!hint.contains("Erzähl mal") && !hint.contains("komm her"), hint)
         assertTrue(s.hints(CharacterId("nele")).isEmpty())
+        assertEquals(listOf("Oh nein, komm her. Erzähl mal, was los war."), s.likedExcerpts(vera))
+    }
+
+    @Test
+    fun traitsDescribeLengthEmojisAndQuestion() {
+        assertEquals("mittellang, mit einem Emoji, endet mit einer Frage",
+            StyleRepository.traits("Oh, wie lieb von dir! 🥰 Ich stehe gerade mit einem vollen Einkaufswagen im Laden und suche Zutaten. Wie läuft dein Tag so?"))
+        assertEquals("eher kurz, mit ein paar Emojis, endet mit einer Frage", StyleRepository.traits("Echt? 😄 Wie war es? ✨"))
+    }
+
+    @Test
+    fun excerptExpiresWithItsAnswer() {
+        val db = JdbcDb(); Schema.migrate(db)
+        val chat = ChatRepository(db)
+        chat.upsertCharacter(CharacterRecord(vera, "VERA", "", null, null, 27, 0))
+        val s = StyleRepository(db) { now++ }
+        val c = chat.currentConversation(vera).conversationId
+        chat.appendMessage(c, "ASSISTANT", "Antwort eins mit Text", "a1")
+        chat.appendMessage(c, "ASSISTANT", "Antwort zwei mit Text", "a2")
+        s.rate(vera, "a1", StyleRepository.Reason.GOOD, "Antwort eins mit Text")
+        s.rate(vera, "a2", StyleRepository.Reason.GOOD, "Antwort zwei mit Text")
+        chat.deleteMessage("a2")
+        assertEquals(listOf("Antwort eins mit Text"), s.likedExcerpts(vera))
+        chat.clearConversation(c)
+        assertTrue(s.likedExcerpts(vera).isEmpty())
+        assertEquals(2, s.count(vera), "Die Bewertungen selbst bleiben (Stil-Hinweise), nur die Texte verfallen")
     }
 
     @Test

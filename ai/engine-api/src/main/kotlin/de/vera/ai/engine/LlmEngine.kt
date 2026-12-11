@@ -89,7 +89,24 @@ data class SamplingParams(
         require(noRepeatNgramSize >= 0 && penaltyWindow >= 0)
     }
 
+    /**
+     * Strafen passend zum Modell (Patrick 2026-12-10, Karte nach dem Mara-Fall): Bei Gemma verbogen die Strafen schon benutzte
+     * Wörter („Kuscheln“ → „Kuschelnen“, „verspreche“ → „verspricherere“). Gemma bekommt sie nicht mehr; Schleifen fangen
+     * [RepetitionDetector] und die Doppelt-Prüfung im Chat ab. Qwen (Schleifen-Befund 2026-12-08) behält sie.
+     */
+    fun forModel(modelName: String?): SamplingParams =
+        if (isGemma(modelName)) copy(
+            presencePenalty = 0.0, repetitionPenalty = 1.0, noRepeatNgramSize = 0,
+            // Patrick 2026-12-11 (Karte): weniger Zufall für saubereres Deutsch („’nen guten Nacht“, „er schlaft“).
+            // Standard 0,7 → 0,55; Figuren-Einstellung „ruhig“/„kreativ“ verschiebt weiter wie bisher.
+            temperature = (temperature - GEMMA_TEMPERATURE_DROP).coerceAtLeast(0.3),
+        ) else this
+
     companion object {
+        const val GEMMA_TEMPERATURE_DROP = 0.15
+
+        fun isGemma(modelName: String?): Boolean = modelName?.lowercase()?.contains("gemma") == true
+
         /** Empfehlung der Qwen3-4B-Instruct-2507 Model Card. */
         val QWEN3_INSTRUCT = SamplingParams(temperature = 0.7, topP = 0.8, topK = 20)
 

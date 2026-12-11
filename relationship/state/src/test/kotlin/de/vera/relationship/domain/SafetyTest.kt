@@ -94,6 +94,18 @@ class SafetyTest {
         assertEquals(IntimacyMode.NORMAL, NearnessPolicy.maxOffer(s.model, true))
     }
 
+    @Test fun romanceOffersAllLevelsButFriendshipStaysRomanticAtMost() {
+        // Erwachsenenmodus 2.0 M2: Romantik/Paar bieten bis „intim“ an, Freundschaft höchstens „romantisch“; Rolle sperrt immer.
+        val s = Sim()
+        s.model = s.model.copy(kind = RelationshipKind.ROMANCE, phase = Phase.EMOTIONAL_CLOSENESS)
+        assertEquals(IntimacyMode.ADULT_INTIMATE_TEXT, NearnessPolicy.maxOffer(s.model, true))
+        assertEquals(IntimacyMode.NORMAL, NearnessPolicy.maxOffer(s.model, false))
+        val blocked = de.vera.relationship.roles.RoleGate.Result(de.vera.relationship.roles.AdultClass.FAMILY, adultAllowed = false, romanceAllowed = false, reason = de.vera.relationship.roles.RoleGate.Reason.FAMILY)
+        assertEquals(IntimacyMode.NORMAL, NearnessPolicy.maxOffer(s.model, true, blocked))
+        s.model = s.model.copy(kind = RelationshipKind.FRIENDSHIP)
+        assertEquals(IntimacyMode.ROMANTIC, NearnessPolicy.maxOffer(s.model, true))
+    }
+
     @Test fun kindChangesOnlyByUser() {
         val s = Sim()
         val full = Dimensions(Dimension.entries.associateWith { DimensionValue(if (it == Dimension.CONFLICT_LOAD) 0 else 100) })

@@ -38,11 +38,24 @@ object HumanStyle {
         var t = text
         t = t.replace(Regex("""\*\*([^*]+)\*\*"""), "$1")
         t = t.replace(Regex("""(?m)^\s*#{1,6}\s+"""), "")
+        t = limitEmojiRuns(t)
         repeat(2) {
             val m = CLOSING.find(t) ?: return@repeat
             val rest = t.substring(0, m.range.first).trimEnd()
             if (rest.length >= 2) t = rest
         }
         return t.trim().ifEmpty { text }
+    }
+
+    /** Ein Emoji samt Hautfarbe, Variationszeichen und Verbindungen (z. B. Familien- oder Berufs-Emojis). */
+    private const val EMOJI_UNIT =
+        "[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}](?:\\x{FE0F}|[\\x{1F3FB}-\\x{1F3FF}])*(?:\\x{200D}[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}](?:\\x{FE0F}|[\\x{1F3FB}-\\x{1F3FF}])*)*"
+    private val EMOJI = Regex(EMOJI_UNIT)
+    private val EMOJI_RUN = Regex("(?:$EMOJI_UNIT[ ]?){4,}")
+
+    /** Szenario 1.1: Mehr Emojis ja, lange Ketten nein. Mehr als drei direkt hintereinander werden auf drei gekürzt. */
+    fun limitEmojiRuns(text: String): String = EMOJI_RUN.replace(text) { m ->
+        val trailingSpace = if (m.value.endsWith(" ")) " " else ""
+        EMOJI.findAll(m.value).take(3).joinToString("") { it.value } + trailingSpace
     }
 }

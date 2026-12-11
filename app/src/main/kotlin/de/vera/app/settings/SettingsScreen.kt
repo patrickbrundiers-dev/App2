@@ -24,19 +24,19 @@ enum class SettingsTarget { PROFILE, MEMORY, NEW_CHARACTER, INTIMACY, VOICE, NOT
 
 /** Versteckte Einstellungen hinter dem Zahnrad (Modelle und Messen sind kein Alltagswerkzeug). */
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (SettingsTarget) -> Unit) {
+fun SettingsScreen(container: AppContainer, onBack: (() -> Unit)?, onOpen: (SettingsTarget) -> Unit) {
     val list by container.characters.list.collectAsState()
     val activeId by container.characters.activeId.collectAsState()
     val name = list.firstOrNull { it.id == activeId }?.name ?: "VERA"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        TextButton(onClick = onBack) { Text("← Zurück") }
-        Text("Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        if (onBack != null) TextButton(onClick = onBack) { Text("← Zurück") }
+        Text("Ich und Einstellungen", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         container.database.notice?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
         SetAsideSection(container)
+        Section("Über dich")
+        UserSelfSection(container)
         Section("Charakter")
-        Entry("Profil von $name", "Name, Bild, Persönlichkeit, Anrede") { onOpen(SettingsTarget.PROFILE) }
         Entry("Gedächtnis von $name", "Ansehen, korrigieren, löschen, gelernten Stil zurücksetzen") { onOpen(SettingsTarget.MEMORY) }
-        Entry("Neuer Charakter", "Eigenes Bild, Profil, Verlauf und Gedächtnis") { onOpen(SettingsTarget.NEW_CHARACTER) }
         ImportCharacterEntry(container)
         Entry("Nähe und Intimmodus", "Romantik und Intimmodus erlauben, Themen ausschließen (alles standardmäßig aus)") { onOpen(SettingsTarget.INTIMACY) }
         Section("Technik")
@@ -44,6 +44,18 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onOpen: (Setting
         Entry("Sie meldet sich von selbst", "Morgens und abends eine Nachricht von ihr (Benachrichtigung)") { onOpen(SettingsTarget.NOTIFY) }
         Entry("Modelle", "Importieren, laden, Rechenweg, Kontext, Test-Engine") { onOpen(SettingsTarget.MODELS) }
         Entry("Messen", "Ressourcen, Benchmark, Datenbank-Test") { onOpen(SettingsTarget.MEASURE) }
+        Section("Anzeige")
+        val navState by container.navPrefs.state.collectAsState()
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Nachrichtenvorschau verbergen", style = MaterialTheme.typography.bodyLarge)
+                Text("Chatliste und Startseite zeigen dann keinen Nachrichtentext", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = navState.hidePreviews, onCheckedChange = container.navPrefs::setHidePreviews)
+        }
         Section("Daten")
         Entry("Datenschutz und Sicherung", "Berechtigungen, Sicherung erstellen und einspielen") { onOpen(SettingsTarget.PRIVACY) }
     }
@@ -101,19 +113,62 @@ private fun SetAsideSection(container: AppContainer) {
     }
 }
 
-/** Figur aus einer „.vera-figur“-Datei als neue Figur anlegen (Charaktereditor 2.0, ADR-038). */
+/**
+ * Figur aus einer „.vera-figur“-Datei importieren (ADR-038, Charakter-System 4.0): erst lesen und eine Vorschau zeigen,
+ * dann als neue Figur anlegen oder eine gleichnamige ersetzen. Fehler ändern nichts an bestehenden Figuren.
+ */
 @Composable
 private fun ImportCharacterEntry(container: AppContainer) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var result by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var preview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<de.vera.character.ImportPreview?>(null) }
+    val list by container.characters.list.collectAsState()
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            result = when (val r = container.characters.import(uri)) {
-                is de.vera.character.ImportResult.Ok -> "„${r.character.name}“ importiert." + if (r.notes.isNotEmpty()) " " + r.notes.joinToString(" ") else ""
-                is de.vera.character.ImportResult.Failed -> r.reason
+            result = null
+            when (val r = container.characters.readImport(uri)) {
+                is de.vera.character.ImportResult.Ok -> preview = de.vera.character.ImportPreview.of(r, list.map { it.name })
+                is de.vera.character.ImportResult.Failed -> result = "Import nicht möglich: " + r.reason
             }
         }
     }
-    Entry("Figur importieren", "Aus einer exportierten Datei (.vera-figur), ohne Gedächtnis und Verlauf") { launcher.launch(arrayOf("*/*")) }
+    Entry("Figur importieren", "Aus einer exportierten Datei (.vera-figur), ohne Gedächtnis, Verlauf und 18+-Bereich") { launcher.launch(arrayOf("*/*")) }
     result?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp)) }
+    preview?.let { p ->
+        val same = list.firstOrNull { it.name.equals(p.character.name, ignoreCase = true) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Figur importieren?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    p.summary.forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall) }
+                    if (p.notes.isNotEmpty() || p.conflicts.isNotEmpty()) {
+                        Text("Hinweise", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                        (p.notes + p.conflicts).take(12).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    if (same != null) Text(
+                        "Es gibt schon eine Figur „${same.name}“. Ersetzen übernimmt Profil und Einstellungen; Bild, Verlauf, Gedächtnis, Beziehung " +
+                            "und 18+-Bereich bleiben, der alte Stand bleibt als Version „Vor Import“.",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.foundation.layout.Row {
+                    if (same != null) TextButton(onClick = {
+                        preview = null
+                        scope.launch { result = if (container.characters.commitImport(p.character, same.id) != null) "„${same.name}“ aktualisiert." else "Import konnte nicht abgeschlossen werden." }
+                    }) { Text("Ersetzen") }
+                    TextButton(onClick = {
+                        preview = null
+                        scope.launch {
+                            result = runCatching { container.characters.commitImport(p.character) }.getOrNull()
+                                ?.let { "„${p.character.name}“ als neue Figur angelegt." } ?: "Import konnte nicht abgeschlossen werden."
+                        }
+                    }) { Text(if (same != null) "Als neue Figur" else "Importieren") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text("Abbrechen") } },
+        )
+    }
 }

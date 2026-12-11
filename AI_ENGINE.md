@@ -2,6 +2,8 @@
 
 Stand: 2026-12-08 · Phase 1 (Analyse, noch keine Implementierung)
 
+> **Historisches Planungsdokument (Phase 1).** Der Code ist inzwischen deutlich weiter. Aktueller Ist-Stand: [docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md](docs/audit/VERA_REPOSITORY_AUDIT_2026-12.md)
+
 > Alle Leistungszahlen in diesem Dokument stammen aus **fremden Quellen auf anderen Geräten**
 > (z. B. Galaxy S26 / S26 Ultra). Auf dem OPPO Find X9 Ultra wurde **noch nichts gemessen**.
 > Solche Zahlen sind nur Orientierung für die Benchmark-Planung, keine Zusagen.

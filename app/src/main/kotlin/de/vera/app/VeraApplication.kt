@@ -8,6 +8,7 @@ class VeraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        de.vera.app.crash.CrashLog.install(this)
         container = AppContainer(this)
     }
 }

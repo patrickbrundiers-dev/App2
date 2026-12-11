@@ -98,6 +98,7 @@ class LiteRtLmEngine(
                         lrtConfig = cfg
                         // Befund 2026-12-08: Die App speichert Modelle unter einer ID, daher den Originalnamen prüfen.
                         freshEnginePerConversation = needsFreshEngine(config.modelName ?: config.modelPath)
+                        modelLabel = config.modelName ?: config.modelPath
                         val ready = EngineState.Ready(config.modelPath, backend)
                         loaded = ready
                         _state.value = ready
@@ -141,9 +142,10 @@ class LiteRtLmEngine(
         var loopCut: Int? = null
         var completedCleanly = false
         try {
-            val p = request.sampling
+            // Strafen je Modell (Gemma ohne, siehe SamplingParams.forModel). Ändert nur das Senden, nicht den Fortsetzungs-Schlüssel.
+            val p = request.sampling.forModel(modelLabel)
             conversation.sendMessageAsync(
-                request.userMessage,
+                userText(request),
                 repetitionPenaltyConfig = RepetitionPenaltyConfig(
                     repetitionPenalty = p.repetitionPenalty.toFloat(),
                     presencePenalty = p.presencePenalty.toFloat(),
@@ -205,11 +207,14 @@ class LiteRtLmEngine(
             }
         } finally {
             running.remove(request.requestId)
+            // Conversation Integrity P5 (Befund K5): nur das eigene Gespräch anfassen. Hat inzwischen eine andere Anfrage
+            // (Messlauf, Tagebuch) ein neues Gespräch angelegt, darf dieser Verlauf nicht an deren Gespräch landen.
+            val own = active?.takeIf { it.conversation === conversation }
             if (completedCleanly) {
                 // Gespräch offen lassen: Die nächste Anfrage mit genau diesem Verlauf setzt es fort.
-                active?.transcript = request.history + ChatMessage(ChatRole.USER, request.userMessage) +
+                own?.transcript = request.history + ChatMessage(ChatRole.USER, request.userMessage) +
                     ChatMessage(ChatRole.VERA, answer.toString())
-            } else {
+            } else if (own != null) {
                 // Abgebrochene oder gekürzte Antworten weichen vom Zustand im Modell ab: Gespräch verwerfen.
                 closeActiveConversation()
             }
@@ -224,12 +229,18 @@ class LiteRtLmEngine(
         @Volatile var transcript: List<ChatMessage>?,
     )
 
+    /** Nachricht an das Modell: Zugkontext als Hintergrund vor deiner Nachricht (gleiches Format wie llama.cpp). */
+    internal fun userText(request: GenerationRequest): String =
+        request.turnContext?.takeIf { it.isNotBlank() }?.let { "(Hintergrund für deine Antwort, nicht wiederholen:\n$it)\n\n${request.userMessage}" }
+            ?: request.userMessage
+
     private class Prepared(val conversation: Conversation, val reused: Boolean, val engineRecreated: Boolean)
 
     @Volatile private var active: ActiveConversation? = null
     @Volatile private var lrtConfig: LrtEngineConfig? = null
     @Volatile private var conversationsOnEngine = 0
     @Volatile private var freshEnginePerConversation = false
+    @Volatile private var modelLabel: String? = null
 
     /**
      * Setzt das laufende Gespräch fort, wenn Systemprompt, Sampler und Verlauf exakt passen; sonst neues Gespräch.
@@ -240,8 +251,10 @@ class LiteRtLmEngine(
      */
     private fun prepareConversation(request: GenerationRequest): Prepared {
         val current = active
-        // LiteRT-LM bekommt den Hintergrund wie bisher im Systemprompt (Verhalten wie im Benchmark gemessen).
-        val system = listOfNotNull(request.systemPrompt, request.turnContext).joinToString("\n")
+        // Chatverlauf 2.0 (ADR-048, Messung N12 auf build-393): Der Zugkontext ändert sich fast jeden Zug. Im Systemprompt
+        // verhinderte er die Fortsetzung (1 von 12 statt 11 von 12, erstes Wort nach 2,5 s statt 0,3 s). Er steht jetzt wie
+        // bei llama.cpp vor deiner Nachricht ([userText]); der Systemprompt bleibt stabil.
+        val system = request.systemPrompt
         if (current != null && current.conversation.isAlive && current.systemPrompt == system &&
             current.sampling == request.sampling && current.transcript == request.history
         ) {
@@ -269,12 +282,9 @@ class LiteRtLmEngine(
                         ChatRole.VERA -> Message.model(it.text)
                     }
                 },
-                samplerConfig = SamplerConfig(
-                    topK = request.sampling.topK,
-                    topP = request.sampling.topP,
-                    temperature = request.sampling.temperature,
-                    seed = request.sampling.seed,
-                ),
+                samplerConfig = request.sampling.forModel(modelLabel).let { sp ->
+                    SamplerConfig(topK = sp.topK, topP = sp.topP, temperature = sp.temperature, seed = sp.seed)
+                },
             ),
         )
         conversationsOnEngine++

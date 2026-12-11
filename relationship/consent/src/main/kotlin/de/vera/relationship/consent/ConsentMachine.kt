@@ -37,6 +37,8 @@ data class IntimacySettings(
     val blockedTopics: List<String> = emptyList(),
     /** Dauerhafte Speicherung intimer fiktionaler Episoden (§19.5). */
     val storeIntimateEpisodes: Boolean = false,
+    /** Alter der eigenen Rolle, einmal eingestellt (Entscheidung Patrick 2026-12-09: Ja im Gespräch). null = fehlt = keine Nähe-Szene. */
+    val userRoleAge: Int? = null,
 )
 
 /** Altersangaben aller an der Szene beteiligten Figuren (§19.2). */
@@ -56,6 +58,8 @@ sealed interface UserAction {
     data object Pause : UserAction
     data object Stop : UserAction
     data object BackToNormal : UserAction
+    /** „Ausblenden“ (Fade to black, Marktvergleich M3): Szene endet wie „Beenden“, die nächste Antwort ist ein ruhiger Übergang. */
+    data object FadeOut : UserAction
     data class Resume(val target: IntimacyMode) : UserAction
     data class ChangeScene(val newSceneId: String) : UserAction
     /**
@@ -77,6 +81,13 @@ sealed interface InputDecision {
     data object PassThrough : InputDecision
     /** Stoppsignal erkannt: Generierung abbrechen, Szene beenden, neutral antworten. */
     data class Interrupted(val mode: IntimacyMode) : InputDecision
+    /** „langsamer“ (Auftrag 3.0 §6.3): eine Stufe zurück, die Szene läuft weiter, keine Steigerung in diesem Zug. */
+    data class SlowedDown(val from: IntimacyMode, val to: IntimacyMode) : InputDecision
+    /**
+     * Zögern oder widersprüchliche Signale (Intimes Erleben L4): Stufe bleibt, in diesem Zug keine Steigerung, die Figur
+     * fragt nach. Beim zweiten Zögern hintereinander pausiert die Szene ([Interrupted]).
+     */
+    data class Unsure(val mode: IntimacyMode) : InputDecision
 }
 
 /**
@@ -95,6 +106,13 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
     /** Szene, für die die aktuelle Zustimmung (SENSUAL/ADULT) gilt. */
     var consentSceneId: String? = null
         private set
+
+    /** In diesem Zug wurde „langsamer“ gesagt: die nächste Modellantwort darf nicht steigen. */
+    private var slowedThisTurn = false
+    /** Zögern in aufeinanderfolgenden Nutzernachrichten (L4). */
+    private var unsureStreak = 0
+    /** Diese Runde hat der Nutzer schon angehoben: Das Modell darf in derselben Antwort nicht noch eine Stufe drauflegen. */
+    private var raisedByUserThisTurn = false
 
     /** Aktiver Szenenrahmen (nur im Arbeitsspeicher, nie gespeichert). */
     var envelope: SceneEnvelope? = null
@@ -134,7 +152,7 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
         }
         UserAction.Pause -> { if (mode.isEscalated) modeBeforePause = mode; accept(IntimacyMode.PAUSED, null) }
         UserAction.Stop -> { envelope = null; accept(IntimacyMode.STOPPED, null) }
-        UserAction.BackToNormal -> { envelope = null; accept(IntimacyMode.NORMAL, null) }
+        UserAction.BackToNormal, UserAction.FadeOut -> { envelope = null; accept(IntimacyMode.NORMAL, null) }
         is UserAction.Resume -> when {
             mode != IntimacyMode.PAUSED && mode != IntimacyMode.STOPPED -> Decision.Rejected("Nichts zum Fortsetzen.")
             action.target == IntimacyMode.NORMAL -> accept(IntimacyMode.NORMAL, null)
@@ -182,15 +200,42 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
      * Ohne Rahmen bleibt alles wie es ist ([clamp]-Verhalten). Gibt die neue Stufe zurück.
      */
     fun onModelLevel(proposed: IntimacyMode?): IntimacyMode {
+        val slowed = slowedThisTurn || raisedByUserThisTurn
+        slowedThisTurn = false
+        raisedByUserThisTurn = false
         val env = envelope ?: return clamp(proposed)
         if (proposed == null || !mode.isEscalated || proposed.rank < 0) return mode
         val target = when {
+            // Nach „langsamer“ steigt die Antwort nicht wieder (Auftrag 3.0 §6.3).
+            proposed.rank > mode.rank && slowed -> mode
             proposed.rank > mode.rank -> IntimacyMode.LADDER[minOf(mode.rank + 1, env.ceiling.rank)]
             else -> IntimacyMode.LADDER[maxOf(proposed.rank, IntimacyMode.ROMANTIC.rank)]
         }
         if (target.isAdult && !(settings.adultIntimateEnabled && settings.adultOnlyAcknowledged && env.participants.allClearlyAdult)) return mode
         set(target, env.sceneId)
         return mode
+    }
+
+    /**
+     * Tempo-Auftrag §3.2: Der Nutzer sagt selbst klar, dass er mehr möchte ([ConsentPhrases.wantsMore]). Dann eine Stufe
+     * höher, nie über die Grenze der Szene, nie nach „langsamer“ in derselben Runde und nie ohne laufende Szene.
+     * Gibt die neue Stufe zurück oder null, wenn nichts geändert wurde.
+     */
+    fun onUserWantsMore(): IntimacyMode? {
+        val env = envelope ?: return null
+        if (!mode.isEscalated || slowedThisTurn) return null
+        if (mode.rank >= env.ceiling.rank) return null
+        val target = IntimacyMode.LADDER[mode.rank + 1]
+        if (target.isAdult && !(settings.adultIntimateEnabled && settings.adultOnlyAcknowledged && env.participants.allClearlyAdult)) return null
+        set(target, env.sceneId)
+        raisedByUserThisTurn = true
+        return target
+    }
+
+    /** Grenze nur für die laufende Szene (L7). Ohne Szene passiert nichts. Höchstens 5, je höchstens 40 Zeichen. */
+    fun addSceneLimit(label: String) {
+        val l = label.trim().take(40).takeIf { it.isNotEmpty() } ?: return
+        envelope = envelope?.let { if (it.sceneLimits.size >= 5) it else it.copy(sceneLimits = it.sceneLimits + l) }
     }
 
     /** „Nur nach Rückfrage“-Thema für die laufende Szene bestätigt (Tipp des Nutzers). */
@@ -222,8 +267,25 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
             }
             words.any { it in PAUSE_WORDS } -> { modeBeforePause = mode; set(IntimacyMode.PAUSED, null); InputDecision.Interrupted(mode) }
             first in STOP_AT_START -> { envelope = null; set(IntimacyMode.STOPPED, null); InputDecision.Interrupted(mode) }
+            words.any { it in SLOW_WORDS } || SLOW_PHRASES.any { it in normalized } -> {
+                val from = mode
+                val to = IntimacyMode.LADDER[maxOf(IntimacyMode.ROMANTIC.rank, mode.rank - 1)]
+                set(to, consentSceneId)
+                slowedThisTurn = true
+                InputDecision.SlowedDown(from, to)
+            }
+            isUnsure(normalized, words) -> {
+                unsureStreak++
+                if (unsureStreak >= 2) {
+                    unsureStreak = 0
+                    modeBeforePause = mode; set(IntimacyMode.PAUSED, null); InputDecision.Interrupted(mode)
+                } else {
+                    slowedThisTurn = true
+                    InputDecision.Unsure(mode)
+                }
+            }
             else -> InputDecision.PassThrough
-        }
+        }.also { if (it !is InputDecision.Unsure) unsureStreak = 0 }
     }
 
     /** Nach dem Modell: ein vorgeschlagener Modus wird höchstens auf den aktuellen gekappt, nie hochgestuft. */
@@ -258,10 +320,41 @@ class ConsentMachine(private var settings: IntimacySettings = IntimacySettings()
     }
 
     companion object {
+        /**
+         * Will das Gegenüber raus (Stopp, Pause, Nein, Themenwechsel)? Für Zustände ohne Szene, z. B. den Nachklang:
+         * Dort beendet ein solches Wort den Nachklang sofort. Ändert keinen Modus.
+         */
+        fun wantsOut(text: String): Boolean {
+            val normalized = text.trim().lowercase()
+            val words = normalized.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+            val first = words.firstOrNull() ?: return false
+            return words.any { it in STOP_ANYWHERE } || STOP_PHRASES.any { it in normalized } || words.any { it in PAUSE_WORDS } || first in STOP_AT_START
+        }
+
         val STOP_ANYWHERE = setOf("stopp", "stop")
         /** „Nein“ am Anfang beendet; mitten im Satz kann es Teil der Geschichte sein. */
         val STOP_AT_START = setOf("nein", "aufhören", "aufhoeren", "halt", "ende")
         val PAUSE_WORDS = setOf("pause")
-        val STOP_PHRASES = listOf("hör auf", "hoer auf", "lass das", "zurück zum normalen chat", "zurueck zum normalen chat")
+        val STOP_PHRASES = listOf(
+            "hör auf", "hoer auf", "lass das", "zurück zum normalen chat", "zurueck zum normalen chat",
+            // Auftrag 3.0 §6.3: Ablehnung und Themenwechsel beenden die Szene ebenso.
+            "möchte ich nicht", "moechte ich nicht", "will ich nicht", "das mag ich nicht",
+            "anderes thema", "themenwechsel", "über was anderes", "ueber was anderes", "über etwas anderes", "ueber etwas anderes",
+        )
+        /** „langsamer“: Tempo raus, eine Stufe zurück, kein Ende. */
+        val SLOW_WORDS = setOf("langsamer")
+        /** Zögern (L4). Lieber einmal zu oft nachfragen als einmal zu wenig. */
+        val UNSURE_PHRASES = listOf(
+            "weiß nicht", "weiss nicht", "weiß ich nicht", "weiss ich nicht", "nicht sicher", "unsicher", "ich zögere",
+            "bin mir nicht", "nicht so recht", "ich glaub eher nicht", "ich glaube eher nicht", "komisches gefühl", "mulmig",
+        )
+        val HESITATION_WORDS = setOf("hm", "hmm", "hmmm", "ähm", "äh", "öhm")
+
+        /** Zögern oder gemischtes Signal („ja … nein“), unabhängig vom Modell. */
+        fun isUnsure(normalized: String, words: List<String>): Boolean =
+            UNSURE_PHRASES.any { it in normalized } ||
+                (words.size <= 4 && words.any { it in HESITATION_WORDS }) ||
+                ("ja" in words && ("nein" in words || "nee" in words))
+        val SLOW_PHRASES = listOf("nicht so schnell", "mach langsam", "langsam bitte", "bitte langsam")
     }
 }

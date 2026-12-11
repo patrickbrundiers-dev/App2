@@ -118,12 +118,18 @@ object StageMapping {
  * bewusst keinen Weg dorthin.
  */
 object NearnessPolicy {
-    fun maxOffer(m: RelationshipModel, romanceAllowed: Boolean): IntimacyMode = when {
+    /**
+     * @param roleGate Rollenprüfung (Rollensystem 3.1). Familie, Schul-/Kindheitskontext und unklare eigene Rollen:
+     * immer [IntimacyMode.NORMAL], egal welche Beziehungsart gespeichert ist.
+     */
+    fun maxOffer(m: RelationshipModel, romanceAllowed: Boolean, roleGate: de.vera.relationship.roles.RoleGate.Result? = null): IntimacyMode = when {
         !romanceAllowed -> IntimacyMode.NORMAL
+        roleGate != null && !roleGate.romanceAllowed -> IntimacyMode.NORMAL
         m.isGuarded -> IntimacyMode.NORMAL
         m.kind == RelationshipKind.FRIENDSHIP ->
             if (m.phase >= Phase.EMOTIONAL_CLOSENESS) IntimacyMode.ROMANTIC else IntimacyMode.NORMAL
-        m.kind == RelationshipKind.ROMANCE -> IntimacyMode.SENSUAL
+        // Erwachsenenmodus 2.0 M2 (Patrick 2026-12-10): Romantik reicht als Rahmen für alle Stufen. Einschalten weiterhin nur per
+        // Nutzer (Szene, klares Ja), Obergrenze bleibt min(global, Figur, Rolle, diese Grenze). Freundschaft bleibt unverändert.
         else -> IntimacyMode.ADULT_INTIMATE_TEXT
     }
 

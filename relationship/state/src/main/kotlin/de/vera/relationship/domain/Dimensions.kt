@@ -15,7 +15,28 @@ enum class Dimension(val label: String, val words: Triple<String, String, String
     PLAYFULNESS("Verspieltheit", Triple("ruhig", "gelegentlich neckisch", "lebhaft"), 20),
     CONFLICT_LOAD("Konfliktbelastung", Triple("keine", "leicht", "deutlich"), 0),
     COMMUNICATION("Kommunikationskomfort", Triple("Offenheit fällt schwer", "zunehmend leicht", "offen"), 20),
-    SHARED_HISTORY("Gemeinsame Geschichte", Triple("wenig Gemeinsames", "einige gemeinsame Erlebnisse", "viel gemeinsame Geschichte"), 0);
+    SHARED_HISTORY("Gemeinsame Geschichte", Triple("wenig Gemeinsames", "einige gemeinsame Erlebnisse", "viel gemeinsame Geschichte"), 0),
+    /**
+     * Erwachsenenmodus 2.0 M5: wie sehr es zwischen euch knistert. Wächst nur durch Flirt und Komplimente bei erlaubter
+     * Romantik. Reine Anzeige und Stimmung: hebt keine Grenze an, ist keine Zustimmung und kein Phasenkriterium.
+     */
+    ATTRACTION("Anziehung", Triple("kaum", "spürbar", "stark"), 0);
+
+    companion object {
+        /**
+         * Startwert der Anziehung je Beziehungsart (beim Wählen einer Startstufe). [feelings] = Profilwert
+         * „romantik.gefuehle“; offen oder heimlich verliebt startet höher. Nur bei erlaubter Romantik übergeben.
+         */
+        fun attractionStart(kind: RelationshipKind, feelings: String? = null): Int {
+            val base = when (kind) {
+                RelationshipKind.FRIENDSHIP -> 0
+                RelationshipKind.ROMANCE -> 50
+                RelationshipKind.COUPLE -> 60
+            }
+            val inLove = feelings == "offen" || feelings == "heimlich"
+            return if (!inLove) base else maxOf(base + 15, 35).coerceAtMost(100)
+        }
+    }
 
     fun describe(value: Int): String = when {
         value < 35 -> words.first

@@ -36,7 +36,7 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
         Text("Nähe und Intimmodus", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Hier legst du fest, was überhaupt möglich ist. Ob und wie weit eine Figur mitmacht, stellst du in ihrem Profil unter „Geschützt (18+)“ ein. " +
-                "Im Chat startest du eine Szene mit einem Tipp und wählst, wie weit sie höchstens gehen darf. Innerhalb dieser Grenze darf die Figur die Szene selbst weiterführen. " +
+                "Im Chat beginnt Nähe nur, wenn du „Mehr Nähe“ tippst oder klar Ja sagst, wenn die Figur danach fragt. Wie weit es höchstens geht, steht im Profil der Figur. " +
                 "Stopp, Nein und Pause wirken immer sofort. Nach jedem Neustart ist wieder alles gesperrt.",
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -59,6 +59,14 @@ fun IntimacySettingsScreen(container: AppContainer, onBack: () -> Unit) {
             "Nach jedem App-Start einmal mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren. Das Entsperren startet noch keine Szene. Schützt, wenn jemand anderes dein Handy nutzt.",
             lockOn, enabled = st.adultIntimateEnabled,
         ) { v -> container.adultLock.setEnabled(v) }
+        var roleAge by remember { mutableStateOf(st.userRoleAge?.toString().orEmpty()) }
+        OutlinedTextField(
+            roleAge,
+            { v -> roleAge = v.filter(Char::isDigit).take(3); prefs.update { it.copy(userRoleAge = roleAge.toIntOrNull()?.takeIf { a -> a >= 18 }) } },
+            label = { Text("Alter deiner Rolle (ab 18, für Nähe nötig)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         OutlinedTextField(
             topics,
             { topics = it },

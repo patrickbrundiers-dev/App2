@@ -14,6 +14,11 @@ data class SceneEnvelope(
     val ceiling: IntimacyMode,
     val participants: SceneParticipants,
     val confirmedAskFirst: Set<String> = emptySet(),
+    /**
+     * Intimes Erleben L7: was der Nutzer nur für diese Szene ausgeschlossen hat („heute bitte kein …“). Nur im Speicher,
+     * endet mit der Szene, wird nie zu einer dauerhaften Grenze.
+     */
+    val sceneLimits: Set<String> = emptySet(),
     val startedAt: Long = 0L,
 ) {
     init {

@@ -150,13 +150,31 @@ class MemoryRepository(
         return hits.map { it.second }
     }
 
+    /**
+     * WP1 G1: Suchwörter je Fakt-Art auch für ältere Einträge nachtragen (nur `search_text`, der Suchindex folgt per
+     * Trigger). Idempotent, ändert nur Zeilen, deren Suchtext abweicht. Gibt die Zahl geänderter Zeilen zurück.
+     */
+    fun refreshSearchText(): Int = db.transaction {
+        val rows = db.query(
+            "SELECT id, normalized_key, content, search_text FROM memory_items WHERE normalized_key LIKE 'user.%'",
+        ) { Triple(it.long(0)!!, it.string(1)!! to it.string(2)!!, it.string(3)) }
+        var n = 0
+        rows.forEach { (id, kc, old) ->
+            val want = SearchTerms.searchText(kc.first, kc.second)
+            if (want != old) { db.execute("UPDATE memory_items SET search_text = ? WHERE id = ?", want, id); n++ }
+        }
+        n
+    }
+
     // ---------------------------------------------------------------- Lesen
 
     /** Abruf für den Prompt (Detailplan §6): harte Filter zuerst, dann Ranking. Nie intime Inhalte. */
     fun retrieve(q: RetrievalQuery): List<Retrieved> {
         val scopes = if (q.includeFiction) listOf("USER_REAL", "CHARACTER", "SHARED_FICTION") else listOf("USER_REAL", "CHARACTER")
         val scopeSql = scopes.joinToString(",") { "'$it'" }
-        val base = "m.character_id = ? AND m.status = 'ACTIVE' AND m.confirmation_status <> 'DISPUTED' AND m.scope IN ($scopeSql)"
+        // Szenario 1.0: Ereignisse eines Treffens kommen nur über ihr Szenario in den Prompt, nie über den allgemeinen Abruf.
+        val base = "m.character_id = ? AND m.status = 'ACTIVE' AND m.confirmation_status <> 'DISPUTED' AND m.scope IN ($scopeSql) " +
+            "AND m.normalized_key NOT LIKE '$SCENARIO_KEY_PREFIX%'"
         val fts = TextNormalizer.ftsQuery(TextNormalizer.terms(q.text))
         val textHits: Map<String, Double> = if (fts == null) emptyMap() else db.query(
             "SELECT m.memory_id, bm25(memory_items_fts) FROM memory_items_fts f JOIN memory_items m ON m.id = f.rowid " +
@@ -257,7 +275,7 @@ class MemoryRepository(
             """INSERT INTO $table(memory_id, character_id, memory_type, scope, content, search_text, normalized_key, source_type, origin,
                  source_conversation_id, source_message_id, created_at, updated_at, confidence, confirmation_status, sensitivity, importance, status)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ACTIVE')""",
-            id, c.characterId.value, c.type.name, c.scope.name, c.content.trim(), TextNormalizer.searchText(c.content), key,
+            id, c.characterId.value, c.type.name, c.scope.name, c.content.trim(), SearchTerms.searchText(key, c.content), key,
             c.sourceType.name, c.origin.wire, c.sourceConversationId, c.sourceMessageId, now, now, c.confidence,
             c.confirmation.name, c.sensitivity.name, c.importance,
         )
@@ -307,3 +325,6 @@ class MemoryRepository(
             "importance, last_retrieved_at, retrieval_count, status"
     }
 }
+
+/** Schlüssel-Präfix der Szenarioereignisse ([ScenarioStore.addEvent]). */
+internal const val SCENARIO_KEY_PREFIX = "szenario."
