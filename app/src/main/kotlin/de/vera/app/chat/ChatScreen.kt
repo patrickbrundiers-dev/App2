@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -108,6 +111,7 @@ fun ChatScreen(
         if (ok) container.speechInput.start { text -> vm.send(text) }
     }
     val listState = scroll.list
+    val showDiagnostics by container.chatDiagnostics.collectAsState()
     val ready = engineState is EngineState.Ready || engineState is EngineState.Generating
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -167,6 +171,10 @@ fun ChatScreen(
             onCharacterSettings = { state.characterId?.let(onOpenCharacterSettings) },
             onMemory = onOpenMemory,
             inMeetup = state.meetup != null,
+            // Messenger-Chatgefühl M7: Treffen > Startszene > Rollenspiel-Szene.
+            situation = state.meetup?.let { m -> m.title.ifBlank { "Erfundenes Treffen" } }
+                ?: state.openingTitle
+                ?: state.scene.trim().takeIf { state.kind == ConversationKind.ROLEPLAY && it.isNotEmpty() }?.let { if (it.length > 40) it.take(39).trimEnd() + "…" else it },
             onStartMeetup = { startMeetup = true },
             onMeetups = vm::openMeetups,
         )
@@ -216,7 +224,16 @@ fun ChatScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(8.dp)) {
-            items(state.messages, key = { it.id }) { m ->
+            itemsIndexed(state.messages, key = { _, item -> item.id }) { index, m ->
+                // Messenger-Chatgefühl (ADR-056): nur im Handy-Chat, nie im Rollenspiel, Treffen oder einer Nähe-Szene.
+                fun handy(x: UiMessage) = state.kind != ConversationKind.ROLEPLAY && state.meetup == null && x.sceneId == null && x.intimacy == IntimacyMode.NORMAL
+                val reaction = if (m.role != ChatRole.USER || !handy(m)) null else state.messages.getOrNull(index + 1)
+                    ?.takeIf { it.role == ChatRole.VERA && !it.system && !it.streaming && it.error == null && handy(it) }
+                    ?.let { reply ->
+                        val serious = de.vera.conversation.SituationLens.classify(de.vera.conversation.SituationLens.Input(m.text)) ==
+                            de.vera.conversation.SituationLens.Kind.EMOTIONAL_SUPPORT
+                        de.vera.ai.parser.MessengerFormat.reaction(reply.text, reply.id, state.romanceEnabled, state.emojisOff, serious)
+                    }
                 MessageBubble(
                     m,
                     onCopy = { copyToClipboard(context, m.text, sensitive = m.intimacy != IntimacyMode.NORMAL) },
@@ -224,6 +241,10 @@ fun ChatScreen(
                     speaking = voiceState.speakingMessageId == m.id,
                     canSpeak = state.voiceAllowed && voiceState.voices.isNotEmpty(),
                     onSpeak = { vm.toggleSpeak(m.id) },
+                    messenger = state.messenger && handy(m),
+                    chatCase = state.chatCase && handy(m),
+                    reaction = reaction,
+                    showStats = showDiagnostics,
                 )
             }
         }
@@ -301,6 +322,14 @@ private fun MessageBubble(
     speaking: Boolean = false,
     canSpeak: Boolean = false,
     onSpeak: () -> Unit = {},
+    /** Messenger-Chatgefühl M1 (ADR-056): ihre Antwort als mehrere Blasen. */
+    messenger: Boolean = false,
+    /** M4: Satzanfänge klein (Register „Chat“). */
+    chatCase: Boolean = false,
+    /** M3: ihre Emoji-Reaktion auf diese (deine) Nachricht. */
+    reaction: String? = null,
+    /** M2: Diagnosezeile nur, wenn im Messen-Tab eingeschaltet. */
+    showStats: Boolean = false,
 ) {
     val mine = m.role == ChatRole.USER
     if (m.id.startsWith(de.vera.character.Opening.SCENE_PREFIX)) {
@@ -318,30 +347,87 @@ private fun MessageBubble(
         )
         return
     }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val done = !mine && !m.streaming && m.error == null && m.text.isNotBlank()
+    var menu by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable(m.id) { mutableStateOf(false) }
+    // M1/M4: Aufteilung und Kleinschreibung nur in der Anzeige; gespeichert bleibt eine Nachricht.
+    val parts: List<String> = when {
+        m.text.isEmpty() && m.streaming -> listOf("")
+        mine || !messenger -> listOf(m.text)
+        else -> de.vera.ai.parser.MessengerFormat.bubbles(m.text, streaming = m.streaming)
+    }.map { if (!mine && chatCase) de.vera.ai.parser.MessengerFormat.lowerStarts(it) else it }
+    val time = m.at.takeIf { it > 0 && !m.streaming }?.let {
+        java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        Column(
-            Modifier.widthIn(max = 320.dp)
-                .combinedClickable(onClick = {}, onLongClick = onCopy, onLongClickLabel = "Nachricht kopieren")
-                .background(
-                    if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    RoundedCornerShape(16.dp),
-                )
-                .padding(12.dp),
-        ) {
-            val text = if (m.text.isEmpty() && m.streaming) AnnotatedString("…") else styled(m.text)
-            Text(text)
-            m.error?.let { Text("Fehler: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
-            m.stats?.let { s ->
-                val ttft = s.timeToFirstTokenMillis?.let { "erstes Zeichen ${it} ms · " } ?: ""
-                // Chatverlauf 2.0 (ADR-048): ob die Engine das Gespräch fortsetzen konnte oder alles neu eingelesen hat.
-                val reuse = if (s.conversationReused) " · fortgesetzt" else " · neu eingelesen"
-                Text("$ttft${s.totalMillis} ms$reuse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                parts.forEachIndexed { i, part ->
+                    val last = i == parts.lastIndex
+                    Column(
+                        Modifier.padding(top = if (i == 0) 0.dp else 3.dp).widthIn(max = 320.dp)
+                            .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = "Optionen zur Nachricht")
+                            .background(
+                                if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(18.dp),
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(if (part.isEmpty() && m.streaming) AnnotatedString("…") else styled(part))
+                        if (last) {
+                            m.error?.let { Text("Fehler: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+                            // M2: Uhrzeit nur unter der letzten Blase.
+                            time?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.align(Alignment.End)) }
+                            if (showStats) m.stats?.let { st ->
+                                val ttft = st.timeToFirstTokenMillis?.let { "erstes Zeichen ${it} ms · " } ?: ""
+                                // Chatverlauf 2.0 (ADR-048): ob die Engine das Gespräch fortsetzen konnte oder alles neu eingelesen hat.
+                                val reuse = if (st.conversationReused) " · fortgesetzt" else " · neu eingelesen"
+                                Text("$ttft${st.totalMillis} ms$reuse", style = MaterialTheme.typography.labelSmall, color = muted)
+                            }
+                        }
+                    }
+                }
+            }
+            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Kopieren") }, onClick = { menu = false; onCopy() })
+                if (done && canSpeak) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(if (speaking) "Vorlesen stoppen" else "Vorlesen") }, onClick = { menu = false; onSpeak() })
+                }
+                if (done) {
+                    // 👍/👎 mit Grund: daraus lernt der Charakter seinen Ton (Wunsch Patrick: menschlich, einfühlsam).
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (m.rating == StyleRepository.Reason.GOOD) "👍 Gefällt mir (gemerkt)" else "👍 Gefällt mir") },
+                        onClick = { menu = false; onRate(StyleRepository.Reason.GOOD) },
+                    )
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("👎 Passt nicht …") }, onClick = { menu = false; choosing = true })
+                }
             }
         }
-        if (!mine && !m.streaming && m.error == null && m.text.isNotBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canSpeak) androidx.compose.material3.TextButton(onClick = onSpeak) { Text(if (speaking) "■" else "🔊") }
-                RatingRow(m.rating, onRate)
+        // M3: ihre Reaktion als kleines Abzeichen unten an deiner Nachricht.
+        reaction?.let { r ->
+            Box(
+                Modifier.padding(end = 6.dp).offset(y = (-6).dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "Reaktion $r" },
+            ) { Text(r, style = MaterialTheme.typography.bodyMedium) }
+        }
+        if (speaking) TextButton(onClick = onSpeak) { Text("■ Vorlesen stoppen", style = MaterialTheme.typography.labelMedium) }
+        // Bewertung bleibt sichtbar, aber klein; ändern über Langdruck.
+        m.rating?.let { r ->
+            Text(
+                if (r == StyleRepository.Reason.GOOD) "👍" else "👎 ${r.label}",
+                style = MaterialTheme.typography.labelSmall, color = muted,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        if (choosing) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StyleRepository.Reason.entries.filter { it != StyleRepository.Reason.GOOD }.forEach { r ->
+                    AssistChip(onClick = { onRate(r); choosing = false }, label = { Text(r.label, style = MaterialTheme.typography.labelSmall) })
+                }
             }
         }
         m.memoryNote?.let {
@@ -373,25 +459,6 @@ private fun styled(text: String): AnnotatedString {
                 RoleplaySegmenter.Segment.Kind.SPEECH -> append(seg.text)
             }
             lastWasThought = thought
-        }
-    }
-}
-
-/** 👍/👎 mit Grund: daraus lernt der Charakter seinen Ton (Wunsch Patrick: menschlich, einfühlsam). */
-@Composable
-private fun RatingRow(current: StyleRepository.Reason?, onRate: (StyleRepository.Reason) -> Unit) {
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
-        val liked = current == StyleRepository.Reason.GOOD
-        val disliked = current != null && !liked
-        TextButton(onClick = { onRate(StyleRepository.Reason.GOOD) }) { Text(if (liked) "👍 gemerkt" else "👍", style = MaterialTheme.typography.labelMedium) }
-        TextButton(onClick = { choosing = !choosing }) { Text(if (disliked) "👎 ${current!!.label}" else "👎", style = MaterialTheme.typography.labelMedium) }
-    }
-    if (choosing) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            StyleRepository.Reason.entries.filter { it != StyleRepository.Reason.GOOD }.forEach { r ->
-                AssistChip(onClick = { onRate(r); choosing = false }, label = { Text(r.label, style = MaterialTheme.typography.labelSmall) })
-            }
         }
     }
 }

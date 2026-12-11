@@ -55,6 +55,8 @@ fun ChatTopBar(
     onMemory: () -> Unit,
     /** Szenario 1.0 Paket 4: Gerade läuft ein erfundenes Treffen (dann keine Gesprächsart, kein „Neues Gespräch“). */
     inMeetup: Boolean = false,
+    /** Messenger-Chatgefühl M7 (ADR-056): aktuelle Situation (Treffen, Startszene, Rollenspiel-Szene) unter dem Namen. */
+    situation: String? = null,
     onStartMeetup: () -> Unit = {},
     onMeetups: () -> Unit = {},
 ) {
@@ -71,12 +73,18 @@ fun ChatTopBar(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(status, if (inMeetup) "Erfundenes Treffen" else if (kind == ConversationKind.ROLEPLAY) "Rollenspiel" else null).joinToString(" · ")
-                    if (sub.isNotEmpty()) {
+                    // Status („schreibt …“, Fehler, kein Modell) geht vor; sonst die Situation in Akzentfarbe.
+                    val fallback = if (inMeetup) "Erfundenes Treffen" else if (kind == ConversationKind.ROLEPLAY) "Rollenspiel" else null
+                    val sub = status ?: situation ?: fallback
+                    if (sub != null) {
                         Text(
                             sub,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = when {
+                                statusIsError -> MaterialTheme.colorScheme.error
+                                status == null && situation != null -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = if (onStatusClick != null) Modifier.clickable(onClick = onStatusClick) else Modifier,
                         )

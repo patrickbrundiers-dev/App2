@@ -280,7 +280,9 @@ class CompanionKindPromptTest {
         val p = prompt(ConversationKind.COMPANION)
         PromptBuilder.COMPANION_LINES.forEach { assertTrue(p.contains(it)) }
         PromptBuilder.NORMAL_LINES.forEach { assertFalse(p.contains(it)) }
-        assertTrue(p.contains("Erfinde aber keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt."))
+        assertTrue(p.contains("Erfinde keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt."))
+        // Messenger-Chatgefühl M5 (ADR-056): Aufbau aufgreifen, Eigenes, dann aufhören oder eine Frage.
+        assertTrue(p.contains("Greif ein Wort deines Gegenübers auf"))
         assertTrue(p.contains("machst kein schlechtes Gewissen"))
     }
 
@@ -288,5 +290,20 @@ class CompanionKindPromptTest {
     fun roleplayGetsNeither() {
         val p = prompt(ConversationKind.ROLEPLAY)
         (PromptBuilder.NORMAL_LINES + PromptBuilder.COMPANION_LINES).forEach { assertFalse(p.contains(it)) }
+    }
+
+    @Test
+    fun messengerLineOnlyWhenTheAppSetsIt() {
+        assertFalse(prompt(ConversationKind.COMPANION).contains(PromptBuilder.MESSENGER_LINE))
+        val p = PromptBuilder().systemPrompt(
+            PromptInput(requestId = "r", character = CharacterBrief("Lena", "Test."), kind = ConversationKind.COMPANION, scene = null,
+                history = emptyList(), userMessage = "Hi", characterStyle = CharacterStyle(messenger = true)),
+        )
+        assertTrue(p.contains(PromptBuilder.MESSENGER_LINE))
+        val rp = PromptBuilder().systemPrompt(
+            PromptInput(requestId = "r", character = CharacterBrief("Lena", "Test."), kind = ConversationKind.ROLEPLAY, scene = "Café",
+                history = emptyList(), userMessage = "Hi", characterStyle = CharacterStyle(messenger = true)),
+        )
+        assertFalse(rp.contains(PromptBuilder.MESSENGER_LINE))
     }
 }

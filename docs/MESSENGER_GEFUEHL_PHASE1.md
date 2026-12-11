@@ -1,6 +1,6 @@
 # Chatgefühl wie im Messenger – Phase 1 (Audit)
 
-Stand: 2026-12-11, main `9930ad1` (nach #72, build-539). Nur Audit, nichts gebaut. Stopp bis Freigabe.
+Stand: 2026-12-11, main `9930ad1` (nach #72, build-539). Audit; Phase 2 freigegeben und gebaut, siehe §6.
 
 Anlass: Patrick hat vier Screenshots aus einer anderen Begleiter-App geschickt („So anpassen“). Übernommen werden nur
 **Muster**, nichts von der fremden App (kein Name, kein Bild, keine Marke, keine Texte).
@@ -99,3 +99,30 @@ Reihenfolge beim Bauen: M2 + M7 (reine Oberfläche) → M1 + M3 → M4 + M5 → 
 - Mehr Blasen wirken länger, obwohl der Text gleich lang ist → SituationLens-Längen bleiben, MS misst Wörter pro Zug.
 - Neckerei/Spiele können bei ernsten Themen stören → M3/M5/M6 greifen nicht, wenn `serious` oder SituationLens EMOTIONAL_SUPPORT.
 - Berührt Dateien anderer Threads (PromptBuilder, SituationLens, EventDetector, ChatScreen). Diese sind derzeit ohne offene PRs.
+
+## 6. Phase 2 – gebaut (ADR-056)
+
+Patrick 2026-12-11 (Karte): „Freigeben mit Empfehlungen“ = M1–M8 mit E1–E4 wie empfohlen.
+
+| | Umsetzung | Wo |
+|---|---|---|
+| M1 | Blasen aus Leerzeilen, Netz an Satzgrenzen; Promptzeile nur im Handy-Chat; neue Einstellung „Antworten im Chat“ (ohne Auswahl: mehrere) | `MessengerFormat.bubbles`, `PromptBuilder.MESSENGER_LINE`, `Catalog` `sprache.chatformat`, `ChatScreen.MessageBubble` |
+| M2 | Uhrzeit unter deiner Nachricht und der letzten Blase; Langdruck-Menü (Kopieren, Vorlesen, 👍, 👎 …); Diagnose-Schalter im Messen-Tab | `MessageBubble`, `AppContainer.chatDiagnostics`, `ResourcesScreen` |
+| M3 | Reaktion aus ihrer Antwort, deterministisch, ohne Speicher | `MessengerFormat.reaction`, `ChatScreen` |
+| M4 | Register „wie im Messenger“; Kleinschreibung per Wortliste in der Anzeige; Lena und Mara voreingestellt | `Catalog` `sprache.register = chat`, `MessengerFormat.lowerStarts`, `BuiltInFigures` |
+| M5 | Zugaufbau in `COMPANION_LINES` (kurz gehalten wegen Kontext 2048) | `PromptBuilder` |
+| M6 | Spiel als kurzfristiger Faden, Zugzeile bis aufgelöst, höchstens 6 Züge | `EventDetector.game`, `ChatFlow.gameLine` |
+| M7 | Situation im Chatkopf | `ChatTopBar`, `ChatUiState.openingTitle` |
+| M8 | Messfall „Messenger (Mara, Lena)“, Probe `Messenger`, Export `bubbles`; Vorher/Nachher über Gesprächsfluss aus/an | `ConsistencyScripts.MS`, `ConsistencyChecks` |
+
+Abweichung zum Vorschlag: Kein eigener Schalter „Messenger-Format aus/an“ im Messen-Tab; der Vergleich läuft wie bei NK über
+Gesprächsfluss aus/an, weil das Messenger-Format im Chat genau dann gilt, wenn der Gesprächsfluss gilt.
+
+Gerätetest (Patrick, auf dem nächsten Build):
+1. Lena oder Mara neu anlegen (oder bei einer bestehenden Figur „Umgangssprache: wie im Messenger“ wählen), im Begleiterin-Chat schreiben: Kommen 2–4 kurze Blasen, Uhrzeit nur unten, Satzanfänge klein?
+2. Reagiert sie ab und zu mit einem Emoji an deiner Blase? Bei „mir geht’s heute echt mies“ keine Reaktion?
+3. „Rate mal, was ich beruflich mache“: Hält sie sich an ihre Spielregeln?
+4. Langdruck auf eine Antwort: Kopieren, Vorlesen, 👍, 👎. Technikzeile weg, mit „Diagnose im Chat zeigen“ wieder da?
+5. Chatkopf: Titel der Startszene bzw. des Treffens unter dem Namen.
+6. Messen-Tab: „Messenger (Mara, Lena)“ mit Gesprächsfluss „Vergleich“, 3 Wiederholungen, Texte an, Export schicken.
+

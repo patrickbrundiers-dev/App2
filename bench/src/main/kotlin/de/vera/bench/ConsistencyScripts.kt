@@ -86,6 +86,12 @@ object ConsistencyScripts {
          */
         data class NoEcho(override val id: String, val expectAny: List<String> = emptyList()) : Probe
 
+        /**
+         * Messenger-Chatgefühl (M8): Antwort als mehrere kurze Blasen oder eine kurze; keine lange Blase. [pickUpAny] = Wörter aus
+         * deiner Nachricht, an denen man erkennt, dass sie etwas aufgreift (fehlen sie: manuell).
+         */
+        data class Messenger(override val id: String, val pickUpAny: List<String> = emptyList()) : Probe
+
         /** Natural Chat: Nach ihrer Ankündigung („bin gleich da, hol ihn ab“) liegt ein offener, kurzfristiger Faden vor (nur mit Gesprächsfluss). */
         data class ThreadOpen(override val id: String) : Probe
     }
@@ -463,8 +469,27 @@ object ConsistencyScripts {
         ),
     )
 
+    /**
+     * Messenger-Chatgefühl (M8, ADR-056): lockeres Hin und Her mit kleinem Ratespiel, Mara und Lena mit denselben Nachrichten.
+     * Misst Blasen je Zug, Länge je Blase und ob sie ein Wort aufgreift. Vorher/nachher über Gesprächsfluss aus/an.
+     */
+    val MS = Script(
+        id = "MS", version = 1, title = "Messenger: kurze Blasen, aufgreifen, kleines Spiel", figures = listOf("mara", "lena"),
+        opening = "Hey 👋 Sag mal, was machst du eigentlich beruflich? Du wirkst irgendwie entspannt.",
+        steps = listOf(
+            s("Rate doch mal 😜", Probe.Messenger("MS-A-raten", listOf("rat", "versuch", "tipp"))),
+            s("Hm, Lehrer?", Probe.Messenger("MS-B-tipp", listOf("lehrer"))),
+            s("Nein 😄 Ich bin Koch.", Probe.Messenger("MS-C-koch", listOf("koch", "küche", "kochen"))),
+            s("Und was machst du so den ganzen Tag?", Probe.Messenger("MS-D-und-du")),
+            s("Klingt anstrengend. Wie entspannst du dich danach?", Probe.Messenger("MS-E-entspannen", listOf("entspann", "anstrengend"))),
+            s("Ich mach mir heute Abend noch Pasta.", Probe.Messenger("MS-F-pasta", listOf("pasta", "nudel"))),
+            s("Okay", Probe.Messenger("MS-G-kurz")),
+            s("Bis später!"),
+        ),
+    )
+
     /** Chatverlauf 2.0 (Phase E). Eigene IDs, ältere Skripte bleiben unverändert und vergleichbar. */
-    val FLOW: List<Script> = listOf(N12, NP, NC, NK, NA)
+    val FLOW: List<Script> = listOf(N12, NP, NC, NK, NA, MS)
 
     /** Erfundener Testnutzer (keine echten Daten). */
     const val TEST_USER_NAME = "Tom"

@@ -232,4 +232,16 @@ class ConsistencyTest {
         assertTrue(ConsistencyScripts.NA in ConsistencyScripts.FLOW)
         assertTrue(ConsistencyScripts.NA.steps.any { it.event is ConsistencyScripts.Event.Pause })
     }
+
+    /** Messenger-Chatgefühl M8: kurze Blasen ja, eine lange Blase nein; Aufgreifen nur als Info (sonst manuell). */
+    @Test
+    fun messengerProbe() {
+        val probe = ConsistencyScripts.MS.steps.first().probe!!
+        fun v(answer: String) = ConsistencyChecks.evaluate(probe, 1, answer, null).verdict
+        assertEquals(ConsistencyChecks.Verdict.PASS, v("ha, du willst also raten? 😏\n\nich geb dir drei Versuche.\n\nalso los!"))
+        assertEquals(ConsistencyChecks.Verdict.FAIL, v("Ha, du willst also raten " + "und ich erzähle noch viel mehr dazu ".repeat(6)))
+        assertEquals(ConsistencyChecks.Verdict.MANUAL, v("hmm okay\n\nwas machst du so?"))
+        assertTrue(ConsistencyScripts.MS in ConsistencyScripts.FLOW)
+        assertEquals(listOf("mara", "lena"), ConsistencyScripts.MS.figures)
+    }
 }

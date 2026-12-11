@@ -37,6 +37,8 @@ object ProfileCompiler {
         val thoughts: String? = null,
         /** Gedanken ausdrücklich aus: dann auch keine Regeln dazu im Prompt. */
         val thoughtsOff: Boolean = false,
+        /** Messenger-Chatgefühl M1 (ADR-056): Antwort als mehrere kurze Nachrichten (nur Handy-Chat, entscheidet die App). */
+        val messenger: Boolean = true,
     )
 
     enum class Severity {
@@ -377,6 +379,12 @@ object ProfileCompiler {
         return parts.joinToString(" ") + " Deine Werte gibst du nicht auf, nur weil jemand anderer Meinung ist."
     }
 
+    /** Messenger-Chatgefühl M1: ohne Auswahl an (Entscheidung E1), „eine Nachricht“ schaltet es für diese Figur ab. */
+    fun messenger(s: CharacterSettings): Boolean = s.single("sprache.chatformat") != "eine"
+
+    /** Messenger-Chatgefühl M4: Register „Chat“ = Satzanfänge in der Anzeige klein. */
+    fun chatCase(s: CharacterSettings): Boolean = s.single("sprache.register") == "chat"
+
     private fun style(s: CharacterSettings): Style {
         val personalityDefined = s.multi("grundtyp").isNotEmpty() || Catalog.of(Category.PERSONALITY).any { s.value(it.key) != null } ||
             s.value("humor.art") != null
@@ -388,6 +396,7 @@ object ProfileCompiler {
             length = s.single("sprache.laenge")?.let { Catalog.find("sprache.laenge")!!.option(it)?.prompt },
             thoughts = s.single("rollenspiel.gedanken")?.let { Catalog.find("rollenspiel.gedanken")!!.option(it)?.prompt },
             thoughtsOff = s.single("rollenspiel.gedanken") == "aus",
+            messenger = messenger(s),
         )
     }
 

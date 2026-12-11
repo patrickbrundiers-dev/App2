@@ -180,4 +180,30 @@ class ChatFlowTest {
         }
         assertEquals(events.list(lena).map { it.status }.sorted(), mem.all.map { it.status }.sorted())
     }
+
+    // ---------------------------------------------------------------- Messenger-Chatgefühl M6: Spiele als kurzer Faden
+
+    @Test fun gameOfTheCharacterStaysInTheTurnUntilResolved() {
+        val i1 = input("Rate doch mal", at(11, 18))
+        ChatFlow.before(states, events, i1)
+        ChatFlow.after(states, events, i1, "a1", "ha, du willst also raten? 😏 ich geb dir drei Versuche, und wenn du richtig liegst, darfst du dir was wünschen\n\nalso los. was mach ich?", at(11, 18, 1))
+        val game = events.open(lena).single { EventDetector.isGame(it) }
+        assertTrue(game.summary.contains("drei Versuche"))
+        val i2 = input("Friseurin?", at(11, 18, 2))
+        val b = ChatFlow.before(states, events, i2)
+        assertTrue(b.lines.any { it.startsWith("Ihr spielt gerade") && it.contains("drei Versuche") }, b.lines.toString())
+        ChatFlow.after(states, events, i2, "a2", "ok wow, erster Versuch und gleich richtig 😅\n\ndann kriegst du deinen Wunsch.", at(11, 18, 3))
+        assertTrue(events.open(lena).none { EventDetector.isGame(it) })
+    }
+
+    @Test fun gameEndsAfterSixTurnsAndNeverWithoutRule() {
+        assertNull(EventDetector.game("Rate mal, was ich heute gemacht habe!", at(11, 18)))
+        val i1 = input("Erzähl", at(11, 18))
+        ChatFlow.after(states, events, i1, "a1", "Wollen wir wetten? Wer verliert, muss das Essen zahlen.", at(11, 18, 1))
+        repeat(EventDetector.GAME_TURNS) { k ->
+            assertTrue(events.open(lena).any { EventDetector.isGame(it) }, "Zug $k")
+            ChatFlow.before(states, events, input("Hm, weiß nicht", at(11, 18, 2 + k)))
+        }
+        assertTrue(events.open(lena).none { EventDetector.isGame(it) })
+    }
 }

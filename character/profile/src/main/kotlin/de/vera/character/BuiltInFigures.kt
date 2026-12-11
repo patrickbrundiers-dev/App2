@@ -266,6 +266,8 @@ object BuiltInFigures {
                 "gefuehle.intensitaet" to listOf("ausgewogen"),
                 "gefuehle.umgang" to listOf("innerlich"),
                 "sprache.emojis" to listOf("lebhaft"),
+                // Messenger-Chatgefühl M4 (ADR-056, Entscheidung E2): wie im Messenger, Satzanfänge klein in der Anzeige.
+                "sprache.register" to listOf("chat"),
                 "humor.art" to listOf("neckisch", "ironisch"),
                 "rollenspiel.gedanken" to listOf("sparsam"),
                 "romantik.stil" to listOf("schuechtern"),
@@ -328,6 +330,8 @@ object BuiltInFigures {
                 "gefuehle.intensitaet" to listOf("ausdrucksstark"),
                 "gefuehle.umgang" to listOf("zeit"),
                 "sprache.emojis" to listOf("lebhaft"),
+                // Messenger-Chatgefühl M4 (ADR-056, Entscheidung E2): wie im Messenger, Satzanfänge klein in der Anzeige.
+                "sprache.register" to listOf("chat"),
                 "humor.art" to listOf("neckisch", "ironisch"),
                 "rollenspiel.gedanken" to listOf("sparsam"),
                 "romantik.stil" to listOf("verspielt"),
