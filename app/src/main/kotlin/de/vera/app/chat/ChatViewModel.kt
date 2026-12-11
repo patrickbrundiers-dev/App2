@@ -115,6 +115,14 @@ data class ChatUiState(
     val intentLearned: String? = null,
     /** Vorlesen erlaubt (männliche Figuren nicht: es gibt nur Frauenstimmen, Drei Figuren E3). */
     val voiceAllowed: Boolean = true,
+    /** Messenger-Chatgefühl M1 (ADR-056): ihre Antworten im Handy-Chat als mehrere Blasen zeigen (Einstellung der Figur). */
+    val messenger: Boolean = true,
+    /** M4: Register „Chat“ – Satzanfänge in der Anzeige klein. */
+    val chatCase: Boolean = false,
+    /** M3: Figur benutzt keine Emojis, dann auch keine Reaktionen. */
+    val emojisOff: Boolean = false,
+    /** M7: Titel der Startszene dieses Gesprächs (Chat-Einstieg), für den Chatkopf. */
+    val openingTitle: String? = null,
 )
 
 /** Kurzform eines Treffens für Leiste und Karte. */
@@ -197,7 +205,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         applyIntimacy()
     }
 
+    /** Messenger-Chatgefühl (ADR-056): Anzeige-Einstellungen der Figur, auch für den Neuaufbau des Zustands in [load]. */
+    @Volatile private var figureMessenger = true
+    @Volatile private var figureChatCase = false
+    @Volatile private var figureEmojisOff = false
+
     private fun applyFigureSwitches(s: de.vera.character.CharacterSettings) {
+        figureMessenger = de.vera.character.ProfileCompiler.messenger(s)
+        figureChatCase = de.vera.character.ProfileCompiler.chatCase(s)
+        figureEmojisOff = s.single("sprache.emojis") == "keine"
+        _state.value.let { st ->
+            if (st.messenger != figureMessenger || st.chatCase != figureChatCase || st.emojisOff != figureEmojisOff) {
+                _state.update { it.copy(messenger = figureMessenger, chatCase = figureChatCase, emojisOff = figureEmojisOff) }
+            }
+        }
         figureMale = de.vera.character.FigureSwitches.male(s)
         if (_state.value.figureMale != figureMale) _state.update { it.copy(figureMale = figureMale) }
         val voice = de.vera.character.FigureSwitches.voice(s)
@@ -300,13 +321,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             var relationship = RelationshipState()
             var resumeCandidate: ResumableScene? = null
             var paused: de.vera.scenario.Scenario? = null
+            var openingTitle: String? = null
             val (conv, msgs, ratings) = database.use { h ->
-                applyFigureSwitches(h.characterSettings.get(id))
+                val figureSettings = h.characterSettings.get(id)
+                applyFigureSwitches(figureSettings)
                 val scenario = scenarioId?.let { h.scenarios.get(it) }?.takeIf { it.characterId == id.value && it.status == de.vera.scenario.ScenarioStatus.ACTIVE }
                 meetupScenario = scenario
                 paused = if (scenario == null) h.scenarios.list(id).firstOrNull { it.status == de.vera.scenario.ScenarioStatus.PAUSED } else null
                 val c = scenario?.let { h.chat.conversation(it.conversationId) } ?: h.chat.currentConversation(id)
                 val m = h.chat.messages(c.conversationId)
+                // Messenger-Chatgefühl M7: Steht ein Chat-Einstieg im Gespräch, nennt der Chatkopf seinen Titel.
+                if (scenario == null && m.any { it.messageId.startsWith(de.vera.character.Opening.ID_PREFIX) }) {
+                    val last = openingPrefs.getInt("last_" + id.value, 0)
+                    openingTitle = de.vera.character.Opening.variants(figureSettings).let { v -> (v.firstOrNull { it.number == last } ?: v.firstOrNull())?.title }
+                }
                 val turn = h.relationship.engine.current(id, intimacy().romanceEnabled)
                 relationship = turn.display
                 // Nach Neustart oder Figurwechsel läuft keine Szene mehr. Eine nicht gestoppte Szene dieses Gesprächs aus den
@@ -350,6 +378,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 resumable = resumeCandidate?.takeIf { adult?.enabled == true },
                 meetup = meetupScenario?.toUi(),
                 pausedMeetup = paused?.toUi(),
+                messenger = figureMessenger,
+                chatCase = figureChatCase,
+                emojisOff = figureEmojisOff,
+                openingTitle = openingTitle?.takeIf { it.isNotBlank() },
             )
             refreshAdultState()
             // Der Chat-Einstieg gehört zum Hauptchat, nie zu einem Treffen.
@@ -731,7 +763,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         writeDiary(_state.value, minNew = 4)
         // Ein längeres gemeinsames Rollenspiel zählt als gemeinsames Erlebnis.
         val experience = _state.value.kind == ConversationKind.ROLEPLAY && _state.value.messages.size >= 10
-        _state.update { it.copy(messages = emptyList(), droppedFromContext = 0) }
+        _state.update { it.copy(messages = emptyList(), droppedFromContext = 0, openingTitle = null) }
         windowStart = 0
         stoppedEarlier = false
         consent.envelope?.let { closeSceneInDb(it.sceneId) }
@@ -1220,6 +1252,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             fixedLength = figure.single("sprache.laenge") != null,
                             serious = serious,
                             story = s.kind == ConversationKind.ROLEPLAY || meetupAtSend != null,
+                            messenger = figureMessenger && s.kind != ConversationKind.ROLEPLAY && meetupAtSend == null,
                             // Kontextlogik K3/K5: deine Nachrichten des laufenden Abschnitts (bis zur letzten Pause ab 3 Stunden).
                             userTexts = de.vera.conversation.KnownFacts.session(
                                 _state.value.messages.filter { it.role == ChatRole.USER && !it.system && it.intimacy == IntimacyMode.NORMAL && it.sceneId == null }
@@ -1331,7 +1364,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             scenarioLines = scenarioLines,
                             styleHints = memory.third,
                             characterLines = profile?.lines.orEmpty(),
-                            characterStyle = profile?.style.toPromptStyle(),
+                            // Messenger-Chatgefühl M1 (ADR-056): nur im Handy-Chat (wie der Gesprächsfluss), sonst eine Nachricht.
+                            characterStyle = profile?.style.toPromptStyle(messenger = flowActive),
                             protectedLines = protectedLines,
                             serious = serious,
                             conversationLines = conversationLines,
@@ -1990,7 +2024,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 if (!database.use { it.chat.insertOpening(conv, parts) }) return
                 openingPrefs.edit().putBoolean(id.value, true).putInt("last_" + id.value, plan.variant).apply()
                 if (_state.value.conversationId != conv) return
-                _state.update { st -> st.copy(messages = parts.map { (mid, text) -> UiMessage(mid, ChatRole.VERA, text) } + st.messages) }
+                _state.update { st -> st.copy(messages = parts.map { (mid, text) -> UiMessage(mid, ChatRole.VERA, text) } + st.messages, openingTitle = variant?.title?.takeIf { it.isNotBlank() }) }
             }
         }
         if (plan.mode == de.vera.character.Opening.Mode.GENERATED && plan.wantsMessage) generateOpening(id, conv, plan, settings, record)
@@ -2081,8 +2115,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 /** Stil aus dem Charaktereditor 2.0 in die Form des PromptBuilders bringen. */
-private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(): de.vera.ai.prompt.CharacterStyle =
-    if (this == null) de.vera.ai.prompt.CharacterStyle() else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length, thoughts, thoughtsOff)
+private fun de.vera.character.ProfileCompiler.Style?.toPromptStyle(messenger: Boolean = false): de.vera.ai.prompt.CharacterStyle =
+    if (this == null) de.vera.ai.prompt.CharacterStyle(messenger = messenger)
+    else de.vera.ai.prompt.CharacterStyle(tone, emojis, questions, length, thoughts, thoughtsOff, messenger = messenger && this.messenger)
 
 /** Auftrag an das Modell für „Szene merken“ (Auftrag §9.3): kurz, ohne explizite Einzelheiten. */
 private const val SCENE_SUMMARY_INSTRUCTION =

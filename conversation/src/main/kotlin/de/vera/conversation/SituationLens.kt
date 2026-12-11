@@ -26,6 +26,8 @@ object SituationLens {
         val serious: Boolean = false,
         /** Figur hat eine feste Längeneinstellung: dann nur Ton, keine Länge. */
         val fixedLength: Boolean = false,
+        /** Messenger-Chatgefühl (ADR-056): Antwort kommt als mehrere Blasen; „kurz“ heißt dann eine Blase. */
+        val messenger: Boolean = false,
     )
 
     data class Result(val kind: Kind, val line: String?)
@@ -90,6 +92,7 @@ object SituationLens {
     const val LINE_DETAIL = "Dein Gegenüber möchte es ausführlich: Antworte ruhig ausführlich und gründlich, in normalen Sätzen."
     const val LINE_FAREWELL = "Kurz verabschieden, ein bis zwei Sätze."
     const val LINE_SHORT = "Die Nachricht ist kurz: Antworte kurz, ein bis zwei Sätze reichen."
+    const val LINE_SHORT_MESSENGER = "Die Nachricht ist kurz: Antworte kurz, eine kurze Nachricht reicht, höchstens zwei."
 
     /** Die Figur hat in ihrer letzten Antwort um etwas gebeten (eine Frage mit Bitte, egal an welcher Stelle). */
     private fun figureAsked(answer: String): Boolean =
@@ -127,7 +130,7 @@ object SituationLens {
             Kind.SECRET -> LINE_SECRET
             Kind.REQUEST_OR_OFFER -> LINE_OFFER
             Kind.STATUS_UPDATE -> if (CONFIRM.containsMatchIn(t)) LINE_CONFIRM else LINE_STATUS
-            Kind.SHORT -> LINE_SHORT.takeUnless { i.fixedLength }
+            Kind.SHORT -> (if (i.messenger) LINE_SHORT_MESSENGER else LINE_SHORT).takeUnless { i.fixedLength }
             else -> null
         }
         return Result(kind, line)

@@ -91,9 +91,15 @@ object ChatFlow {
             if (turn.intent == DialogueStateTracker.Intent.REFERENCE_PAST) {
                 candidates = all.filter { e -> e.terms.any { it in words } }.take(3).map { "„${it.summary}“ (${when_(it, i)})" }
             }
+            // 3b. Messenger-Chatgefühl M6: Ein laufendes Spiel der Figur steht in jedem Zug, bis es aufgelöst ist (höchstens GAME_TURNS Züge).
+            all.firstOrNull(EventDetector::isGame)?.let { g ->
+                eventLines += gameLine(g)
+                store.markMentioned(g.id, i.now)
+                if (g.mentionCount + 1 >= EventDetector.GAME_TURNS) store.setStatus(g.id, ChatEventStore.Status.DONE)
+            }
             // 4. Höchstens ein offener Punkt zum Aufgreifen.
             if (!i.promiseChosen && turn.intent != DialogueStateTracker.Intent.REFERENCE_PAST && turn.intent != DialogueStateTracker.Intent.CORRECTION) {
-                pick(all.filter { it.id !in touched && it.sourceMessageId != i.messageId }, words, frame, i.now)?.let { e ->
+                pick(all.filter { it.id !in touched && it.sourceMessageId != i.messageId && !EventDetector.isGame(it) }, words, frame, i.now)?.let { e ->
                     offered = e.id
                     eventLines += recallLine(e, i)
                     val at = e.occursAt
@@ -120,7 +126,19 @@ object ChatFlow {
         EventDetector.fromCharacter(answer, at, i.zone, listOfNotNull(i.lastAnswer, i.text)).forEach { f ->
             store.insert(event(i.copy(messageId = answerId), "$answerId:${f.type.name}", f, ChatEventStore.Origin.CHARACTER_STATED, 0.7))
         }
+        // Messenger-Chatgefühl M6: höchstens ein Spiel zugleich; löst sie es auf, ist es erledigt.
+        val game = store.open(i.characterId).firstOrNull(EventDetector::isGame)
+        if (game == null) {
+            EventDetector.game(answer, at)?.let { f -> store.insert(event(i.copy(messageId = answerId), "$answerId:GAME", f, ChatEventStore.Origin.CHARACTER_STATED, 0.7)) }
+        } else if (game.sourceMessageId != answerId && EventDetector.gameResolved(answer)) {
+            store.setStatus(game.id, ChatEventStore.Status.DONE)
+        }
     }
+
+    /** Zugzeile für ein laufendes Spiel der Figur (M6). */
+    fun gameLine(e: ChatEventStore.Event): String =
+        "Ihr spielt gerade ein kleines Spiel, das du vorgeschlagen hast: „${e.summary.removePrefix(EventDetector.GAME_PREFIX)}“. " +
+            "Halte dich an deine Regeln und an das, was du versprochen hast. Ist es entschieden, sag es und löse dein Versprechen ein."
 
     /**
      * Auswahl: (a) Punkt, den deine Nachricht berührt; sonst (b) nach einer Pause ein fälliger oder gerade vergangener

@@ -48,7 +48,7 @@ object HumanStyle {
     }
 
     /** Ein Emoji samt Hautfarbe, Variationszeichen und Verbindungen (z. B. Familien- oder Berufs-Emojis). */
-    private const val EMOJI_UNIT =
+    internal const val EMOJI_UNIT =
         "[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}](?:\\x{FE0F}|[\\x{1F3FB}-\\x{1F3FF}])*(?:\\x{200D}[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}](?:\\x{FE0F}|[\\x{1F3FB}-\\x{1F3FF}])*)*"
     private val EMOJI = Regex(EMOJI_UNIT)
     private val EMOJI_RUN = Regex("(?:$EMOJI_UNIT[ ]?){4,}")

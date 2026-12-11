@@ -204,6 +204,42 @@ object EventDetector {
         }
     }
 
+    /**
+     * Messenger-Chatgefühl M6 (ADR-056): Die Figur macht ein kleines Spiel mit Regel auf („ich geb dir drei Versuche, und wenn du
+     * richtig liegst, darfst du dir was wünschen“). Wird ein kurzlebiger Faden wie eine Ankündigung (12 h, nie Benachrichtigung),
+     * damit sie sich in den nächsten Zügen an ihre Regeln hält. Fragen und „wenn“ sind hier erlaubt, weil Spielregeln so klingen.
+     */
+    private val GAME = rx(
+        """\b(?:zwei|drei|vier|fünf|\d) (?:versuche|chancen|tipps)\b""", """\bdarfst du dir (?:was|etwas|eine sache|einen wunsch) (?:wünschen|aussuchen)\b""",
+        """\bhast du einen wunsch frei\b""", """\bwenn du (?:richtig liegst|gewinnst|es errätst|es rausfindest|recht hast)\b""",
+        """\b(?:wollen wir|lass uns) wetten\b""", """\bum was wetten wir\b""", """\bwer verliert,? (?:muss|darf)\b""",
+        """\b(?:lass uns|wollen wir) (?:ein )?(?:spiel|spielchen) spielen\b""", """\bspielen wir (?:ein )?(?:spiel|spielchen)\b""", """\bwahrheit oder pflicht\b""",
+    )
+    /** Die Figur löst das Spiel auf (richtig geraten, Wunsch eingelöst, aufgegeben). */
+    private val GAME_RESOLVED = rx(
+        """\b(?:richtig|erraten|getroffen|treffer|gewonnen|verloren)\b""", """\bdu kriegst deinen wunsch\b""", """\bdein wunsch\b""",
+        """\b(?:ich )?(?:verrat|verrate|sag) (?:es )?dir(?: es)? (?:jetzt )?(?:einfach|doch)\b""", """\bkeine versuche mehr\b""",
+    )
+    /** Anfang der Zusammenfassung eines Spiel-Fadens (keine Schemaänderung). */
+    const val GAME_PREFIX = "Spiel: "
+    /** So viele Züge hält ein Spiel höchstens, dann gilt es als vorbei. */
+    const val GAME_TURNS = 6
+
+    fun isGame(e: ChatEventStore.Event) = e.participants == ERRAND && e.summary.startsWith(GAME_PREFIX)
+
+    /** Spielregel in der Antwort der Figur, oder null. Nur außerhalb von Szenen aufrufen. */
+    fun game(answer: String, at: Long): Found? {
+        val speech = answer.replace(Regex("""\(\(.*?\)\)|\*[^*]*\*"""), " ")
+        val hits = speech.split(SPLIT).map { it.trim() }.filter { it.isNotEmpty() && GAME.containsMatchIn(it) }
+        if (hits.isEmpty()) return null
+        val rule = hits.joinToString(" ")
+        val terms = (eventTerms(rule) + "spiel").distinct().take(8)
+        return Found(ChatEventStore.Type.PROMISE_CHARACTER, summaryOf(GAME_PREFIX + rule), terms, at, ChatEventStore.Precision.EXACT, errand = true)
+    }
+
+    /** Hat die Figur das Spiel in dieser Antwort aufgelöst? */
+    fun gameResolved(answer: String): Boolean = GAME_RESOLVED.containsMatchIn(answer)
+
     private fun precisionOf(p: TimeLens.Precision) = when (p) {
         TimeLens.Precision.EXACT -> ChatEventStore.Precision.EXACT
         TimeLens.Precision.DAY -> ChatEventStore.Precision.DAY

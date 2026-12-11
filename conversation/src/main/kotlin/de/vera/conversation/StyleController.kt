@@ -37,6 +37,8 @@ object StyleController {
         val userTexts: List<String> = emptyList(),
         val now: Long = 0,
         val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        /** Messenger-Chatgefühl (ADR-056): Antwort als mehrere Blasen (nur Handy-Chat). */
+        val messenger: Boolean = false,
     )
 
     /** Bestätigungs- und Mitgefühlsfloskeln, die schnell maschinenhaft wirken, wenn sie sich häufen. */
@@ -70,7 +72,7 @@ object StyleController {
         val recent = i.answers.filter { it.isNotBlank() }
         val out = mutableListOf<String>()
         // 0. Natural Chat (N1): Art des Moments, Länge und Ton; steht vorn, weil sie am meisten bewirkt.
-        if (!i.story) SituationLens.read(SituationLens.Input(i.userText, recent.lastOrNull(), i.intent, i.serious, i.fixedLength)).line?.let { out += it }
+        if (!i.story) SituationLens.read(SituationLens.Input(i.userText, recent.lastOrNull(), i.intent, i.serious, i.fixedLength, messenger = i.messenger)).line?.let { out += it }
         // 0b. Kontextlogik K5/K3: erst der Hinweis nach einer doppelten Rückfrage, dann was schon gesagt ist (je höchstens eine Zeile).
         if (!i.story && i.userTexts.isNotEmpty()) {
             val before = i.userTexts.dropLast(1)

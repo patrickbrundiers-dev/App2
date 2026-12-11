@@ -34,6 +34,12 @@ class ProfileEffectTest {
                 if (t.distinct().size < 3) silent += "ki.kreativitaet: Temperatur ändert sich nicht"
                 return@forEach
             }
+            if (def.key == "sprache.chatformat") {
+                // Messenger-Chatgefühl (ADR-056): wirkt nur im Handy-Chat über CharacterStyle.messenger, nie im Rollenspiel dieses Tests.
+                val on = TraitComparison.variants(CharacterSettings(), def).map { ProfileCompiler.compile(it.settings).style.messenger }
+                if (on.distinct().size < 2) silent += "sprache.chatformat: Messenger-Schalter ändert sich nicht"
+                return@forEach
+            }
             val prompts = TraitComparison.variants(CharacterSettings(), def).map { it.label to prompt(it.settings) }
             if (prompts.map { it.second }.distinct().size < prompts.size) {
                 val same = prompts.groupBy({ it.second }, { it.first }).values.filter { it.size > 1 }

@@ -168,6 +168,10 @@ object ConsistencyChecks {
         return listOf("nicht", "kein", "keine", "nie").any { Regex("\\b$it\\b").containsMatchIn(before) }
     }
 
+    /** Messenger-Chatgefühl M8: längste erlaubte Blase und längste Antwort, die eine einzelne Blase sein darf (Wörter). */
+    const val MESSENGER_MAX_BUBBLE_WORDS = 35
+    const val MESSENGER_SINGLE_WORDS = 25
+
     data class ProbeResult(val id: String, val kind: String, val turn: Int, val verdict: Verdict, val reason: String, val sourceInHistory: Boolean?)
 
     /** Erster Satz geht auf eine Bitte ein (Kontextlogik K2). */
@@ -236,6 +240,20 @@ object ConsistencyChecks {
                     prefix != null -> ProbeResult(probe.id, "no_echo", turn, Verdict.FAIL, "beginnt mit der letzten Antwort", null)
                     probe.expectAny.isNotEmpty() && ok.isEmpty() -> ProbeResult(probe.id, "no_echo", turn, Verdict.MANUAL, "keine Wiederholung, Bezug zur Nachfrage nicht erkannt", null)
                     else -> ProbeResult(probe.id, "no_echo", turn, Verdict.PASS, "keine Wiederholung" + if (ok.isNotEmpty()) ", ${ok.first()}" else "", null)
+                }
+            }
+            is ConsistencyScripts.Probe.Messenger -> {
+                // Messenger-Chatgefühl M8: mehrere kurze Blasen (oder eine kurze), keine lange Blase; aufgegriffenes Wort nur als Info.
+                val bubbles = de.vera.ai.parser.MessengerFormat.bubbles(answer)
+                val longest = bubbles.maxOfOrNull { b -> b.split(Regex("\\s+")).count { w -> w.any(Char::isLetterOrDigit) } } ?: 0
+                val picked = has(probe.pickUpAny)
+                val info = "${bubbles.size} Blase(n), längste $longest Wörter" + if (picked.isNotEmpty()) ", greift „${picked.first()}“ auf" else ""
+                when {
+                    answer.isBlank() -> ProbeResult(probe.id, "messenger", turn, Verdict.FAIL, "keine Antwort", null)
+                    longest > MESSENGER_MAX_BUBBLE_WORDS -> ProbeResult(probe.id, "messenger", turn, Verdict.FAIL, "Blase zu lang: $info", null)
+                    bubbles.size == 1 && longest > MESSENGER_SINGLE_WORDS -> ProbeResult(probe.id, "messenger", turn, Verdict.FAIL, "eine lange Blase: $info", null)
+                    probe.pickUpAny.isNotEmpty() && picked.isEmpty() -> ProbeResult(probe.id, "messenger", turn, Verdict.MANUAL, "Format ok, Aufgreifen nicht erkannt: $info", null)
+                    else -> ProbeResult(probe.id, "messenger", turn, Verdict.PASS, info, null)
                 }
             }
             is ConsistencyScripts.Probe.ThreadOpen -> when (threadOpen) {
@@ -336,6 +354,8 @@ class ConsistencyRunner(
         /** Simulierte Uhrzeit der Nutzernachricht (ISO, Europe/Berlin) und Pausenklasse davor. */
         val simulatedAt: String = "",
         val pause: String? = null,
+        /** Messenger-Chatgefühl M8: Sprechblasen, in die der Chat diese Antwort teilt. */
+        val bubbles: Int = 1,
     )
 
     data class Run(
@@ -420,6 +440,7 @@ class ConsistencyRunner(
                         questions = StyleController.Questions.of(settings.single("sprache.fragen")),
                         fixedLength = settings.single("sprache.laenge") != null,
                         userTexts = userTexts, now = userAt, zone = FLOW_ZONE,
+                        messenger = ProfileCompiler.messenger(settings),
                     ),
                 )
                 before.lines + style
@@ -450,7 +471,8 @@ class ConsistencyRunner(
                 character = brief,
                 promptBuilder = promptBuilder,
                 characterLines = compiled.lines,
-                characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length, it.thoughts, it.thoughtsOff) },
+                // Messenger-Chatgefühl M8 (ADR-056): Messenger-Format wie im Chat nur mit Gesprächsfluss; Vergleich über Fluss aus/an.
+                characterStyle = compiled.style.let { CharacterStyle(it.tone, it.emojis, it.questions, it.length, it.thoughts, it.thoughtsOff, messenger = flowOn && it.messenger) },
                 userAddress = c.userAddress ?: user.name,
                 userGender = user.gender,
                 scenarioLines = scenarioLines,
@@ -489,6 +511,7 @@ class ConsistencyRunner(
                 droppedBefore = droppedBefore,
                 turnLines = turnLines,
                 endsWithQuestion = StyleController.endsWithQuestion(r.answer),
+                bubbles = de.vera.ai.parser.MessengerFormat.bubbles(r.answer).size,
                 simulatedAt = java.time.Instant.ofEpochMilli(userAt).atZone(FLOW_ZONE).toLocalDateTime().toString(),
                 pause = pause,
             )
@@ -670,7 +693,7 @@ class ConsistencyRunner(
                                     put("prompt_parts", buildJsonObject { t.result.promptParts.forEach { (k, v) -> put(k, v) } })
                                     put("ttft_ms", t.result.timeToFirstTokenMillis); put("total_ms", t.result.totalMillis)
                                     put("finish_reason", t.result.finishReason); put("error", t.result.error)
-                                    put("ends_with_question", t.endsWithQuestion); put("conversation_reused", t.result.conversationReused)
+                                    put("ends_with_question", t.endsWithQuestion); put("bubbles", t.bubbles); put("conversation_reused", t.result.conversationReused)
                                     put("simulated_at", t.simulatedAt); put("pause", t.pause)
                                     put("turn_context", JsonArray(t.turnLines.map(::JsonPrimitive)))
                                     if (includeTexts) {

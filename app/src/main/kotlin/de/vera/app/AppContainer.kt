@@ -90,6 +90,16 @@ class AppContainer(context: Context) {
         _useTestEngine.value = enabled
     }
 
+    private val chatUiPrefs by lazy { appContext.getSharedPreferences("vera_chat_ui", Context.MODE_PRIVATE) }
+    private val _chatDiagnostics by lazy { MutableStateFlow(chatUiPrefs.getBoolean("diagnose", false)) }
+    /** Messenger-Chatgefühl M2 (ADR-056): Diagnosezeile (ms, „neu eingelesen“) unter ihren Antworten zeigen. Standard aus, Schalter im Messen-Tab. */
+    val chatDiagnostics: StateFlow<Boolean> by lazy { _chatDiagnostics.asStateFlow() }
+
+    fun setChatDiagnostics(on: Boolean) {
+        chatUiPrefs.edit().putBoolean("diagnose", on).apply()
+        _chatDiagnostics.value = on
+    }
+
     /** Zuletzt erfolgreich verwendete Ladekonfiguration (für Neuladen mit anderer Kontextgröße, Test G). */
     @Volatile var lastLoadConfig: de.vera.ai.engine.EngineConfig? = null
 

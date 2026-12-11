@@ -485,3 +485,29 @@ Entscheidung (Patrick, Karte 2026-12-11, R1–R5):
 - `TurnDiagnostics` `ci-3`: `prefix_repeat`, `trimmed`, `intent`. Messskript NA mit Probe `NoEcho`.
 Keine Migration, keine neue Berechtigung, kein Netz.
 
+## ADR-056 – Messenger-Chatgefühl: Blasen, Reaktion, Register „Chat“, Spiele, Situation im Chatkopf (2026-12-11)
+Anlass: Patrick schickte Screenshots einer anderen Begleiter-App („So anpassen“). Audit `docs/MESSENGER_GEFUEHL_PHASE1.md`
+(nur Muster übernommen, nichts von der fremden App). Entscheidung (Patrick, Karte 2026-12-11, „Freigeben mit Empfehlungen“, M1–M8, E1–E4):
+- **Keine Migration.** Gespeichert bleibt pro Zug eine Nachricht. `MessengerFormat` (`:ai:response-parser`) teilt beim
+  Anzeigen an Leerzeilen in höchstens 4 Blasen; ohne Leerzeile und über 25 Wörtern an Satzgrenzen (je 2 Sätze, nicht beim
+  Streamen, nicht bei *Handlung*/((Gedanken))). Vorlesen, `RepeatCheck`, Gedächtnis und Laufzeit-Fortsetzung sehen den ganzen Text.
+- Promptzeile `PromptBuilder.MESSENGER_LINE` über `CharacterStyle.messenger`, nur wenn die App sie setzt: Handy-Chat
+  (gleiche Bedingung wie der Gesprächsfluss: kein Rollenspiel, kein Treffen, keine Nähe-Szene) und Figur nicht auf
+  `sprache.chatformat = eine` (ohne Auswahl an, E1). `SituationLens` sagt dann bei kurzen Nachrichten „eine kurze Nachricht“.
+- Register `sprache.register = chat`: Promptzeile für knappen Stil; Kleinschreibung macht die Anzeige (`MessengerFormat.lowerStarts`,
+  nur Wörter aus einer festen Liste, Substantive bleiben groß), weil das kleine Modell bei „schreib klein“ Grammatik verliert (#70/#71, E2).
+  Lena und Mara als mitgelieferte Figuren damit voreingestellt (bestehende Figuren unverändert).
+- Emoji-Reaktion (`MessengerFormat.reaction`): erstes passendes Emoji ihrer fertigen Antwort aus einer festen Liste, etwa 3 von 4
+  (fest über die Antwort-ID, daher gleich nach dem Neustart), nie bei `sprache.emojis = keine`, nie bei `SituationLens.EMOTIONAL_SUPPORT`,
+  Flirt-Emojis nur bei erlaubter Romantik. Kein Modellaufruf, kein Speicher (E4).
+- `COMPANION_LINES`: Aufbau „Wort aufgreifen, Konkretes von dir, aufhören oder kurz fragen“ statt „Erzähl auch von dir“ (D3 bleibt).
+  Zeile bewusst kurz: Bench-Fall mit Kontext 2048.
+- Spiele (`EventDetector.game`): Spielregel der Figur → kurzfristiger Faden in `chat_events` (`participants='kurzfristig'`,
+  Zusammenfassung „Spiel: …“), höchstens einer; Zugzeile `ChatFlow.gameLine` in jedem Zug bis aufgelöst (`gameResolved`),
+  höchstens `GAME_TURNS` = 6 Züge oder 12 h. Kein normaler Rückbezug, nie Benachrichtigung.
+- Chatkopf: Status vor Situation (Treffen-Titel > Titel der Startszene > Rollenspiel-Szene), Situation in Akzentfarbe.
+- 👍/👎, Vorlesen, Kopieren im Langdruck-Menü; Diagnosezeile nur mit `AppContainer.chatDiagnostics` (Messen-Tab, Standard aus) (E3).
+- Messskript MS (Mara, Lena) mit Probe `Messenger`; Vergleich über Gesprächsfluss aus/an (wie NK, kein eigener Schalter).
+  Export je Zug `bubbles`.
+Keine neue Berechtigung, kein Netz.
+

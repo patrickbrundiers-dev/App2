@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### 2026-12-11 – Chat wie im Messenger (ADR-056)
+- Im Handy-Chat kommen ihre Antworten jetzt als mehrere kurze Sprechblasen, die Uhrzeit steht nur unter der letzten. Jede Figur kann das unter „Wie sie spricht → Antworten im Chat“ auf „eine Nachricht“ stellen. Rollenspiel, Treffen und Nähe-Szenen bleiben wie bisher eine Nachricht.
+- Die Figur reagiert manchmal mit einem Emoji auf deine Nachricht (kleines Abzeichen an deiner Blase), passend zu ihrer Antwort. Nicht bei ernsten Themen, nie bei Figuren ohne Emojis, Flirt-Emojis nur wenn Romantik erlaubt ist.
+- Neue Umgangssprache „wie im Messenger“: knapp und verspielt, Satzanfänge klein („ok wow, erster Versuch“), Substantive bleiben groß. Lena und Mara sind neu so eingestellt; bei schon angelegten Figuren lässt es sich im Editor einschalten.
+- In der Begleiterin greift die Figur gern ein Wort von dir auf, gibt etwas Konkretes von sich dazu und hört dann auf oder fragt kurz zurück.
+- Macht die Figur ein kleines Spiel auf („drei Versuche, dann darfst du dir was wünschen“), hält sie sich in den nächsten Nachrichten an ihre Regeln (höchstens 6 Züge oder 12 Stunden).
+- Im Chatkopf steht unter dem Namen die Situation: laufendes Treffen, Titel der Startszene oder die Rollenspiel-Szene. „schreibt …“ und Fehler gehen wie bisher vor.
+- Ruhigerer Verlauf: 👍/👎, Vorlesen und Kopieren liegen jetzt im Menü beim langen Drücken auf eine Nachricht. Die Technikzeile (ms, „neu eingelesen“) erscheint nur noch, wenn im Messen-Tab „Diagnose im Chat zeigen“ an ist.
+- Messen-Tab: neuer Messfall „Messenger (Mara, Lena)“ (Blasen je Antwort, Länge je Blase, aufgegriffene Wörter). Der Export enthält je Zug die Zahl der Blasen.
+
 ### 2026-12-11 – Anschlussfragen wie „ja und du?“ (ADR-055)
 - Fragst du „und du?“, „warum so früh?“ oder „und was steht an?“, versteht die Figur das als Frage zu ihrer letzten Nachricht und antwortet darauf, statt ihre Begrüßung zu wiederholen.
 - Fängt eine Antwort trotzdem mit der vorigen Antwort an, schneidet VERA den wiederholten Teil ab. Bleibt nichts Neues übrig, schreibt die Figur einmal neu. Bittest du ausdrücklich um eine Wiederholung, bleibt sie erlaubt.

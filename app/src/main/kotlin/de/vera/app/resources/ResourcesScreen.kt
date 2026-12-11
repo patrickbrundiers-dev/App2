@@ -85,6 +85,17 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
             Switch(checked = ui.includeIntimateOptIn, onCheckedChange = vm::setIntimateOptIn)
         }
 
+        // Messenger-Chatgefühl M2 (ADR-056): Technikzeile im Chat nur auf Wunsch.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Diagnose im Chat zeigen")
+                Text("Zeigt unter ihren Antworten Zeit bis zum ersten Zeichen, Gesamtzeit und „fortgesetzt/neu eingelesen“. Standard: aus.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val diag by container.chatDiagnostics.collectAsState()
+            Switch(checked = diag, onCheckedChange = container::setChatDiagnostics)
+        }
+
         Text("Konsistenz (Charakter 5.0)", style = MaterialTheme.typography.titleMedium)
         Text(
             "Ein Zug = deine Nachricht plus ihre Antwort. Läuft nur im Speicher mit Livia und der neutralen Testfigur Mara; " +
@@ -111,7 +122,7 @@ fun ResourcesScreen(vm: ResourcesViewModel, container: de.vera.app.AppContainer)
         // Chatverlauf 2.0 Phase E: Natürlichkeit (Stil) und Pause & Termin (Zeit, offene Punkte), mit Gesprächsfluss an/aus.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ConsistencyScripts.FLOW.forEach { sc ->
-                val label = when (sc.id) { "N12" -> "Natürlichkeit"; "NP" -> "Pause & Termin"; "NC" -> "Akkuschrauber (Mara, Lena)"; "NK" -> "Absprachen Kuchen (Mara, Lena)"; "NA" -> "Anschlussfragen (Mara, Lena)"; else -> sc.id }
+                val label = when (sc.id) { "N12" -> "Natürlichkeit"; "NP" -> "Pause & Termin"; "NC" -> "Akkuschrauber (Mara, Lena)"; "NK" -> "Absprachen Kuchen (Mara, Lena)"; "NA" -> "Anschlussfragen (Mara, Lena)"; "MS" -> "Messenger (Mara, Lena)"; else -> sc.id }
                 FilterChip(selected = ui.consistencyScript == sc.id, onClick = { vm.setConsistencyScript(sc.id) }, label = { Text(label) })
             }
         }

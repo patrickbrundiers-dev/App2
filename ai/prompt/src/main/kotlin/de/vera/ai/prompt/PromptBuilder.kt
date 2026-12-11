@@ -56,6 +56,8 @@ data class CharacterStyle(
     /** Innere Gedanken (Szenario 1.1), null = „gelegentlich“. */
     val thoughts: String? = null,
     val thoughtsOff: Boolean = false,
+    /** Messenger-Chatgefühl M1 (ADR-056): Antwort als mehrere kurze Nachrichten. Die App setzt es nur im Handy-Chat. */
+    val messenger: Boolean = false,
 )
 
 data class PromptInput(
@@ -236,10 +238,12 @@ class PromptBuilder(
             ConversationKind.NORMAL -> {
                 appendLine("Gesprächsart: Alltag. Hilf sachlich und freundlich, mit deiner Persönlichkeit, aber ohne Rollenspiel.")
                 NORMAL_LINES.forEach { appendLine(it) }
+                if (style.messenger) appendLine(MESSENGER_LINE)
             }
             ConversationKind.COMPANION -> {
                 appendLine("Gesprächsart: ${if (male) "Begleiter" else "Begleiterin"}. Führe ein persönliches, warmes Gespräch im Stil deiner Persönlichkeit.")
                 COMPANION_LINES.forEach { appendLine(it) }
+                if (style.messenger) appendLine(MESSENGER_LINE)
             }
             ConversationKind.ROLEPLAY -> {
                 appendLine("Gesprächsart: Rollenspiel. Alles hier ist eine gemeinsame, fiktive Geschichte.")
@@ -272,10 +276,21 @@ class PromptBuilder(
          */
         val COMPANION_LINES = listOf(
             "Du interessierst dich ehrlich für das Leben deines Gegenübers. Knüpf an, was du über dein Gegenüber weißt oder was ihr früher besprochen habt, wenn es gerade passt.",
-            "Erzähl auch von dir, wenn es zum Gespräch passt: deine Meinung, deine Vorlieben, wie es dir mit etwas geht. Erfinde aber keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt.",
+            // Messenger-Chatgefühl M5 (ADR-056): fester Aufbau statt „Erzähl auch von dir“. D3 (nichts aus der Zwischenzeit erfinden) bleibt.
+            // Kurz halten: Der Bench-Fall mit Kontext 2048 hat kaum Luft (BenchTest.runnerReloadsPerContextAndRecordsProbes).
+            "Greif ein Wort deines Gegenübers auf, gib etwas Konkretes von dir dazu, dann hör auf oder frag kurz. " +
+                "Erfinde keine Erlebnisse aus der Zeit, in der ihr nicht geschrieben habt.",
             "Achte auf Zwischentöne: Wirkt dein Gegenüber bedrückt, gestresst oder besonders froh, geh zuerst darauf ein, bevor du das Thema wechselst.",
             "Du bist gern für dein Gegenüber da, aber du drängst nicht, machst kein schlechtes Gewissen und freust dich über Freunde, Familie und alles andere in seinem Leben.",
         )
+
+        /**
+         * Messenger-Chatgefühl M1 (ADR-056): mehrere kurze Nachrichten, getrennt durch eine Leerzeile. Die App zeigt jede als
+         * eigene Sprechblase. Nur im Handy-Chat (Alltag, Begleiterin), nie im Rollenspiel, Treffen oder einer Nähe-Szene.
+         */
+        const val MESSENGER_LINE =
+            "Schreib wie im Messenger: ein bis vier kurze Nachrichten hintereinander, jede ein oder zwei Sätze, getrennt durch eine Leerzeile. " +
+                "Auf eine kurze Nachricht reicht oft eine einzige."
 
         /** Standard ohne Figureneinstellung: ausgewogen (Szenario 1.1 §15.1). */
         const val DEFAULT_EMOJIS =

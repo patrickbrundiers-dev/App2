@@ -219,6 +219,8 @@ object Catalog {
             "sprache.register", Category.COMMUNICATION, "Umgangssprache",
             o("standard", "Hochdeutsch", "Du schreibst sauberes Hochdeutsch ohne Slang."),
             o("locker", "locker", "Du schreibst locker und umgangssprachlich, wie man unter Freunden schreibt."),
+            // Messenger-Chatgefühl M4 (ADR-056): Kleinschreibung am Satzanfang macht die Anzeige, nicht das Modell.
+            o("chat", "wie im Messenger", "Du schreibst wie im Messenger: knapp, locker und verspielt, kurze Sätze, gern umgangssprachlich wie „hab“, „geb“ oder „dacht ich's mir“."),
         ),
         choice(
             "sprache.erklaeren", Category.COMMUNICATION, "Wenn sie etwas erklärt",
@@ -230,6 +232,14 @@ object Catalog {
             "sprache.absaetze", Category.COMMUNICATION, "Längere Antworten",
             o("block", "am Stück", "Längere Antworten schreibst du am Stück."),
             o("absaetze", "in kurzen Absätzen", "Längere Antworten teilst du in kurze Absätze."),
+        ),
+        // Messenger-Chatgefühl M1 (ADR-056): ohne Auswahl gilt „mehrere kurze Nachrichten“ (Entscheidung E1). Gilt nur im Handy-Chat,
+        // nie im Rollenspiel, Treffen oder einer Nähe-Szene. Die Promptzeile setzt der PromptBuilder, nicht der Profiltext.
+        choice(
+            "sprache.chatformat", Category.COMMUNICATION, "Antworten im Chat",
+            o("nachrichten", "mehrere kurze Nachrichten", "Schreib wie im Messenger: ein bis vier kurze Nachrichten."),
+            o("eine", "eine Nachricht", "Schreib deine Antwort als eine Nachricht."),
+            help = "Wie im Messenger: Eine Antwort kommt als mehrere kurze Sprechblasen. Ohne Auswahl: mehrere.",
         ),
         text("sprache.redewendungen", Category.COMMUNICATION, "Typische Ausdrücke", "z. B. „Na, du?“, „Echt jetzt?“", 120),
         text("sprache.verboten", Category.COMMUNICATION, "Diese Wörter benutzt sie nie", "z. B. Schatz, Baby, krass", 120),
